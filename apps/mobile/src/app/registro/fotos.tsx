@@ -3,13 +3,8 @@ import { space } from '@arku/ui';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { AppText } from '../../components/AppText';
+import { AppText, PrimaryButton, StatusBanner, StepLayout, TextField, Toast } from '@arku/app-ui';
 import { PhotoUploader } from '../../components/PhotoUploader';
-import { PrimaryButton } from '../../components/PrimaryButton';
-import { StatusBanner } from '../../components/StatusBanner';
-import { StepLayout } from '../../components/StepLayout';
-import { TextField } from '../../components/TextField';
-import { Toast } from '../../components/Toast';
 import { discardPhoto, pickGardenPhotos, type PickedPhoto } from '../../services/photos';
 import { useRegistro } from '../../services/registro';
 

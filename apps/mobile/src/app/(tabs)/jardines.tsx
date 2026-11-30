@@ -2,12 +2,8 @@ import { space } from '@arku/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
-import { AppText } from '../../components/AppText';
-import { EmptyState } from '../../components/EmptyState';
+import { AppText, EmptyState, LoadingSkeleton, SecondaryButton, StatusBanner } from '@arku/app-ui';
 import { GardenCard } from '../../components/GardenCard';
-import { LoadingSkeleton } from '../../components/LoadingSkeleton';
-import { SecondaryButton } from '../../components/SecondaryButton';
-import { StatusBanner } from '../../components/StatusBanner';
 import { useGardenList } from '../../services/useGardenList';
 import { useIsOffline } from '../../services/useIsOffline';
 

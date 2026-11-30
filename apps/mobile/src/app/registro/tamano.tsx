@@ -2,10 +2,7 @@ import { SIZE_BANDS } from '@arku/domain';
 import { space } from '@arku/ui';
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
-import { PrimaryButton } from '../../components/PrimaryButton';
-import { SizeOption } from '../../components/SizeOption';
-import { StatusBanner } from '../../components/StatusBanner';
-import { StepLayout } from '../../components/StepLayout';
+import { PrimaryButton, SizeOption, StatusBanner, StepLayout } from '@arku/app-ui';
 import { useRegistro } from '../../services/registro';
 
 /** S04 · Tamaño: S, M, L o XL, con lo que pasará al cotizar. */

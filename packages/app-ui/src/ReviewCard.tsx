@@ -1,7 +1,7 @@
 import type { Review } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import { StyleSheet, View } from 'react-native';
-import { shortDate } from '../services/format';
+import { shortDate } from './format';
 import { AppText } from './AppText';
 import { StarRow } from './RatingStars';
 

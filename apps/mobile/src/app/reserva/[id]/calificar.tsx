@@ -3,17 +3,7 @@ import { space } from '@arku/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { AppText } from '../../../components/AppText';
-import { ChoiceChip } from '../../../components/ChoiceChip';
-import { FooterLayout } from '../../../components/FooterLayout';
-import { LoadingSkeleton } from '../../../components/LoadingSkeleton';
-import { PrimaryButton } from '../../../components/PrimaryButton';
-import { ProviderAvatar } from '../../../components/ProviderAvatar';
-import { providerName } from '../../../components/ProviderCard';
-import { SecondaryButton } from '../../../components/SecondaryButton';
-import { StarInput } from '../../../components/StarInput';
-import { StatusBanner } from '../../../components/StatusBanner';
-import { TextField } from '../../../components/TextField';
+import { AppText, ChoiceChip, FooterLayout, LoadingSkeleton, PrimaryButton, ProviderAvatar, providerName, SecondaryButton, StarInput, StatusBanner, TextField } from '@arku/app-ui';
 import { useCustomer, useServices } from '../../../services';
 
 /** C23 · Calificar al profesional, con comentario y propina opcionales. */

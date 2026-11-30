@@ -3,12 +3,7 @@ import { color, radius, space } from '@arku/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { AppText } from '../../../components/AppText';
-import { FooterLayout } from '../../../components/FooterLayout';
-import { PrimaryButton } from '../../../components/PrimaryButton';
-import { RadioMark } from '../../../components/RadioMark';
-import { StatusBanner } from '../../../components/StatusBanner';
-import { TextField } from '../../../components/TextField';
+import { AppText, FooterLayout, PrimaryButton, RadioMark, StatusBanner, TextField } from '@arku/app-ui';
 import { useCustomer, useServices } from '../../../services';
 
 /** C22 · Reportar un problema con un servicio terminado. Lo revisa el equipo de Arku. */

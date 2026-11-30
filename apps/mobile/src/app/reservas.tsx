@@ -2,10 +2,7 @@ import { isOpenBooking, type Booking, type Provider } from '@arku/domain';
 import { space } from '@arku/ui';
 import { useRouter } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { AppText } from '../components/AppText';
-import { BookingCard } from '../components/BookingCard';
-import { EmptyState } from '../components/EmptyState';
-import { LoadingSkeleton } from '../components/LoadingSkeleton';
+import { AppText, BookingCard, EmptyState, LoadingSkeleton } from '@arku/app-ui';
 import { useBookingList } from '../services/useBookingList';
 
 /** C20 · Mis reservas: próximas visitas e historial. */

@@ -4,11 +4,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText } from '../../../components/AppText';
-import { EmptyState } from '../../../components/EmptyState';
-import { Icon } from '../../../components/Icon';
-import { LoadingSkeleton } from '../../../components/LoadingSkeleton';
-import { StatusBanner } from '../../../components/StatusBanner';
+import { AppText, EmptyState, Icon, LoadingSkeleton, StatusBanner } from '@arku/app-ui';
 import { useCustomer, useServices } from '../../../services';
 
 /** DEMO: respuestas del profesional simulado, mientras no exista su app. */

@@ -1,7 +1,7 @@
 import type { ProviderCard as Card } from '@arku/domain';
 import { color, elevation, radius, space, touchMin } from '@arku/ui';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { dayMonth } from '../services/format';
+import { dayMonth } from './format';
 import { AppText } from './AppText';
 import { Chip } from './Chip';
 import { Icon } from './Icon';

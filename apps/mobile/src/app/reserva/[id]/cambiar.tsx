@@ -1,13 +1,7 @@
 import { type Booking, type ProviderCard as Card } from '@arku/domain';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { AppText } from '../../../components/AppText';
-import { EmptyState } from '../../../components/EmptyState';
-import { FooterLayout } from '../../../components/FooterLayout';
-import { LoadingSkeleton } from '../../../components/LoadingSkeleton';
-import { PrimaryButton } from '../../../components/PrimaryButton';
-import { ProviderCard } from '../../../components/ProviderCard';
-import { StatusBanner } from '../../../components/StatusBanner';
+import { AppText, EmptyState, FooterLayout, LoadingSkeleton, PrimaryButton, ProviderCard, StatusBanner } from '@arku/app-ui';
 import { useCustomer, useServices } from '../../../services';
 
 /** C33 · Elegir otro profesional para el mismo horario y el mismo precio. */

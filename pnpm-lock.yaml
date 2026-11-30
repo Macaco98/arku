@@ -13,6 +13,9 @@ importers:
       '@arku/api':
         specifier: workspace:*
         version: link:../../packages/api
+      '@arku/app-ui':
+        specifier: workspace:*
+        version: link:../../packages/app-ui
       '@arku/domain':
         specifier: workspace:*
         version: link:../../packages/domain
@@ -120,6 +123,22 @@ importers:
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@26.6.6)(vite@8.3.7(@types/node@26.6.6)(esbuild@0.28.2)(terser@5.51.2))
+
+  packages/app-ui:
+    dependencies:
+      '@arku/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@arku/ui':
+        specifier: workspace:*
+        version: link:../ui
+    devDependencies:
+      '@types/react':
+        specifier: ~19.3.0
+        version: 19.3.0
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
 
   packages/domain:
     dependencies:

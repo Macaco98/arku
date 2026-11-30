@@ -1,7 +1,6 @@
 import { color } from '@arku/ui';
 import { Redirect, Tabs, useRouter } from 'expo-router';
-import { AppHeader } from '../../components/AppHeader';
-import { BottomNavigation, type TabItem } from '../../components/BottomNavigation';
+import { AppHeader, BottomNavigation, type TabItem } from '@arku/app-ui';
 import { initialsOf, useServices } from '../../services';
 
 const TABS: TabItem[] = [

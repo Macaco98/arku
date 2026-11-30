@@ -3,13 +3,7 @@ import { space } from '@arku/ui';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { AppText } from '../../components/AppText';
-import { EmptyState } from '../../components/EmptyState';
-import { LoadingSkeleton } from '../../components/LoadingSkeleton';
-import { PrimaryButton } from '../../components/PrimaryButton';
-import { ArkuChoiceCard, ProviderCard } from '../../components/ProviderCard';
-import { StatusBanner } from '../../components/StatusBanner';
-import { StepLayout } from '../../components/StepLayout';
+import { AppText, ArkuChoiceCard, EmptyState, LoadingSkeleton, PrimaryButton, ProviderCard, StatusBanner, StepLayout } from '@arku/app-ui';
 import { useCustomer, useServices } from '../../services';
 import { RESERVA_STEPS, useReserva } from '../../services/reserva';
 

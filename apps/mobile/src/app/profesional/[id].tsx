@@ -1,9 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { EmptyState } from '../../components/EmptyState';
-import { FooterLayout } from '../../components/FooterLayout';
-import { LoadingSkeleton } from '../../components/LoadingSkeleton';
-import { PrimaryButton } from '../../components/PrimaryButton';
-import { ProviderProfileView } from '../../components/ProviderProfileView';
+import { EmptyState, FooterLayout, LoadingSkeleton, PrimaryButton, ProviderProfileView } from '@arku/app-ui';
 import { useProviderProfile } from '../../components/useProviderProfile';
 import { setRebookProvider } from '../../services/reserva';
 

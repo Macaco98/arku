@@ -1,7 +1,7 @@
 import { ecuadorClock, formatUSD, needsRating, totalPaidCents, WINDOW_INFO, type Booking, type BookingStatus, type Provider } from '@arku/domain';
 import { color, elevation, radius, space } from '@arku/ui';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { serviceDay } from '../services/format';
+import { serviceDay } from './format';
 import { AppText } from './AppText';
 import { Chip } from './Chip';
 import { Icon } from './Icon';

@@ -5,9 +5,7 @@ import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
-import { AppText } from '../components/AppText';
-import { PrimaryButton } from '../components/PrimaryButton';
-import { TextField } from '../components/TextField';
+import { AppText, PrimaryButton, TextField } from '@arku/app-ui';
 import { useServices } from '../services';
 
 /** A03 · Tus datos: nombre, apellido y cédula ecuatoriana validada en línea, después de verificar el celular. */

@@ -1,7 +1,6 @@
 import { color, radius, space } from '@arku/ui';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { AppText } from '../../components/AppText';
-import { InfoList } from '../../components/InfoList';
+import { AppText, InfoList } from '@arku/app-ui';
 import { INCLUYE, NO_INCLUYE } from '../../services/alcance';
 
 /** Respuestas tomadas de las reglas confirmadas (doc maestro y DECISIONS). No incluye precios. */

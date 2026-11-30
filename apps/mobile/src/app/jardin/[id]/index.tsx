@@ -5,17 +5,8 @@ import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-rou
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText } from '../../../components/AppText';
-import { Chip } from '../../../components/Chip';
-import { EmptyState } from '../../../components/EmptyState';
-import { GardenPhoto } from '../../../components/GardenPhoto';
+import { AppText, Chip, EmptyState, GardenPhoto, Icon, type IconName, LoadingSkeleton, PrimaryButton, SecondaryButton, SIZE_NAMES, Toast } from '@arku/app-ui';
 import { photoCountLabel } from '../../../components/GardenCard';
-import { Icon, type IconName } from '../../../components/Icon';
-import { LoadingSkeleton } from '../../../components/LoadingSkeleton';
-import { PrimaryButton } from '../../../components/PrimaryButton';
-import { SecondaryButton } from '../../../components/SecondaryButton';
-import { SIZE_NAMES } from '../../../components/SizeOption';
-import { Toast } from '../../../components/Toast';
 import { useCustomer, useServices } from '../../../services';
 import { takeFlash } from '../../../services/flash';
 import { usePhotoUri } from '../../../services/photos';

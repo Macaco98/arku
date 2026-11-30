@@ -3,9 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText } from '../components/AppText';
-import { PrimaryButton } from '../components/PrimaryButton';
-import { StatusBanner } from '../components/StatusBanner';
+import { AppText, PrimaryButton, StatusBanner } from '@arku/app-ui';
 import { useServices } from '../services';
 import { CODE_LENGTH, DEMO_CODE } from '../services/auth';
 

@@ -4,10 +4,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText } from '../components/AppText';
-import { PrimaryButton } from '../components/PrimaryButton';
-import { StatusBanner } from '../components/StatusBanner';
-import { TextField } from '../components/TextField';
+import { AppText, PrimaryButton, StatusBanner, TextField } from '@arku/app-ui';
 import { useServices } from '../services';
 
 /** "0991234567" → "099 123 4567" mientras se escribe. */

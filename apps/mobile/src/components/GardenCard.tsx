@@ -3,10 +3,7 @@ import { color, elevation, radius, space, touchMin } from '@arku/ui';
 import { Image } from 'expo-image';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { usePhotoUri } from '../services/photos';
-import { AppText } from './AppText';
-import { Chip } from './Chip';
-import { GardenPhoto } from './GardenPhoto';
-import { Icon } from './Icon';
+import { AppText, Chip, GardenPhoto, Icon } from '@arku/app-ui';
 
 interface Props {
   garden: Garden;

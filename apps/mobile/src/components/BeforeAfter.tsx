@@ -1,6 +1,6 @@
 import { color, elevation, radius, space } from '@arku/ui';
 import { StyleSheet, View } from 'react-native';
-import { AppText } from './AppText';
+import { AppText } from '@arku/app-ui';
 import { EvidencePhoto } from './EvidencePhoto';
 
 /** Fotos de antes y después que sube el profesional al terminar. */
