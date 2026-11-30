@@ -7,3 +7,6 @@ export * from './coverage';
 export * from './schemas';
 export * from './repositories';
 export * from './garden-service';
+export * from './booking';
+export * from './booking-service';
+export * from './providers-demo';

@@ -39,9 +39,25 @@ Registro de decisiones tomadas por Bernardo. Complementa al documento maestro; s
 - Sin `.env`, la app sigue en modo demostración (código SMS fijo `123456`), que es lo que usa la vista previa web.
 - "Crear cuenta" e "Ya tengo cuenta" llevan al mismo paso: el código por SMS decide si la cuenta ya existe.
 
+## Profesionales, reservas y seguimiento (Bernardo, 2026-11-30)
+
+- **Modelo de negocio:** Arku contrata a los profesionales por servicio prestado y les paga cada mes según los jardines que hicieron. No hay comisiones dentro de la app, ni al cliente ni al profesional. Arku cobra al cliente un precio que cubre lo del profesional, la operación, la ganancia y los costos del procesador de pagos (ejemplo: el profesional recibe $40, el cliente paga $50).
+- **Precio estándar:** el precio de la cotización es el mismo con cualquier profesional. Elegir profesional no cambia el precio.
+- El cliente elige profesional o deja que **Arku elija por él**. Arku prioriza a quien ya vino a esa casa, luego la calificación.
+- **Reseñas:** 5 estrellas más comentario. Se muestra «María G.». Las estrellas aparecen desde 3 reseñas; antes, «Nuevo en Arku». Solo califica quien recibió el servicio.
+- **Volver a pedir** a un profesional que ya vino.
+- **Propina:** sí, opcional, 100 % para el profesional.
+- **Cancelación:** gratis en el prototipo y en el MVP. Más adelante se analiza cobrar.
+- **Contacto:** chat y llamada solo dentro de Arku. Nadie ve el número del otro.
+- Una reserva solo se confirma cuando un profesional la acepta.
+- **Fin del servicio:** lo marca el profesional. El cliente no confirma nada: se le pide calificar al profesional o reportar un problema.
+- La cotización muestra solo el precio garantizado, sin desglose de tarifa del profesional y mínimo de Arku.
+- **Mapa en vivo:** se muestra en el prototipo. Para el piloto real se empieza con estados y hora estimada; el GPS en vivo sigue fuera del MVP (doc maestro §4).
+- Prototipo con datos de ejemplo y botones «Simular» hasta que existan la app del profesional y el panel de Arku. Las reservas viven en el dispositivo por ahora, también con Supabase.
+
 ## Pendientes (no decididos)
 
-- Comisión de Arku, tarifas reales y umbrales de tamaño.
+- Margen de Arku sobre el pago al profesional, tarifas reales y umbrales de tamaño.
 - Vigencia real de una cotización.
 - Polígonos oficiales de cobertura.
 - Límite de volumen de residuos.

@@ -1,14 +1,19 @@
+import { isOpenBooking } from '@arku/domain';
 import { color, elevation, radius, space } from '@arku/ui';
 import { useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { AppText } from '../../components/AppText';
+import { BookingCard } from '../../components/BookingCard';
 import { Chip } from '../../components/Chip';
 import { EmptyState } from '../../components/EmptyState';
 import { GardenCard } from '../../components/GardenCard';
 import { Icon } from '../../components/Icon';
 import { LoadingSkeleton } from '../../components/LoadingSkeleton';
 import { PrimaryButton } from '../../components/PrimaryButton';
+import { ProviderAvatar } from '../../components/ProviderAvatar';
+import { RatingStars } from '../../components/RatingStars';
 import { useCustomer } from '../../services';
+import { useBookingList } from '../../services/useBookingList';
 import { describeAddress, useGardenList } from '../../services/useGardenList';
 
 function greeting(now = new Date()) {
@@ -23,6 +28,8 @@ export default function Inicio() {
   const router = useRouter();
   const customer = useCustomer();
   const { status, gardens, addresses, locationOf, retry } = useGardenList();
+  const { list: bookings, providerOf, myProviders } = useBookingList();
+  const next = bookings.find(isOpenBooking);
 
   const latest = gardens[0];
   const currentAddress = latest ? addresses.find((a) => a.id === latest.addressId) : addresses[0];
@@ -53,6 +60,15 @@ export default function Inicio() {
         </View>
         <Icon name="chevron-right" size={20} color={color['text/secondary']} />
       </Pressable>
+
+      {next ? (
+        <View style={styles.list}>
+          <AppText variant="Title/20" tone="primary" accessibilityRole="header">
+            Tu próxima visita
+          </AppText>
+          <BookingCard booking={next} provider={providerOf(next)} onPress={() => router.push({ pathname: '/reserva/[id]', params: { id: next.id } })} />
+        </View>
+      ) : null}
 
       <View style={styles.hero}>
         <View style={styles.heroLeaf} pointerEvents="none">
@@ -122,6 +138,36 @@ export default function Inicio() {
           ))}
         </View>
       ) : null}
+
+      {myProviders.length ? (
+        <>
+          <View style={styles.sectionHeader}>
+            <AppText variant="Title/20" tone="primary" accessibilityRole="header">
+              Tus profesionales
+            </AppText>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pros}>
+            {myProviders.map((c) => (
+              <Pressable
+                key={c.provider.id}
+                onPress={() => router.push({ pathname: '/profesional/[id]', params: { id: c.provider.id } })}
+                accessibilityRole="button"
+                accessibilityLabel={`${c.provider.firstName} ${c.provider.lastName}. Ver perfil y pedir de nuevo`}
+                style={({ pressed }) => [styles.pro, pressed && { backgroundColor: color['bg/subtle'] }]}
+              >
+                <ProviderAvatar provider={c.provider} />
+                <AppText variant="Label/14" tone="primary" numberOfLines={1}>
+                  {c.provider.firstName} {c.provider.lastName.charAt(0)}.
+                </AppText>
+                <RatingStars rating={c.rating} />
+                <AppText variant="Label/14" tone="brand">
+                  Pedir de nuevo
+                </AppText>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </>
+      ) : null}
     </ScrollView>
   );
 }
@@ -161,4 +207,16 @@ const styles = StyleSheet.create({
   heroAction: { marginTop: space.sm },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: space.sm },
   list: { gap: space.md },
+  pros: { gap: space.md, paddingVertical: 2 },
+  pro: {
+    width: 148,
+    alignItems: 'center',
+    gap: space.xs,
+    padding: space.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: color['border/default'],
+    backgroundColor: color['bg/surface'],
+    boxShadow: elevation[1],
+  },
 });

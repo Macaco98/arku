@@ -1,12 +1,17 @@
 import type { GardenApi } from '@arku/api';
-import type { Customer, CustomerProfileInput } from '@arku/domain';
+import type { BookingRepositories, BookingService, Customer, CustomerProfileInput } from '@arku/domain';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createAuth, type AuthService, type AuthSession } from './auth';
 import { backend, createGardens, supabase } from './backend';
+import { createBookings } from './bookings';
 import { setPhotoOwner } from './photos';
 
 interface ServicesValue {
   gardens: GardenApi;
+  /** Reservas y profesionales (mock en el dispositivo por ahora). */
+  bookings: BookingService;
+  /** Solo para cargar datos de ejemplo. */
+  bookingRepos: BookingRepositories;
   auth: AuthService;
   /** 'demo' = datos de prueba en el dispositivo; 'supabase' = backend real. */
   backend: typeof backend;
@@ -28,6 +33,7 @@ const ServicesContext = createContext<ServicesValue | null>(null);
 
 export function ServicesProvider({ children }: { children: ReactNode }) {
   const gardens = useMemo(createGardens, []);
+  const { bookings, bookingRepos } = useMemo(() => createBookings(gardens), [gardens]);
   const auth = useMemo(createAuth, []);
   const [session, setSession] = useState<AuthSession | null>(null);
   const [customer, setCustomer] = useState<Customer | null>(null);
@@ -90,8 +96,8 @@ export function ServicesProvider({ children }: { children: ReactNode }) {
   }, [auth]);
 
   const value = useMemo(
-    () => ({ gardens, auth, backend, sessionStatus, session, customer, verifyCode, completeProfile, updateCustomer: setCustomer, signOut }),
-    [gardens, auth, sessionStatus, session, customer, verifyCode, completeProfile, signOut],
+    () => ({ gardens, bookings, bookingRepos, auth, backend, sessionStatus, session, customer, verifyCode, completeProfile, updateCustomer: setCustomer, signOut }),
+    [gardens, bookings, bookingRepos, auth, sessionStatus, session, customer, verifyCode, completeProfile, signOut],
   );
   return <ServicesContext.Provider value={value}>{children}</ServicesContext.Provider>;
 }

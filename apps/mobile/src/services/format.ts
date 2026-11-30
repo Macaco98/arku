@@ -5,3 +5,41 @@ export function shortDate(iso: string) {
   const d = new Date(iso);
   return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
+
+const DAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const MONTHS_LONG = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+function parts(date: string) {
+  const d = new Date(`${date}T12:00:00Z`);
+  return { weekday: d.getUTCDay(), day: d.getUTCDate(), month: d.getUTCMonth() };
+}
+
+/** Fecha de servicio "YYYY-MM-DD" → "martes 1 de diciembre"; "Hoy" y "Mañana" si aplica. */
+export function serviceDay(date: string, today?: string) {
+  if (today && date === today) return 'Hoy';
+  if (today && date === nextDay(today)) return 'Mañana';
+  const p = parts(date);
+  return `${DAYS[p.weekday]} ${p.day} de ${MONTHS_LONG[p.month]}`;
+}
+
+/** Para los botones de día: { top: "Mar", bottom: "1 dic" } o { top: "Hoy", … }. */
+export function dayChip(date: string, today: string) {
+  const p = parts(date);
+  const bottom = `${p.day} ${MONTHS[p.month]}`;
+  if (date === today) return { top: 'Hoy', bottom };
+  if (date === nextDay(today)) return { top: 'Mañana', bottom };
+  const name = DAYS[p.weekday]!;
+  return { top: name.charAt(0).toUpperCase() + name.slice(1, 3), bottom };
+}
+
+/** "14 nov" para fechas "YYYY-MM-DD". */
+export function dayMonth(date: string) {
+  const p = parts(date);
+  return `${p.day} ${MONTHS[p.month]}`;
+}
+
+function nextDay(date: string) {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
