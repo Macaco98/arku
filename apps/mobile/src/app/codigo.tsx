@@ -1,9 +1,9 @@
-import { color, radius, space, text } from '@arku/ui';
+import { space } from '@arku/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText, PrimaryButton, StatusBanner } from '@arku/app-ui';
+import { AppText, CodeInput, PrimaryButton, StatusBanner } from '@arku/app-ui';
 import { useServices } from '../services';
 import { CODE_LENGTH, DEMO_CODE } from '../services/auth';
 
@@ -21,7 +21,6 @@ export default function CodigoVerificacion() {
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [wait, setWait] = useState(RESEND_SECONDS);
-  const input = useRef<ComponentRef<typeof TextInput>>(null);
   const tried = useRef('');
 
   useEffect(() => {
@@ -45,8 +44,7 @@ export default function CodigoVerificacion() {
     }
   };
 
-  const onChange = (value: string) => {
-    const digits = value.replace(/\D/g, '').slice(0, CODE_LENGTH);
+  const onChange = (digits: string) => {
     setCode(digits);
     setError(undefined);
     // Verifica solo al completar los 6 dígitos, y no repite un código que ya falló.
@@ -79,38 +77,7 @@ export default function CodigoVerificacion() {
           <AppText tone="secondary">Lo enviamos al {formatPhone(phone)}.</AppText>
         </View>
 
-        <Pressable onPress={() => input.current?.focus()} style={styles.boxes} accessible={false}>
-          {Array.from({ length: CODE_LENGTH }, (_, i) => {
-            const active = i === Math.min(code.length, CODE_LENGTH - 1) && !verifying;
-            return (
-              <View
-                key={i}
-                style={[
-                  styles.box,
-                  active && { borderColor: color['border/focus'], borderWidth: 2 },
-                  error ? { borderColor: color['border/danger'] } : null,
-                ]}
-              >
-                <AppText variant="Title/20" tone="primary">
-                  {code[i] ?? ''}
-                </AppText>
-              </View>
-            );
-          })}
-          <TextInput
-            ref={input}
-            value={code}
-            onChangeText={onChange}
-            keyboardType="number-pad"
-            autoComplete="sms-otp"
-            textContentType="oneTimeCode"
-            maxLength={CODE_LENGTH}
-            autoFocus
-            accessibilityLabel={`Código de ${CODE_LENGTH} dígitos`}
-            style={styles.hiddenInput}
-            caretHidden
-          />
-        </Pressable>
+        <CodeInput value={code} onChange={onChange} length={CODE_LENGTH} error={!!error} busy={verifying} />
 
         {error ? <StatusBanner tipo="Error" title="No pudimos verificar el código" message={error} /> : null}
         {notice ? <StatusBanner tipo="Info" title="Código reenviado" message={notice} /> : null}
@@ -146,19 +113,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: space.xl, paddingTop: space.sm, gap: space.xl },
   intro: { gap: space.sm },
-  boxes: { flexDirection: 'row', gap: space.sm, justifyContent: 'space-between' },
-  box: {
-    flex: 1,
-    aspectRatio: 0.85,
-    maxWidth: 52,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: color['border/default'],
-    backgroundColor: color['bg/surface'],
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  hiddenInput: { ...StyleSheet.absoluteFill, opacity: 0, color: 'transparent', fontFamily: text['Body/16'].fontFamily },
   resend: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   footer: { paddingHorizontal: space.xl, paddingTop: space.md },
 });

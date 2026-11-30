@@ -17,7 +17,8 @@ Lee primero `docs/ARKU_CONTEXT_MASTER.md` (fuente de verdad) y `docs/DECISIONS.m
 - Backend (Supabase): `packages/api` (repositorios, protocolo y función `arku`) y `supabase/` (migraciones SQL y la función compilada). Si cambias `packages/domain` o `packages/api`, vuelve a compilar la función con `pnpm --filter @arku/api build:function`.
 - Tokens visuales: `packages/ui/tokens/figma-variables.json`, exportado de las variables de Figma. No escribas colores, tamaños ni radios a mano en la app; usa `@arku/ui`.
 - Componentes compartidos: `packages/app-ui` (`@arku/app-ui`), con los mismos nombres que en Figma (PrimaryButton, TextField, BookingCard…). Los usan la app de clientes y Arku Pro. Solo quedan en `apps/mobile/src/components` los que dependen de servicios de esa app (fotos, ubicación).
-- Pantallas: `apps/mobile/src/app` (Expo Router). Ver también `apps/mobile/AGENTS.md` para reglas de Expo.
+- Pantallas: `apps/mobile/src/app` (Expo Router), la app de clientes «Arku». Ver también `apps/mobile/AGENTS.md` para reglas de Expo.
+- Arku Pro, la app de los profesionales: `apps/pro/src/app`. Usa el mismo `BookingService` y, en modo demostración, las mismas claves del dispositivo que la app de clientes.
 
 ## Antes de terminar una tarea
 

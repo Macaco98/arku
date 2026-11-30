@@ -3,11 +3,14 @@ import { color, elevation, radius, space } from '@arku/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { AppText, ArrivalCode, bookingStatus, Chip, ConfirmDialog, EmptyState, ExtraCard, FooterLayout, Icon, type IconName, LoadingSkeleton, PrimaryButton, ProviderCard, providerName, ReviewCard, SecondaryButton, StatusBanner, StatusTimeline, TrackingMap, whenLabel } from '@arku/app-ui';
+import { AppText, ArrivalCode, bookingStatus, Chip, ConfirmDialog, EmptyState, ExtraCard, FooterLayout, Icon, type IconName, LoadingSkeleton, countdown, PrimaryButton, ProviderCard, providerName, ReviewCard, SecondaryButton, StatusBanner, StatusTimeline, TrackingMap, whenLabel } from '@arku/app-ui';
 import { BeforeAfter } from '../../../components/BeforeAfter';
 import { DEMO_EVIDENCE } from '../../../components/EvidencePhoto';
 import { useCustomer, useServices } from '../../../services';
 import { setRebookProvider } from '../../../services/reserva';
+
+/** Cada cuánto se vuelve a leer la reserva mientras está abierta. */
+const POLL_MS = 3000;
 
 /** Índice en la línea de estados para cada etapa. */
 const STAGE_INDEX = { scheduled: 0, en_route: 1, arrived: 2, in_progress: 3 } as const;
@@ -18,11 +21,6 @@ const DEMO_EXTRAS = [
   { description: 'Limpiar las hojas de la canaleta', priceCents: 800 },
 ];
 
-function countdown(expiresAt: string | undefined, now: number) {
-  if (!expiresAt) return '';
-  const left = Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now) / 1000));
-  return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-}
 
 /** C14 · Esperando aceptación, C33 · Reasignación, C16 · Confirmada, C17 · Seguimiento y C18 · Extras. */
 export default function Reserva() {
@@ -76,6 +74,13 @@ export default function Reserva() {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, [tracking]);
+  // Lo que hace el profesional en Arku Pro (aceptar, salir, llegar…) aparece solo.
+  const live = waiting || booking?.status === 'confirmed';
+  useEffect(() => {
+    if (!live || busy) return;
+    const t = setInterval(load, POLL_MS);
+    return () => clearInterval(t);
+  }, [live, busy, load]);
   const expired = waiting && booking?.offerExpiresAt && new Date(booking.offerExpiresAt).getTime() <= now;
   useEffect(() => {
     if (expired) load();
@@ -283,12 +288,9 @@ export default function Reserva() {
 
       {error ? <StatusBanner tipo="Error" title="No se pudo completar" message={error} /> : null}
 
-      {/* DEMO: mientras no exista la app del profesional, el cliente simula lo que hace. */}
+      {/* DEMO: aceptar o rechazar ya se hace en Arku Pro; el día del servicio se simula hasta el bloque P2. */}
       {booking.status === 'awaiting_acceptance' ? (
-        <Demo text="Simula lo que responde el profesional para ver cada caso.">
-          <SecondaryButton label={busy === 'accept' ? 'Simulando…' : 'Acepta'} disabled={!!busy} onPress={() => run('accept', () => bookings.respondToOffer(booking.id, 'accept'))} />
-          <SecondaryButton label={busy === 'decline' ? 'Simulando…' : 'No puede'} disabled={!!busy} onPress={() => run('decline', () => bookings.respondToOffer(booking.id, 'decline'))} />
-        </Demo>
+        <StatusBanner tipo="Info" title="Demo: responde desde Arku Pro" message={`Ingresa a Arku Pro como ${hidePro || !pro ? 'el profesional que recibió la oferta' : name} para aceptar o rechazar la oferta. Esta pantalla se actualiza sola.`} />
       ) : stage === 'scheduled' ? (
         <Demo text="Simula el día del servicio paso a paso.">
           <SecondaryButton label={busy ? 'Simulando…' : `${name} sale`} disabled={!!busy} onPress={() => run('route', () => bookings.startRoute(booking.id, 12))} />
@@ -346,7 +348,7 @@ function Demo({ text, children }: { text: string; children: ReactNode }) {
   return (
     <View style={styles.demo}>
       <AppText variant="Label/14" tone="primary">
-        Demo: aún no existe la app del profesional
+        Demo: Arku Pro aún no hace esta parte
       </AppText>
       <AppText variant="Caption/12" tone="secondary">
         {text}
