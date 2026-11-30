@@ -118,7 +118,50 @@ export interface Booking {
   completedAt?: ISODate;
   cancelledAt?: ISODate;
   cancellationFeeCents?: Cents;
+  /** Seguimiento de la visita; existe desde que el profesional acepta. */
+  stage?: VisitStage;
+  /** Código de 4 dígitos que el cliente le da al profesional al llegar. */
+  arrivalCode?: string;
+  enRouteAt?: ISODate;
+  /** Hora estimada de llegada cuando el profesional sale. */
+  etaAt?: ISODate;
+  arrivedAt?: ISODate;
+  startedAt?: ISODate;
+  /** Trabajos adicionales que propone el profesional; solo se cobran si el cliente los aprueba. */
+  extras?: ExtraRequest[];
+  /** Precio base más extras aprobados, fijado al terminar. */
+  finalPriceCents?: Cents;
 }
+
+/**
+ * Etapas de una reserva confirmada (C17). En el piloto se muestran estados y hora estimada;
+ * el mapa en vivo es solo del prototipo (Bernardo, 2026-11-30).
+ */
+export type VisitStage = 'scheduled' | 'en_route' | 'arrived' | 'in_progress';
+
+export interface ExtraRequest {
+  id: string;
+  description: string;
+  priceCents: Cents;
+  isDemoPrice: boolean;
+  status: 'proposed' | 'approved' | 'rejected';
+  proposedAt: ISODate;
+  decidedAt?: ISODate;
+}
+
+/** Chat dentro de Arku: nadie ve el número del otro (Bernardo, 2026-11-30). */
+export interface BookingMessage {
+  id: string;
+  bookingId: string;
+  from: 'customer' | 'provider';
+  text: string;
+  sentAt: ISODate;
+}
+
+export const ARRIVAL_CODE_LENGTH = 4;
+export const MAX_MESSAGE_LENGTH = 500;
+/** Hora estimada que se usa si el profesional no indica otra. */
+export const DEFAULT_ETA_MINUTES = 15;
 
 /** Ocupan el horario del profesional. */
 export function isActiveBooking(b: Booking) {
@@ -215,4 +258,58 @@ export function offerExpiry(now: Date): ISODate {
 
 export function isOfferExpired(booking: Booking, now: Date) {
   return booking.status === 'awaiting_acceptance' && !!booking.offerExpiresAt && new Date(booking.offerExpiresAt) <= now;
+}
+
+export function isValidArrivalCode(code: string) {
+  return new RegExp(`^\\d{${ARRIVAL_CODE_LENGTH}}$`).test(code);
+}
+
+/** `final_price = confirmed_base_price + customer_approved_extras` (doc maestro §7). */
+export function finalPriceCents(b: Pick<Booking, 'priceCents' | 'extras'>): Cents {
+  return b.priceCents + (b.extras ?? []).filter((e) => e.status === 'approved').reduce((sum, e) => sum + e.priceCents, 0);
+}
+
+export function pendingExtra(b: Pick<Booking, 'extras'>): ExtraRequest | undefined {
+  return b.extras?.find((e) => e.status === 'proposed');
+}
+
+/** Cancelar es gratis hasta que el profesional llega; después se reporta un problema. */
+export function canCancel(b: Booking) {
+  if (!isOpenBooking(b)) return false;
+  return b.status !== 'confirmed' || b.stage === undefined || b.stage === 'scheduled' || b.stage === 'en_route';
+}
+
+/** El chat está abierto mientras la reserva confirmada no termina. */
+export function isChatOpen(b: Booking) {
+  return b.status === 'confirmed';
+}
+
+/** Minutos que faltan para la hora estimada de llegada (nunca negativo). */
+export function etaMinutesLeft(b: Pick<Booking, 'etaAt'>, now: Date): number | undefined {
+  if (!b.etaAt) return undefined;
+  return Math.max(0, Math.ceil((new Date(b.etaAt).getTime() - now.getTime()) / 60_000));
+}
+
+/** Avance del trayecto entre 0 y 1, para el mapa del prototipo. */
+export function routeProgress(b: Pick<Booking, 'enRouteAt' | 'etaAt' | 'stage'>, now: Date): number {
+  if (b.stage === 'arrived' || b.stage === 'in_progress') return 1;
+  if (b.stage !== 'en_route' || !b.enRouteAt || !b.etaAt) return 0;
+  const start = new Date(b.enRouteAt).getTime();
+  const total = new Date(b.etaAt).getTime() - start;
+  return total <= 0 ? 1 : Math.min(1, Math.max(0, (now.getTime() - start) / total));
+}
+
+const PHONE_LIKE = /\+?\d[\d\s().-]{5,}\d/g;
+const EMAIL_LIKE = /[^\s@]+@[^\s@]+\.[^\s@]+/g;
+
+/**
+ * Oculta teléfonos (7 o más dígitos) y correos en el chat, para que ninguno de los dos
+ * comparta su contacto fuera de Arku. El código de llegada (4 dígitos) no se oculta.
+ */
+export function maskContactInfo(text: string): { text: string; masked: boolean } {
+  let masked = false;
+  const out = text
+    .replace(EMAIL_LIKE, () => ((masked = true), '[correo oculto]'))
+    .replace(PHONE_LIKE, (m) => (m.replace(/\D/g, '').length >= 7 ? ((masked = true), '[número oculto]') : m));
+  return { text: out, masked };
 }

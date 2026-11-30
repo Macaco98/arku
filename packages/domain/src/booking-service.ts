@@ -1,6 +1,17 @@
 import {
   bookableDays,
+  canCancel,
   CANCELLATION_FEE_CENTS,
+  DEFAULT_ETA_MINUTES,
+  finalPriceCents,
+  isChatOpen,
+  isValidArrivalCode,
+  maskContactInfo,
+  MAX_MESSAGE_LENGTH,
+  pendingExtra,
+  type BookingMessage,
+  type ExtraRequest,
+  type VisitStage,
   isBookableSlot,
   isOfferExpired,
   isOpenBooking,
@@ -17,6 +28,7 @@ import {
   type Slot,
 } from './booking';
 import { NotFoundError } from './garden-service';
+import { assertCents } from './money';
 import { StorageRepository, type KeyValueStorage, type Repository } from './repositories';
 import type { Address, Garden, Quote } from './types';
 
@@ -24,6 +36,7 @@ export interface BookingRepositories {
   providers: Repository<Provider>;
   reviews: Repository<Review>;
   bookings: Repository<Booking>;
+  messages: Repository<BookingMessage>;
 }
 
 const PREFIX = 'arku.dev.v1';
@@ -34,6 +47,7 @@ export function createDevBookingRepositories(storage: KeyValueStorage): BookingR
     providers: new StorageRepository<Provider>(storage, `${PREFIX}.providers`),
     reviews: new StorageRepository<Review>(storage, `${PREFIX}.reviews`),
     bookings: new StorageRepository<Booking>(storage, `${PREFIX}.bookings`),
+    messages: new StorageRepository<BookingMessage>(storage, `${PREFIX}.messages`),
   };
 }
 
@@ -48,6 +62,8 @@ export interface BookingDeps {
   gardens: GardenReader;
   newId: () => string;
   now: () => Date;
+  /** Código de llegada de 4 dígitos; aleatorio si no se indica. */
+  newArrivalCode?: () => string;
 }
 
 /** Tarjeta de profesional para listas y perfil. */
@@ -83,6 +99,13 @@ export class NoProvidersError extends Error {
   constructor() {
     super('No hay profesionales disponibles en ese horario. Prueba con otro día o franja.');
     this.name = 'NoProvidersError';
+  }
+}
+
+export class ArrivalCodeError extends Error {
+  constructor() {
+    super('El código no coincide. Pídele al cliente el código de 4 dígitos que ve en su app.');
+    this.name = 'ArrivalCodeError';
   }
 }
 
@@ -185,7 +208,7 @@ export class BookingService {
     const booking = await this.deps.repos.bookings.get(bookingId);
     if (!booking || booking.customerId !== customerId) throw new NotFoundError('Reserva');
     if (isOfferExpired(booking, this.deps.now())) return this.notAccepted(booking, 'timeout');
-    return booking;
+    return this.withVisit(booking);
   }
 
   /** Reservas del cliente: abiertas primero (por fecha), luego el historial. */
@@ -218,6 +241,9 @@ export class BookingService {
       offerExpiresAt: undefined,
       lastIssue: undefined,
       confirmedAt: this.deps.now().toISOString(),
+      stage: 'scheduled',
+      arrivalCode: this.newArrivalCode(),
+      extras: [],
     });
   }
 
@@ -238,10 +264,12 @@ export class BookingService {
     });
   }
 
-  /** Cancelar es gratis mientras el servicio no haya terminado (decisión del 2026-11-30). */
+  /** Cancelar es gratis (decisión del 2026-11-30) hasta que el profesional llega. */
   async cancel(customerId: string, bookingId: string): Promise<Booking> {
     const booking = await this.getBooking(customerId, bookingId);
-    if (!isOpenBooking(booking)) throw new Error('Esta reserva ya no se puede cancelar.');
+    if (!canCancel(booking)) {
+      throw new Error(isOpenBooking(booking) ? 'El profesional ya llegó. Si algo salió mal, escríbele por el chat o repórtalo a Arku.' : 'Esta reserva ya no se puede cancelar.');
+    }
     return this.deps.repos.bookings.save({
       ...booking,
       status: 'cancelled',
@@ -249,6 +277,129 @@ export class BookingService {
       cancelledAt: this.deps.now().toISOString(),
       cancellationFeeCents: CANCELLATION_FEE_CENTS,
     });
+  }
+
+  // ── C17 · Seguimiento. Lo marcará la app del profesional; mientras no exista, se simula. ──
+
+  /** El profesional sale hacia la casa e indica en cuántos minutos llega. */
+  async startRoute(bookingId: string, etaMinutes = DEFAULT_ETA_MINUTES): Promise<Booking> {
+    const booking = await this.visit(bookingId, 'scheduled', 'El profesional ya salió.');
+    if (!Number.isInteger(etaMinutes) || etaMinutes < 1 || etaMinutes > 180) throw new Error('La hora estimada debe estar entre 1 y 180 minutos.');
+    const now = this.deps.now();
+    return this.deps.repos.bookings.save({
+      ...booking,
+      stage: 'en_route',
+      enRouteAt: now.toISOString(),
+      etaAt: new Date(now.getTime() + etaMinutes * 60_000).toISOString(),
+    });
+  }
+
+  /** El profesional llegó a la dirección. */
+  async arrive(bookingId: string): Promise<Booking> {
+    const booking = await this.visit(bookingId, 'en_route', 'El profesional todavía no ha salido o ya llegó.');
+    return this.deps.repos.bookings.save({ ...booking, stage: 'arrived', arrivedAt: this.deps.now().toISOString() });
+  }
+
+  /** Empieza el trabajo solo con el código que el cliente le da: así el cliente sabe que es la persona correcta. */
+  async startWork(bookingId: string, code: string): Promise<Booking> {
+    const booking = await this.visit(bookingId, 'arrived', 'El profesional tiene que llegar antes de empezar.');
+    if (!isValidArrivalCode(code.trim()) || code.trim() !== booking.arrivalCode) throw new ArrivalCodeError();
+    return this.deps.repos.bookings.save({ ...booking, stage: 'in_progress', startedAt: this.deps.now().toISOString() });
+  }
+
+  /** C18 · El profesional propone un extra. No se hace ni se cobra sin la aprobación del cliente. */
+  async proposeExtra(bookingId: string, input: { description: string; priceCents: number; isDemoPrice: boolean }): Promise<Booking> {
+    const booking = await this.visit(bookingId, 'in_progress', 'Los extras se proponen durante el trabajo.');
+    if (pendingExtra(booking)) throw new Error('Ya hay un extra esperando la respuesta del cliente.');
+    const description = input.description.trim();
+    if (description.length < 3 || description.length > 120) throw new Error('Describe el extra en 3 a 120 caracteres.');
+    assertCents(input.priceCents);
+    if (input.priceCents === 0) throw new Error('El extra necesita un precio.');
+    const extra: ExtraRequest = {
+      id: this.deps.newId(),
+      description,
+      priceCents: input.priceCents,
+      isDemoPrice: input.isDemoPrice,
+      status: 'proposed',
+      proposedAt: this.deps.now().toISOString(),
+    };
+    return this.deps.repos.bookings.save({ ...booking, extras: [...(booking.extras ?? []), extra] });
+  }
+
+  /** C32 · El cliente aprueba o rechaza el extra. Rechazar no cambia el precio garantizado. */
+  async decideExtra(customerId: string, bookingId: string, extraId: string, answer: 'approve' | 'reject'): Promise<Booking> {
+    const booking = await this.getBooking(customerId, bookingId);
+    const extra = booking.extras?.find((e) => e.id === extraId);
+    if (!extra) throw new NotFoundError('Extra');
+    if (extra.status !== 'proposed') throw new Error('Ya respondiste a este extra.');
+    if (booking.status !== 'confirmed') throw new Error('Esta reserva ya no acepta extras.');
+    const decided: ExtraRequest = { ...extra, status: answer === 'approve' ? 'approved' : 'rejected', decidedAt: this.deps.now().toISOString() };
+    return this.deps.repos.bookings.save({ ...booking, extras: booking.extras!.map((e) => (e.id === extraId ? decided : e)) });
+  }
+
+  /** El profesional marca el trabajo como terminado; el cliente no confirma (Bernardo, 2026-11-30). */
+  async finish(bookingId: string): Promise<Booking> {
+    const booking = await this.visit(bookingId, 'in_progress', 'El trabajo todavía no ha empezado.');
+    if (pendingExtra(booking)) throw new Error('Espera a que el cliente responda el extra antes de terminar.');
+    return this.deps.repos.bookings.save({
+      ...booking,
+      status: 'completed',
+      completedAt: this.deps.now().toISOString(),
+      finalPriceCents: finalPriceCents(booking),
+    });
+  }
+
+  // ── Chat dentro de Arku ──
+
+  async listMessages(customerId: string, bookingId: string): Promise<BookingMessage[]> {
+    await this.getBooking(customerId, bookingId);
+    return (await this.deps.repos.messages.list({ bookingId })).sort((a, b) => a.sentAt.localeCompare(b.sentAt) || a.id.localeCompare(b.id));
+  }
+
+  async sendMessage(customerId: string, bookingId: string, text: string): Promise<BookingMessage> {
+    return this.postMessage(await this.getBooking(customerId, bookingId), 'customer', text);
+  }
+
+  /** Lo usará la app del profesional; en el prototipo se simula. */
+  async sendProviderMessage(bookingId: string, text: string): Promise<BookingMessage> {
+    const booking = await this.deps.repos.bookings.get(bookingId);
+    if (!booking) throw new NotFoundError('Reserva');
+    return this.postMessage(booking, 'provider', text);
+  }
+
+  private async postMessage(booking: Booking, from: BookingMessage['from'], raw: string): Promise<BookingMessage> {
+    if (!isChatOpen(booking)) throw new Error('El chat se abre cuando el profesional acepta y se cierra al terminar el servicio.');
+    const trimmed = raw.trim();
+    if (!trimmed) throw new Error('Escribe un mensaje.');
+    if (trimmed.length > MAX_MESSAGE_LENGTH) throw new Error(`El mensaje puede tener hasta ${MAX_MESSAGE_LENGTH} caracteres.`);
+    return this.deps.repos.messages.save({
+      id: this.deps.newId(),
+      bookingId: booking.id,
+      from,
+      text: maskContactInfo(trimmed).text,
+      sentAt: this.deps.now().toISOString(),
+    });
+  }
+
+  private async visit(bookingId: string, stage: VisitStage, wrongStage: string): Promise<Booking> {
+    const booking = await this.deps.repos.bookings.get(bookingId);
+    if (!booking) throw new NotFoundError('Reserva');
+    if (booking.status !== 'confirmed') throw new Error('Esta reserva no está confirmada.');
+    const current = await this.withVisit(booking);
+    if (current.stage !== stage) throw new Error(wrongStage);
+    return current;
+  }
+
+  /** Reservas confirmadas antes del seguimiento (datos de prueba guardados): reciben etapa y código. */
+  private async withVisit(booking: Booking): Promise<Booking> {
+    if (booking.status !== 'confirmed' || booking.stage) return booking;
+    return this.deps.repos.bookings.save({ ...booking, stage: 'scheduled', arrivalCode: this.newArrivalCode(), extras: booking.extras ?? [] });
+  }
+
+  private newArrivalCode(): string {
+    const code = this.deps.newArrivalCode?.() ?? String(Math.floor(Math.random() * 10_000)).padStart(4, '0');
+    if (!isValidArrivalCode(code)) throw new Error('Código de llegada inválido.');
+    return code;
   }
 
   /** El profesional no aceptó: Arku ofrece al siguiente; si el cliente lo eligió, decide el cliente. */

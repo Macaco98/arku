@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ArrivalCodeError,
   bookableDays,
+  canCancel,
+  maskContactInfo,
+  routeProgress,
   BookingService,
   createDevBookingRepositories,
   createDevRepositories,
@@ -218,5 +222,83 @@ describe('volver a pedir', () => {
     expect(profile.reviews[0]!.authorName).toBe('María G.');
     const nuevo = await bookings.getProvider(customer.id, 'demo-pro-diego');
     expect(nuevo.rating.showStars).toBe(false);
+  });
+});
+
+describe('seguimiento de la visita', () => {
+  async function confirmed() {
+    const ctx = await setup();
+    const booking = await ctx.bookings.createBooking(ctx.customer.id, { quoteId: ctx.quote.id, date: TOMORROW, window: 'manana', mode: 'chosen', providerId: 'demo-pro-carlos' });
+    return { ...ctx, booking: await ctx.bookings.respondToOffer(booking.id, 'accept') };
+  }
+
+  it('al aceptar se crea un código de llegada de 4 dígitos', async () => {
+    const { booking } = await confirmed();
+    expect(booking.stage).toBe('scheduled');
+    expect(booking.arrivalCode).toMatch(/^\d{4}$/);
+    expect(booking.extras).toEqual([]);
+  });
+
+  it('avanza en orden: sale, llega y empieza solo con el código correcto', async () => {
+    const { bookings, booking, advance } = await confirmed();
+    await expect(bookings.arrive(booking.id)).rejects.toThrow('todavía no ha salido');
+    const onRoute = await bookings.startRoute(booking.id, 20);
+    expect(onRoute.stage).toBe('en_route');
+    advance(10 * 60_000);
+    expect(routeProgress(onRoute, new Date(new Date(onRoute.enRouteAt!).getTime() + 10 * 60_000))).toBeCloseTo(0.5);
+    const there = await bookings.arrive(booking.id);
+    expect(routeProgress(there, new Date())).toBe(1);
+    const wrong = booking.arrivalCode === '0000' ? '1111' : '0000';
+    await expect(bookings.startWork(booking.id, wrong)).rejects.toBeInstanceOf(ArrivalCodeError);
+    const working = await bookings.startWork(booking.id, booking.arrivalCode!);
+    expect(working.stage).toBe('in_progress');
+  });
+
+  it('cancelar es gratis hasta que el profesional llega', async () => {
+    const { bookings, booking, customer } = await confirmed();
+    expect(canCancel(await bookings.startRoute(booking.id))).toBe(true);
+    const there = await bookings.arrive(booking.id);
+    expect(canCancel(there)).toBe(false);
+    await expect(bookings.cancel(customer.id, booking.id)).rejects.toThrow('ya llegó');
+  });
+
+  it('los extras solo suman al precio si el cliente los aprueba', async () => {
+    const { bookings, booking, customer } = await confirmed();
+    await bookings.startRoute(booking.id);
+    await bookings.arrive(booking.id);
+    await expect(bookings.proposeExtra(booking.id, { description: 'Podar el seto', priceCents: 1000, isDemoPrice: true })).rejects.toThrow('durante el trabajo');
+    await bookings.startWork(booking.id, booking.arrivalCode!);
+    const a = await bookings.proposeExtra(booking.id, { description: 'Podar el seto del frente', priceCents: 1000, isDemoPrice: true });
+    await expect(bookings.proposeExtra(booking.id, { description: 'Otro', priceCents: 500, isDemoPrice: true })).rejects.toThrow('esperando');
+    await expect(bookings.finish(booking.id)).rejects.toThrow('responda el extra');
+    await bookings.decideExtra(customer.id, booking.id, a.extras![0]!.id, 'approve');
+    const b = await bookings.proposeExtra(booking.id, { description: 'Limpiar la canaleta', priceCents: 800, isDemoPrice: true });
+    await bookings.decideExtra(customer.id, booking.id, b.extras![1]!.id, 'reject');
+    await expect(bookings.decideExtra(customer.id, booking.id, b.extras![1]!.id, 'approve')).rejects.toThrow('Ya respondiste');
+    await expect(bookings.proposeExtra(booking.id, { description: 'Gratis', priceCents: 0, isDemoPrice: true })).rejects.toThrow('precio');
+    const done = await bookings.finish(booking.id);
+    expect(done.status).toBe('completed');
+    expect(done.finalPriceCents).toBe(booking.priceCents + 1000);
+  });
+
+  it('el chat oculta teléfonos y correos y se cierra al terminar', async () => {
+    expect(maskContactInfo('Mi número es 099 123 4567, escríbeme')).toEqual({ text: 'Mi número es [número oculto], escríbeme', masked: true });
+    expect(maskContactInfo('ana@correo.com').text).toBe('[correo oculto]');
+    expect(maskContactInfo('Tu código es 4821').masked).toBe(false);
+
+    const { bookings, booking, customer } = await confirmed();
+    await bookings.sendMessage(customer.id, booking.id, 'Hola, llámame al +593 99 123 4567');
+    await bookings.sendProviderMessage(booking.id, 'Voy en camino');
+    const msgs = await bookings.listMessages(customer.id, booking.id);
+    expect(msgs.map((m) => [m.from, m.text])).toEqual([
+      ['customer', 'Hola, llámame al [número oculto]'],
+      ['provider', 'Voy en camino'],
+    ]);
+    await expect(bookings.sendMessage(customer.id, booking.id, '   ')).rejects.toThrow('Escribe');
+    await bookings.startRoute(booking.id);
+    await bookings.arrive(booking.id);
+    await bookings.startWork(booking.id, booking.arrivalCode!);
+    await bookings.finish(booking.id);
+    await expect(bookings.sendMessage(customer.id, booking.id, 'Gracias')).rejects.toThrow('se cierra');
   });
 });

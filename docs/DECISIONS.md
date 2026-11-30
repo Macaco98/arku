@@ -55,8 +55,17 @@ Registro de decisiones tomadas por Bernardo. Complementa al documento maestro; s
 - **Mapa en vivo:** se muestra en el prototipo. Para el piloto real se empieza con estados y hora estimada; el GPS en vivo sigue fuera del MVP (doc maestro §4).
 - Prototipo con datos de ejemplo y botones «Simular» hasta que existan la app del profesional y el panel de Arku. Las reservas viven en el dispositivo por ahora, también con Supabase.
 
+### Seguimiento (Bloque B, propuesta del prototipo; Bernardo puede cambiarla)
+
+- Etapas de una reserva confirmada: Confirmada → En camino (con hora estimada) → Llegó → Trabajando → Terminado. Las marca el profesional.
+- **Código de llegada** de 4 dígitos: se crea al aceptar. El cliente se lo da en persona y el profesional no puede empezar sin él.
+- Cancelar sigue siendo gratis, pero solo hasta que el profesional llega. Después, ayuda o reportar un problema.
+- **Extras:** los propone el profesional durante el trabajo. Solo se hacen y se cobran si el cliente los aprueba; rechazarlos no cambia el precio garantizado. Total = precio garantizado + extras aprobados (doc maestro §7). Los precios de los extras del prototipo son de demostración.
+- **Chat:** abierto desde que el profesional acepta hasta que termina. Los teléfonos (7 o más dígitos) y correos se ocultan automáticamente. La llamada también pasa por Arku (en el prototipo solo se explica).
+
 ## Pendientes (no decididos)
 
+- Quién fija el precio de los extras (lista de Arku o el profesional dentro de un rango).
 - Margen de Arku sobre el pago al profesional, tarifas reales y umbrales de tamaño.
 - Vigencia real de una cotización.
 - Polígonos oficiales de cobertura.

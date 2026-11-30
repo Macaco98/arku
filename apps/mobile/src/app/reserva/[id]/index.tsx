@@ -1,13 +1,15 @@
-import { formatUSD, type Booking, type ProviderProfile } from '@arku/domain';
+import { canCancel, etaMinutesLeft, finalPriceCents, formatUSD, pendingExtra, routeProgress, type Booking, type ProviderProfile } from '@arku/domain';
 import { color, elevation, radius, space } from '@arku/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AppText } from '../../../components/AppText';
-import { BOOKING_STATUS, whenLabel } from '../../../components/BookingCard';
+import { ArrivalCode } from '../../../components/ArrivalCode';
+import { bookingStatus, whenLabel } from '../../../components/BookingCard';
 import { Chip } from '../../../components/Chip';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { EmptyState } from '../../../components/EmptyState';
+import { ExtraCard } from '../../../components/ExtraCard';
 import { FooterLayout } from '../../../components/FooterLayout';
 import { Icon, type IconName } from '../../../components/Icon';
 import { LoadingSkeleton } from '../../../components/LoadingSkeleton';
@@ -15,15 +17,18 @@ import { PrimaryButton } from '../../../components/PrimaryButton';
 import { ProviderCard, providerName } from '../../../components/ProviderCard';
 import { SecondaryButton } from '../../../components/SecondaryButton';
 import { StatusBanner } from '../../../components/StatusBanner';
+import { StatusTimeline } from '../../../components/StatusTimeline';
+import { TrackingMap } from '../../../components/TrackingMap';
 import { useCustomer, useServices } from '../../../services';
 import { setRebookProvider } from '../../../services/reserva';
 
-const STEPS: { key: string; label: string }[] = [
-  { key: 'confirmed', label: 'Confirmada' },
-  { key: 'en_route', label: 'En camino' },
-  { key: 'arrived', label: 'Llegó' },
-  { key: 'in_progress', label: 'Trabajando' },
-  { key: 'done', label: 'Terminado' },
+/** Índice en la línea de estados para cada etapa. */
+const STAGE_INDEX = { scheduled: 0, en_route: 1, arrived: 2, in_progress: 3 } as const;
+
+/** DEMO: extras que «propone» el profesional simulado. Precios de demostración. */
+const DEMO_EXTRAS = [
+  { description: 'Podar el seto del frente', priceCents: 1000 },
+  { description: 'Limpiar las hojas de la canaleta', priceCents: 800 },
 ];
 
 function countdown(expiresAt: string | undefined, now: number) {
@@ -32,7 +37,7 @@ function countdown(expiresAt: string | undefined, now: number) {
   return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
 }
 
-/** C14 · Esperando aceptación, C33 · Reasignación y reserva confirmada. */
+/** C14 · Esperando aceptación, C33 · Reasignación, C16 · Confirmada, C17 · Seguimiento y C18 · Extras. */
 export default function Reserva() {
   const router = useRouter();
   const customer = useCustomer();
@@ -46,6 +51,7 @@ export default function Reserva() {
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<string>();
   const [asking, setAsking] = useState(false);
+  const [calling, setCalling] = useState(false);
   const [now, setNow] = useState(Date.now());
 
   const show = useCallback(
@@ -75,11 +81,12 @@ export default function Reserva() {
 
   // Cuenta regresiva de la oferta; al vencer, se recarga y la regla del dominio decide.
   const waiting = booking?.status === 'awaiting_acceptance';
+  const tracking = waiting || booking?.stage === 'en_route';
   useEffect(() => {
-    if (!waiting) return;
+    if (!tracking) return;
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
-  }, [waiting]);
+  }, [tracking]);
   const expired = waiting && booking?.offerExpiresAt && new Date(booking.offerExpiresAt).getTime() <= now;
   useEffect(() => {
     if (expired) load();
@@ -110,7 +117,12 @@ export default function Reserva() {
   }
 
   const name = pro ? pro.provider.firstName : 'El profesional';
-  const open = booking.status === 'awaiting_acceptance' || booking.status === 'confirmed' || booking.status === 'reassignment_pending';
+  const shown = bookingStatus(booking);
+  const stage = booking.status === 'confirmed' ? (booking.stage ?? 'scheduled') : undefined;
+  const eta = etaMinutesLeft(booking, new Date(now));
+  const extra = pendingExtra(booking);
+  const approved = (booking.extras ?? []).filter((e) => e.status === 'approved');
+  const total = booking.finalPriceCents ?? finalPriceCents(booking);
   const hidePro = booking.status === 'awaiting_acceptance' && booking.mode === 'arku';
   const openProfile = () => pro && router.push({ pathname: '/profesional/[id]', params: { id: pro.provider.id, direccion: booking.addressId } });
 
@@ -135,9 +147,18 @@ export default function Reserva() {
               : 'Elige a otro profesional o deja que Arku elija. El precio no cambia.',
         };
       case 'confirmed':
-        return { icon: 'check' as IconName, title: '¡Reserva confirmada!', text: `${name} aceptó tu reserva. Te avisaremos cuando esté en camino.` };
+        switch (stage) {
+          case 'en_route':
+            return { icon: 'navigation' as IconName, title: `${name} va en camino`, text: eta ? `Llega en unos ${eta} min.` : 'Está por llegar.' };
+          case 'arrived':
+            return { icon: 'home' as IconName, title: `${name} llegó`, text: 'Dale tu código de llegada para que empiece.' };
+          case 'in_progress':
+            return { icon: 'leaf' as IconName, title: `${name} está trabajando`, text: 'Te avisamos cuando termine. Si propone un extra, lo verás aquí.' };
+          default:
+            return { icon: 'check' as IconName, title: '¡Reserva confirmada!', text: `${name} aceptó tu reserva. Te avisaremos cuando salga hacia tu casa.` };
+        }
       case 'completed':
-        return { icon: 'leaf' as IconName, title: 'Servicio terminado', text: `${name} cuidó tu jardín.` };
+        return { icon: 'leaf' as IconName, title: 'Servicio terminado', text: `${name} terminó el trabajo en tu jardín.` };
       case 'cancelled':
         return { icon: 'close' as IconName, title: 'Reserva cancelada', text: 'Se canceló sin costo.' };
     }
@@ -168,7 +189,8 @@ export default function Reserva() {
         />
       );
     }
-    if (open) return <SecondaryButton tipo="Texto" label="Cancelar reserva" disabled={!!busy} onPress={() => setAsking(true)} />;
+    if (canCancel(booking)) return <SecondaryButton tipo="Texto" label="Cancelar reserva" disabled={!!busy} onPress={() => setAsking(true)} />;
+    if (booking.status === 'confirmed') return <SecondaryButton tipo="Texto" label="Ayuda con esta reserva" onPress={() => router.push('/perfil/ayuda')} />;
     return <PrimaryButton label="Ir a Inicio" onPress={() => router.navigate('/inicio')} />;
   })();
 
@@ -184,45 +206,102 @@ export default function Reserva() {
         <AppText variant="Body/14" tone="secondary" style={styles.center}>
           {hero.text}
         </AppText>
-        <Chip label={BOOKING_STATUS[booking.status].label} tone={BOOKING_STATUS[booking.status].tone} />
+        <Chip label={shown.label} tone={shown.tone} />
       </View>
 
-      {booking.status === 'confirmed' ? <Timeline current={0} /> : null}
+      {stage || booking.status === 'completed' ? <StatusTimeline current={stage ? STAGE_INDEX[stage] : 4} /> : null}
+
+      {stage === 'en_route' && pro ? (
+        <TrackingMap provider={pro.provider} progress={routeProgress(booking, new Date(now))} label={eta ? `Llega en ${eta} min` : 'Por llegar'} />
+      ) : null}
+
+      {extra ? (
+        <ExtraCard
+          extra={extra}
+          name={name}
+          busy={!!busy}
+          onApprove={() => run('extra', () => bookings.decideExtra(customer.id, booking.id, extra.id, 'approve'))}
+          onReject={() => run('extra', () => bookings.decideExtra(customer.id, booking.id, extra.id, 'reject'))}
+        />
+      ) : null}
+
+      {booking.arrivalCode && (stage === 'scheduled' || stage === 'en_route' || stage === 'arrived') ? (
+        <ArrivalCode code={booking.arrivalCode} name={name} highlight={stage === 'arrived'} />
+      ) : null}
 
       {pro && !hidePro ? <ProviderCard card={pro} onPress={openProfile} /> : null}
+
+      {stage ? (
+        <View style={styles.contact}>
+          <View style={styles.flex}>
+            <SecondaryButton label="Chat" onPress={() => router.push({ pathname: '/reserva/[id]/chat', params: { id: booking.id } })} />
+          </View>
+          <View style={styles.flex}>
+            <SecondaryButton label="Llamar" onPress={() => setCalling(true)} />
+          </View>
+        </View>
+      ) : null}
 
       <View style={styles.card}>
         <Detail icon="leaf" title={booking.snapshot.gardenName} detail={booking.snapshot.addressLine} />
         <Detail icon="calendar" title={whenLabel(booking)} detail="El profesional llega dentro de esa franja." />
+        {approved.map((e) => (
+          <Detail key={e.id} icon="sparkle" title={`${e.description} · +${formatUSD(e.priceCents)}`} detail="Extra que aprobaste." />
+        ))}
         <Detail
           icon="shield"
-          title={`${formatUSD(booking.priceCents)} · precio garantizado`}
-          detail={booking.isDemoPrice ? 'Precio de demostración. No se hizo ningún cobro.' : 'No se hizo ningún cobro todavía.'}
+          title={approved.length ? `${formatUSD(total)} · total` : `${formatUSD(booking.priceCents)} · precio garantizado`}
+          detail={`${approved.length ? `Precio garantizado ${formatUSD(booking.priceCents)} más extras aprobados. ` : ''}${
+            booking.isDemoPrice ? 'Precios de demostración. No se hizo ningún cobro.' : 'No se hizo ningún cobro todavía.'
+          }`}
           last
         />
       </View>
 
       {error ? <StatusBanner tipo="Error" title="No se pudo completar" message={error} /> : null}
 
-      {/* DEMO: mientras no exista la app del profesional, el cliente simula su respuesta. */}
+      {/* DEMO: mientras no exista la app del profesional, el cliente simula lo que hace. */}
       {booking.status === 'awaiting_acceptance' ? (
-        <View style={styles.demo}>
-          <AppText variant="Label/14" tone="primary">
-            Demo: aún no existe la app del profesional
-          </AppText>
-          <AppText variant="Caption/12" tone="secondary">
-            Simula lo que responde el profesional para ver cada caso.
-          </AppText>
-          <View style={styles.demoActions}>
-            <View style={styles.flex}>
-              <SecondaryButton label={busy === 'accept' ? 'Simulando…' : 'Acepta'} disabled={!!busy} onPress={() => run('accept', () => bookings.respondToOffer(booking.id, 'accept'))} />
-            </View>
-            <View style={styles.flex}>
-              <SecondaryButton label={busy === 'decline' ? 'Simulando…' : 'No puede'} disabled={!!busy} onPress={() => run('decline', () => bookings.respondToOffer(booking.id, 'decline'))} />
-            </View>
-          </View>
-        </View>
+        <Demo text="Simula lo que responde el profesional para ver cada caso.">
+          <SecondaryButton label={busy === 'accept' ? 'Simulando…' : 'Acepta'} disabled={!!busy} onPress={() => run('accept', () => bookings.respondToOffer(booking.id, 'accept'))} />
+          <SecondaryButton label={busy === 'decline' ? 'Simulando…' : 'No puede'} disabled={!!busy} onPress={() => run('decline', () => bookings.respondToOffer(booking.id, 'decline'))} />
+        </Demo>
+      ) : stage === 'scheduled' ? (
+        <Demo text="Simula el día del servicio paso a paso.">
+          <SecondaryButton label={busy ? 'Simulando…' : `${name} sale`} disabled={!!busy} onPress={() => run('route', () => bookings.startRoute(booking.id, 12))} />
+        </Demo>
+      ) : stage === 'en_route' ? (
+        <Demo text="En la app real el profesional marca «Llegué».">
+          <SecondaryButton label={busy ? 'Simulando…' : `${name} llega`} disabled={!!busy} onPress={() => run('arrive', () => bookings.arrive(booking.id))} />
+        </Demo>
+      ) : stage === 'arrived' ? (
+        <Demo text="En la app real el profesional escribe tu código para empezar.">
+          <SecondaryButton
+            label={busy ? 'Simulando…' : 'Ingresa tu código'}
+            disabled={!!busy}
+            onPress={() => run('start', () => bookings.startWork(booking.id, booking.arrivalCode ?? ''))}
+          />
+        </Demo>
+      ) : stage === 'in_progress' ? (
+        <Demo text="En la app real el profesional propone extras y marca el trabajo como terminado.">
+          {!extra && (booking.extras?.length ?? 0) < DEMO_EXTRAS.length ? (
+            <SecondaryButton
+              label={busy ? 'Simulando…' : 'Propone un extra'}
+              disabled={!!busy}
+              onPress={() => run('propose', () => bookings.proposeExtra(booking.id, { ...DEMO_EXTRAS[booking.extras?.length ?? 0]!, isDemoPrice: true }))}
+            />
+          ) : null}
+          <SecondaryButton label={busy ? 'Simulando…' : 'Termina'} disabled={!!busy || !!extra} onPress={() => run('finish', () => bookings.finish(booking.id))} />
+        </Demo>
       ) : null}
+
+      <ConfirmDialog
+        visible={calling}
+        title={`Llamar a ${name}`}
+        message="La llamada pasa por Arku: ninguno de los dos ve el número del otro. En esta versión de prueba no se hace la llamada."
+        confirmLabel="Entendido"
+        onConfirm={() => setCalling(false)}
+      />
 
       <ConfirmDialog
         visible={asking}
@@ -240,27 +319,22 @@ export default function Reserva() {
   );
 }
 
-/** Línea de estados. En el Bloque B avanza con el seguimiento. */
-function Timeline({ current }: { current: number }) {
+function Demo({ text, children }: { text: string; children: ReactNode }) {
   return (
-    <View style={styles.timeline} accessibilityLabel={`Estado: ${STEPS[current]!.label}`}>
-      {STEPS.map((s, i) => {
-        const done = i <= current;
-        return (
-          <View key={s.key} style={styles.step}>
-            <View style={styles.stepTrack}>
-              <View style={[styles.bar, i === 0 && styles.hidden, { backgroundColor: done ? color['action/primary'] : color['border/default'] }]} />
-              <View style={[styles.dot, done ? styles.dotDone : null]}>{done ? <Icon name="check" size={12} color={color['text/on-brand']} /> : null}</View>
-              <View
-                style={[styles.bar, i === STEPS.length - 1 && styles.hidden, { backgroundColor: i < current ? color['action/primary'] : color['border/default'] }]}
-              />
-            </View>
-            <AppText variant="Caption/12" tone={done ? 'primary' : 'secondary'} style={styles.center}>
-              {s.label}
-            </AppText>
+    <View style={styles.demo}>
+      <AppText variant="Label/14" tone="primary">
+        Demo: aún no existe la app del profesional
+      </AppText>
+      <AppText variant="Caption/12" tone="secondary">
+        {text}
+      </AppText>
+      <View style={styles.demoActions}>
+        {(Array.isArray(children) ? children : [children]).filter(Boolean).map((c, i) => (
+          <View key={i} style={styles.flex}>
+            {c}
           </View>
-        );
-      })}
+        ))}
+      </View>
     </View>
   );
 }
@@ -292,11 +366,5 @@ const styles = StyleSheet.create({
   last: { borderBottomWidth: 0 },
   demo: { gap: space.sm, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderStyle: 'dashed', borderColor: color['border/accent'], backgroundColor: color['bg/accent-soft'] },
   demoActions: { flexDirection: 'row', gap: space.sm },
-  timeline: { flexDirection: 'row' },
-  step: { flex: 1, alignItems: 'center', gap: space.xs },
-  stepTrack: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch' },
-  bar: { flex: 1, height: 2 },
-  hidden: { opacity: 0 },
-  dot: { width: 20, height: 20, borderRadius: radius.full, borderWidth: 2, borderColor: color['border/default'], backgroundColor: color['bg/surface'], alignItems: 'center', justifyContent: 'center' },
-  dotDone: { backgroundColor: color['action/primary'], borderColor: color['action/primary'] },
+  contact: { flexDirection: 'row', gap: space.sm },
 });
