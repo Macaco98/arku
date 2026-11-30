@@ -77,15 +77,22 @@ Registro de decisiones tomadas por Bernardo. Complementa al documento maestro; s
 - **Tiempo para responder una oferta: 1 hora** (antes 10 minutos). Si no responde, Arku le avisa al cliente, que elige volver a solicitarle, otro profesional o que Arku elija. Esto vale también cuando Arku había elegido.
 - La oferta muestra el sector, no la dirección ni el nombre del cliente, hasta que el profesional acepta.
 - **El profesional ve cuánto gana por cada trabajo.** Los precios son estándar para S, M y L. **El cliente ve el 100 % del precio y el profesional solo su 80 %** (Bernardo, 2026-11-30): S $32, M $48, L $64, más la propina completa. La app del profesional nunca muestra el precio al cliente.
-- **Jardín XL:** el profesional y el cliente acuerdan el precio antes de empezar el servicio (lo construye el bloque P3).
+- **Jardín XL:** el profesional y el cliente acuerdan el precio antes de empezar el servicio. Al llegar, el profesional lo propone (la cotización queda como referencia); el cliente lo acepta y pasa a ser el precio de la reserva, o no lo acepta y el profesional puede proponer otro. Sin precio acordado no se puede empezar, y cualquiera de los dos puede cancelar gratis aunque el profesional ya haya llegado. Para evitar errores de tipeo, el precio propuesto no puede pasar de $1.000,00.
 - **Días y horarios:** el profesional cambia su semana de trabajo y bloquea días o franjas puntuales. No puede dejar fuera ni bloquear un horario donde ya tiene un trabajo o una oferta.
 - **El profesional puede cancelar** un trabajo aceptado hasta que llega a la casa. El cliente recibe un aviso y elige a otro profesional o que Arku elija, al mismo precio.
 - **Notificaciones** dentro de las dos apps (campana con avisos sin leer). Los avisos push al teléfono llegan con el backend real.
 
+## Día del servicio en Arku Pro (bloque P3, 2026-11-30)
+
+- El profesional marca «Salí» (elige 10, 20, 30 o 45 min), «Llegué», escribe el código de 4 dígitos que le da el cliente y empieza.
+- Durante el trabajo propone extras con su descripción y precio. **El precio de los extras lo define el profesional** (Bernardo, 2026-11-30); el cliente los aprueba o rechaza. El profesional recibe el 80 % del extra.
+- Para terminar sube fotos de antes (opcional) y de después (al menos 1). En la vista previa son fotos de ejemplo; en el teléfono se tomarán con la cámara y se guardarán privadas.
+- Chat dentro de Arku entre los dos, sin teléfonos ni correos.
+- La app del cliente ya no tiene botones «Simular» del día del servicio: todo lo hace el profesional en Arku Pro.
+
 ## Pendientes (no decididos)
 
 - Plazo para calificar o reportar un problema después del servicio.
-- Quién fija el precio de los extras (lista de Arku o el profesional dentro de un rango).
 - Umbrales de tamaño.
 - Vigencia real de una cotización.
 - Polígonos oficiales de cobertura.

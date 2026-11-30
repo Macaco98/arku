@@ -158,7 +158,30 @@ export interface Booking {
   issueReport?: IssueReport;
   /** Cambio de horario propuesto que espera respuesta del otro lado. */
   reschedule?: RescheduleProposal;
+  /** Jardín XL: precio que propone el profesional y que el cliente acepta antes de empezar. */
+  priceAgreement?: PriceAgreement;
 }
+
+/**
+ * Jardín XL (Bernardo, 2026-11-30): el profesional y el cliente acuerdan el precio antes de empezar.
+ * El profesional lo propone al ver el jardín; si el cliente lo acepta, pasa a ser el precio de la reserva.
+ */
+export interface PriceAgreement {
+  proposedCents: Cents;
+  /** Precio de la cotización antes del acuerdo, como referencia. */
+  referenceCents: Cents;
+  status: 'proposed' | 'accepted' | 'rejected';
+  proposedAt: ISODate;
+  decidedAt?: ISODate;
+}
+
+/** Las reservas de jardín XL necesitan un precio acordado antes de empezar el trabajo. */
+export function needsPriceAgreement(b: Pick<Booking, 'snapshot' | 'priceAgreement'>) {
+  return b.snapshot.sizeBand === 'XL' && b.priceAgreement?.status !== 'accepted';
+}
+
+/** Precio máximo que se puede proponer para un jardín XL: evita errores de tipeo ($1.000,00). */
+export const MAX_AGREED_PRICE_CENTS = 100_000;
 
 /**
  * Cambio de horario negociado (Bernardo, 2026-11-30): antes de cancelar, el profesional propone otro
@@ -346,6 +369,8 @@ export function pendingExtra(b: Pick<Booking, 'extras'>): ExtraRequest | undefin
 /** Cancelar es gratis hasta que el profesional llega; después se reporta un problema. */
 export function canCancel(b: Booking) {
   if (!isOpenBooking(b)) return false;
+  // Jardín XL sin precio acordado: el cliente puede cancelar gratis aunque el profesional ya haya llegado.
+  if (b.status === 'confirmed' && b.stage === 'arrived' && needsPriceAgreement(b)) return true;
   return b.status !== 'confirmed' || b.stage === undefined || b.stage === 'scheduled' || b.stage === 'en_route';
 }
 
@@ -426,7 +451,9 @@ export type NotificationKind =
   | 'rated'
   | 'reschedule_proposed'
   | 'reschedule_accepted'
-  | 'reschedule_declined';
+  | 'reschedule_declined'
+  | 'price_proposed'
+  | 'price_decided';
 
 export interface Recipient {
   kind: 'customer' | 'provider';
