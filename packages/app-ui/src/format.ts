@@ -50,3 +50,13 @@ export function countdown(expiresAt: string | undefined, now: number) {
   const left = Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now) / 1000));
   return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
 }
+
+/** "Ahora", "Hace 5 min", "Hace 2 h", "Ayer" o "9 nov 2026". */
+export function timeAgo(iso: string, now: number) {
+  const minutes = Math.floor((now - new Date(iso).getTime()) / 60_000);
+  if (minutes < 1) return 'Ahora';
+  if (minutes < 60) return `Hace ${minutes} min`;
+  if (minutes < 24 * 60) return `Hace ${Math.floor(minutes / 60)} h`;
+  if (minutes < 48 * 60) return 'Ayer';
+  return shortDate(iso);
+}

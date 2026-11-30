@@ -18,8 +18,23 @@ export interface Customer {
   createdAt: ISODate;
 }
 
-export type AddressLabel = 'Casa' | 'Trabajo' | 'Familia' | 'Otra';
-export const ADDRESS_LABELS: readonly AddressLabel[] = ['Casa', 'Trabajo', 'Familia', 'Otra'];
+/** Etiquetas de dirección (Bernardo, 2026-11-30). Con «Otro», el cliente escribe la suya. */
+export type AddressLabel = 'Casa' | 'Apartamento' | 'Oficina' | 'Finca' | 'Otro';
+export const ADDRESS_LABELS: readonly AddressLabel[] = ['Casa', 'Apartamento', 'Oficina', 'Finca', 'Otro'];
+/** Etiquetas anteriores al 2026-11-30: siguen válidas en direcciones ya guardadas. */
+export type LegacyAddressLabel = 'Trabajo' | 'Familia' | 'Otra';
+export const LEGACY_ADDRESS_LABELS: readonly LegacyAddressLabel[] = ['Trabajo', 'Familia', 'Otra'];
+export const MAX_CUSTOM_LABEL = 30;
+
+/** Lo que se muestra como etiqueta: la que escribió el cliente si eligió «Otro». */
+export function addressLabelText(a: { label: AddressLabel | LegacyAddressLabel; customLabel?: string }): string {
+  return a.label === 'Otro' && a.customLabel?.trim() ? a.customLabel.trim() : a.label;
+}
+
+/** «Av. Interoceánica y Pampite»: así se arma la dirección con calle principal y secundaria. */
+export function streetLine(mainStreet: string, crossStreet: string): string {
+  return `${mainStreet.trim()} y ${crossStreet.trim()}`;
+}
 
 export interface Coordinates {
   lat: number;
@@ -29,7 +44,13 @@ export interface Coordinates {
 export interface Address {
   id: string;
   customerId: string;
-  label: AddressLabel;
+  label: AddressLabel | LegacyAddressLabel;
+  /** Etiqueta escrita por el cliente cuando eligió «Otro». */
+  customLabel?: string;
+  /** Calle principal y calle secundaria (desde el 2026-11-30). Las direcciones anteriores solo tienen `line`. */
+  mainStreet?: string;
+  crossStreet?: string;
+  /** Texto que se muestra: «Calle principal y calle secundaria». */
   line: string;
   reference?: string;
   /** Qué hacer al llegar: guardia, timbre, portón. Sirve para todos los jardines de esta dirección. */

@@ -138,7 +138,7 @@ describe('función arku', () => {
     const ana = remoteFor(service, { id: ANA, phone: '593991234567' });
     const outside = ana.addAddress(ANA, { label: 'Casa', line: 'Av. Amazonas 100', coordinates: { lat: -0.18, lng: -78.48 } });
     await expect(outside).rejects.toBeInstanceOf(OutOfCoverageError);
-    await expect(ana.addAddress(ANA, { label: 'Casa', line: 'x', coordinates: CUMBAYA })).rejects.toThrow('Escribe la dirección.');
+    await expect(ana.addAddress(ANA, { label: 'Casa', line: 'x', coordinates: CUMBAYA })).rejects.toThrow('Escribe la calle principal.');
     await expect(ana.completeReview('q', 5000)).rejects.toThrow('Solo Arku');
     expect(await ana.latestQuote(ANA, 'nada')).toBeUndefined();
     expect((await ana.checkCoverage(CUMBAYA)).covered).toBe(true);

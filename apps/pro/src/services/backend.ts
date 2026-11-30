@@ -37,7 +37,7 @@ export function createProBookings(): BookingService {
       },
     });
   return new BookingService({
-    repos: { providers: waitFor(repos.providers), reviews: waitFor(repos.reviews), bookings: waitFor(repos.bookings), messages: waitFor(repos.messages) },
+    repos: { providers: waitFor(repos.providers), reviews: waitFor(repos.reviews), bookings: waitFor(repos.bookings), messages: waitFor(repos.messages), notifications: waitFor(repos.notifications) },
     gardens,
     newId,
     now,

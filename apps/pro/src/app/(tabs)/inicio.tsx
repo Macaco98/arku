@@ -6,7 +6,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { AppText, countdown, EmptyState, JobCard, LoadingSkeleton, SecondaryButton } from '@arku/app-ui';
 import { usePro, useProvider } from '../../services';
 import { usePolling } from '../../services/usePolling';
-import { jobPlace } from '../../services/zones';
+import { jobPay, jobPlace } from '../../services/zones';
 
 /** P04 · Inicio: ofertas por responder y trabajos de hoy. Se actualiza solo. */
 export default function Inicio() {
@@ -67,13 +67,13 @@ export default function Inicio() {
                   key={job.booking.id}
                   job={job}
                   tipo="Oferta"
-                  place={jobPlace(job)}
+                  place={jobPlace(job)} pay={jobPay(job)}
                   timeLeft={countdown(job.booking.offerExpiresAt, now)}
                   onPress={() => router.push({ pathname: '/oferta/[id]', params: { id: job.booking.id } })}
                 />
               ))
             ) : (
-              <EmptyState compact icon="sparkle" title="Sin ofertas por ahora" message="Cuando un cliente te elija o Arku te asigne un trabajo, aparece aquí. Tienes 10 minutos para responder." />
+              <EmptyState compact icon="sparkle" title="Sin ofertas por ahora" message="Cuando un cliente te elija o Arku te asigne un trabajo, aparece aquí. Tienes 1 hora para responder." />
             )}
           </View>
 
@@ -83,7 +83,7 @@ export default function Inicio() {
             </AppText>
             {todayJobs.length ? (
               todayJobs.map((job) => (
-                <JobCard key={job.booking.id} job={job} tipo="Trabajo" place={jobPlace(job)} onPress={() => router.push({ pathname: '/trabajo/[id]', params: { id: job.booking.id } })} />
+                <JobCard key={job.booking.id} job={job} tipo="Trabajo" place={jobPlace(job)} pay={jobPay(job)} onPress={() => router.push({ pathname: '/trabajo/[id]', params: { id: job.booking.id } })} />
               ))
             ) : (
               <EmptyState compact icon="calendar" title="No tienes trabajos hoy" message={later ? `Tienes ${later} ${later === 1 ? 'trabajo' : 'trabajos'} en los próximos días.` : 'Los trabajos que aceptes aparecen en tu agenda.'} />

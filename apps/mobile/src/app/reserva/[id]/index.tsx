@@ -3,7 +3,7 @@ import { color, elevation, radius, space } from '@arku/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { AppText, ArrivalCode, bookingStatus, Chip, ConfirmDialog, EmptyState, ExtraCard, FooterLayout, Icon, type IconName, LoadingSkeleton, countdown, PrimaryButton, ProviderCard, providerName, ReviewCard, SecondaryButton, StatusBanner, StatusTimeline, TrackingMap, whenLabel } from '@arku/app-ui';
+import { AppText, ArrivalCode, bookingStatus, Chip, ConfirmDialog, EmptyState, ExtraCard, FooterLayout, Icon, type IconName, LoadingSkeleton, countdown, PrimaryButton, ProviderCard, providerName, RescheduleCard, ReviewCard, SecondaryButton, StatusBanner, StatusTimeline, TrackingMap, whenLabel } from '@arku/app-ui';
 import { BeforeAfter } from '../../../components/BeforeAfter';
 import { DEMO_EVIDENCE } from '../../../components/EvidencePhoto';
 import { useCustomer, useServices } from '../../../services';
@@ -45,7 +45,7 @@ export default function Reserva() {
       setBooking(b);
       setPro(b.providerId ? await bookings.getProvider(customer.id, b.providerId, b.addressId) : undefined);
       setReview(b.reviewId ? await bookings.getReview(customer.id, b.id).catch(() => undefined) : undefined);
-      const declined = b.status === 'reassignment_pending' && b.mode === 'chosen' ? b.declinedProviderIds.at(-1) : undefined;
+      const declined = b.status === 'reassignment_pending' ? (b.lastProviderId ?? (b.mode === 'chosen' ? b.declinedProviderIds.at(-1) : undefined)) : undefined;
       setLastDeclined(declined ? (await bookings.getProvider(customer.id, declined).catch(() => undefined))?.provider.firstName : undefined);
       setStatus('ready');
     },
@@ -133,11 +133,19 @@ export default function Reserva() {
               ? 'No encontramos a nadie libre'
               : booking.lastIssue === 'timeout'
                 ? `${lastDeclined ?? 'El profesional'} no respondió a tiempo`
-                : `${lastDeclined ?? 'El profesional'} no puede ir en ese horario`,
+                : booking.lastIssue === 'provider_cancelled'
+                  ? `${lastDeclined ?? 'El profesional'} canceló tu reserva`
+                  : booking.lastIssue === 'reschedule_declined'
+                    ? 'Elige a otro profesional'
+                    : `${lastDeclined ?? 'El profesional'} no puede ir en ese horario`,
           text:
             booking.lastIssue === 'no_providers'
               ? 'Nadie más está libre en ese horario. Puedes cancelar sin costo y reservar otro día.'
-              : 'Elige a otro profesional o deja que Arku elija. El precio no cambia.',
+              : booking.lastIssue === 'timeout'
+                ? 'Pasó 1 hora sin respuesta. Puedes volver a solicitarle, elegir a otro profesional o dejar que Arku elija. El precio no cambia.'
+                : booking.lastIssue === 'reschedule_declined'
+                  ? `No te sirvió el horario que propuso ${lastDeclined ?? 'el profesional'}. Elige a otro para tu horario original o deja que Arku elija. El precio no cambia.`
+                  : 'Elige a otro profesional o deja que Arku elija. El precio no cambia.',
         };
       case 'confirmed':
         switch (stage) {
@@ -148,6 +156,8 @@ export default function Reserva() {
           case 'in_progress':
             return { icon: 'leaf' as IconName, title: `${name} está trabajando`, text: 'Te avisamos cuando termine. Si propone un extra, lo verás aquí.' };
           default:
+            if (booking.reschedule?.by === 'customer') return { icon: 'calendar' as IconName, title: 'Propusiste otro día', text: `Esperamos la respuesta de ${name}. Mientras tanto sigue tu horario actual.` };
+            if (booking.reschedule?.by === 'provider') return { icon: 'calendar' as IconName, title: `${name} necesita cambiar el horario`, text: 'No puede ir en tu horario actual. Revisa su propuesta.' };
             return { icon: 'check' as IconName, title: '¡Reserva confirmada!', text: `${name} aceptó tu reserva. Te avisaremos cuando salga hacia tu casa.` };
         }
       case 'completed':
@@ -161,6 +171,9 @@ export default function Reserva() {
     if (booking.status === 'reassignment_pending') {
       return (
         <>
+          {booking.lastIssue === 'timeout' && booking.lastProviderId ? (
+            <SecondaryButton label={`Volver a solicitar a ${lastDeclined ?? 'este profesional'}`} disabled={!!busy} onPress={() => run('retry', () => bookings.retrySameProvider(customer.id, booking.id))} />
+          ) : null}
           {booking.lastIssue !== 'no_providers' ? (
             <PrimaryButton label="Que Arku elija" loading={busy === 'arku'} disabled={!!busy} onPress={() => run('arku', () => bookings.reassign(customer.id, booking.id, { mode: 'arku' }))} />
           ) : null}
@@ -240,6 +253,19 @@ export default function Reserva() {
 
       {stage === 'en_route' && pro ? (
         <TrackingMap provider={pro.provider} progress={routeProgress(booking, new Date(now))} label={eta ? `Llega en ${eta} min` : 'Por llegar'} />
+      ) : null}
+
+      {booking.reschedule?.by === 'provider' && stage === 'scheduled' ? (
+        <RescheduleCard booking={booking} proposal={booking.reschedule} title={`${name} propone otro horario`} message="Mismo profesional, mismo precio y el mismo código de llegada. ¿Te sirve?">
+          <PrimaryButton label="Aceptar nuevo horario" loading={busy === 'reschedule'} disabled={!!busy} onPress={() => run('reschedule', () => bookings.acceptReschedule({ kind: 'customer', id: customer.id }, booking.id))} />
+          <SecondaryButton label="Proponer otro día" disabled={!!busy} onPress={() => router.push({ pathname: '/reserva/[id]/horario', params: { id: booking.id } })} />
+          <SecondaryButton tipo="Texto" label="Prefiero otro profesional" disabled={!!busy} onPress={() => run('decline', () => bookings.declineReschedule(customer.id, booking.id))} />
+        </RescheduleCard>
+      ) : null}
+      {booking.reschedule?.by === 'customer' && stage === 'scheduled' ? (
+        <RescheduleCard booking={booking} proposal={booking.reschedule} title={`Esperando respuesta de ${name}`} message="Le propusiste otro día. Te avisaremos cuando responda; mientras tanto sigue tu horario actual.">
+          <SecondaryButton tipo="Texto" label="Cambiar mi propuesta" disabled={!!busy} onPress={() => router.push({ pathname: '/reserva/[id]/horario', params: { id: booking.id } })} />
+        </RescheduleCard>
       ) : null}
 
       {extra ? (

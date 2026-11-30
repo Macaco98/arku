@@ -2,6 +2,7 @@ import {
   bookableDays,
   ecuadorClock,
   canCancel,
+  canReschedule,
   CANCELLATION_FEE_CENTS,
   DEFAULT_ETA_MINUTES,
   finalPriceCents,
@@ -33,9 +34,20 @@ import {
   type Review,
   type ServiceWindow,
   type Slot,
+  addDays,
+  isBlocked,
+  weekdayOf,
+  MAX_BLOCK_DAYS_AHEAD,
+  providerPayCents,
+  SERVICE_WINDOWS,
+  WINDOW_INFO,
+  type AppNotification,
+  type NotificationKind,
+  type Recipient,
+  type TimeBlock,
 } from './booking';
 import { NotFoundError } from './garden-service';
-import { assertCents } from './money';
+import { assertCents, formatUSD } from './money';
 import { StorageRepository, type KeyValueStorage, type Repository } from './repositories';
 import type { Address, Customer, Garden, Quote } from './types';
 
@@ -44,6 +56,7 @@ export interface BookingRepositories {
   reviews: Repository<Review>;
   bookings: Repository<Booking>;
   messages: Repository<BookingMessage>;
+  notifications: Repository<AppNotification>;
 }
 
 const PREFIX = 'arku.dev.v1';
@@ -55,6 +68,7 @@ export function createDevBookingRepositories(storage: KeyValueStorage): BookingR
     reviews: new StorageRepository<Review>(storage, `${PREFIX}.reviews`),
     bookings: new StorageRepository<Booking>(storage, `${PREFIX}.bookings`),
     messages: new StorageRepository<BookingMessage>(storage, `${PREFIX}.messages`),
+    notifications: new StorageRepository<AppNotification>(storage, `${PREFIX}.notifications`),
   };
 }
 
@@ -131,6 +145,8 @@ export interface ProviderJob {
   customerName: string;
   address: { line: string; reference?: string; arrivalInstructions?: string };
   garden: { name: string; accessNotes: string; photoCount: number };
+  /** Lo que gana el profesional por este trabajo (80 % del precio al cliente, más la propina). Nunca ve el precio al cliente.. */
+  payCents: number;
 }
 
 export class ProviderUnavailableError extends Error {
@@ -224,10 +240,10 @@ export class BookingService {
       createdAt: now.toISOString(),
     };
     const providerId = await this.pickProvider(customerId, address, booking, input.mode === 'chosen' ? input.providerId : undefined);
-    return this.deps.repos.bookings.save({ ...booking, providerId, offerExpiresAt: offerExpiry(now) });
+    return this.offerTo({ ...booking, providerId, offerExpiresAt: offerExpiry(now) });
   }
 
-  /** La reserva, aplicando el vencimiento de la oferta de 10 minutos. */
+  /** La reserva, aplicando el vencimiento de la oferta (1 hora). */
   async getBooking(customerId: string, bookingId: string): Promise<Booking> {
     const booking = await this.deps.repos.bookings.get(bookingId);
     if (!booking || booking.customerId !== customerId) throw new NotFoundError('Reserva');
@@ -259,16 +275,20 @@ export class BookingService {
     if (isOfferExpired(booking, this.deps.now())) return this.notAccepted(booking, 'timeout');
     if (booking.status !== 'awaiting_acceptance') throw new Error('Esta reserva ya no espera respuesta.');
     if (answer === 'decline') return this.notAccepted(booking, 'declined');
-    return this.deps.repos.bookings.save({
+    const saved = await this.deps.repos.bookings.save({
       ...booking,
       status: 'confirmed',
       offerExpiresAt: undefined,
       lastIssue: undefined,
+      lastProviderId: undefined,
       confirmedAt: this.deps.now().toISOString(),
       stage: 'scheduled',
       arrivalCode: this.newArrivalCode(),
       extras: [],
     });
+    const name = await this.providerFirstName(saved.providerId);
+    await this.notify({ kind: 'customer', id: saved.customerId }, 'offer_accepted', '¡Reserva confirmada!', `${name} aceptó tu reserva de ${saved.snapshot.gardenName}.`, saved.id);
+    return saved;
   }
 
   /** C33: el profesional no aceptó y el cliente elige a otro o deja que Arku elija. Mismo precio. */
@@ -279,13 +299,27 @@ export class BookingService {
     const { address } = await this.deps.gardens.getGarden(customerId, booking.gardenId);
     const next = { ...booking, mode: choice.mode };
     const providerId = await this.pickProvider(customerId, address, next, choice.mode === 'chosen' ? choice.providerId : undefined);
-    return this.deps.repos.bookings.save({
+    return this.offerTo({
       ...next,
       providerId,
       status: 'awaiting_acceptance',
       offerExpiresAt: offerExpiry(this.deps.now()),
       lastIssue: undefined,
+      lastProviderId: undefined,
     });
+  }
+
+  /** C33 · «Volver a solicitar»: se la ofrece otra vez al mismo profesional que no respondió a tiempo. */
+  async retrySameProvider(customerId: string, bookingId: string): Promise<Booking> {
+    const booking = await this.getBooking(customerId, bookingId);
+    if (booking.status !== 'reassignment_pending' || booking.lastIssue !== 'timeout' || !booking.lastProviderId) {
+      throw new Error('Solo puedes volver a solicitar al profesional que no alcanzó a responder.');
+    }
+    const { address } = await this.deps.gardens.getGarden(customerId, booking.gardenId);
+    const retry = booking.lastProviderId;
+    const next = { ...booking, mode: 'chosen' as const, declinedProviderIds: booking.declinedProviderIds.filter((id) => id !== retry) };
+    const providerId = await this.pickProvider(customerId, address, next, retry);
+    return this.offerTo({ ...next, providerId, status: 'awaiting_acceptance', offerExpiresAt: offerExpiry(this.deps.now()), lastIssue: undefined, lastProviderId: undefined });
   }
 
   /** Cancelar es gratis (decisión del 2026-11-30) hasta que el profesional llega. */
@@ -294,13 +328,18 @@ export class BookingService {
     if (!canCancel(booking)) {
       throw new Error(isOpenBooking(booking) ? 'El profesional ya llegó. Si algo salió mal, escríbele por el chat o repórtalo a Arku.' : 'Esta reserva ya no se puede cancelar.');
     }
-    return this.deps.repos.bookings.save({
+    const saved = await this.deps.repos.bookings.save({
       ...booking,
       status: 'cancelled',
       offerExpiresAt: undefined,
+      reschedule: undefined,
       cancelledAt: this.deps.now().toISOString(),
       cancellationFeeCents: CANCELLATION_FEE_CENTS,
     });
+    if (booking.providerId && (booking.status === 'awaiting_acceptance' || booking.status === 'confirmed')) {
+      await this.notify({ kind: 'provider', id: booking.providerId }, 'cancelled_by_customer', 'El cliente canceló', `Se canceló el trabajo de ${whenText(booking)}. Ese horario quedó libre.`, booking.id);
+    }
+    return saved;
   }
 
   // ── Arku Pro: lo que ve y hace el profesional ──
@@ -359,6 +398,267 @@ export class BookingService {
     return this.respondToOffer(bookingId, answer);
   }
 
+  /** P08 · El profesional cancela un trabajo aceptado, hasta que llega. El cliente elige a otro o vuelve a pedir. */
+  async cancelByProvider(providerId: string, bookingId: string): Promise<Booking> {
+    const booking = await this.deps.repos.bookings.get(bookingId);
+    if (!booking || booking.providerId !== providerId) throw new NotFoundError('Trabajo');
+    const current = await this.withVisit(booking);
+    if (current.status !== 'confirmed') throw new Error('Este trabajo ya no está confirmado.');
+    if (current.stage !== 'scheduled' && current.stage !== 'en_route') throw new Error('Ya llegaste a la casa. Si no puedes seguir, escríbele a Arku.');
+    const saved = await this.deps.repos.bookings.save({
+      ...current,
+      status: 'reassignment_pending',
+      providerId: undefined,
+      lastProviderId: providerId,
+      lastIssue: 'provider_cancelled',
+      declinedProviderIds: [...current.declinedProviderIds, providerId],
+      confirmedAt: undefined,
+      stage: undefined,
+      arrivalCode: undefined,
+      enRouteAt: undefined,
+      etaAt: undefined,
+      reschedule: undefined,
+    });
+    const name = await this.providerFirstName(providerId);
+    await this.notify(
+      { kind: 'customer', id: saved.customerId },
+      'cancelled_by_provider',
+      `${name} canceló tu reserva`,
+      `No podrá ir a ${saved.snapshot.gardenName} ${whenText(saved)}. Elige otro profesional o deja que Arku elija; el precio no cambia.`,
+      saved.id,
+    );
+    return saved;
+  }
+
+  // ── P10 · Disponibilidad: días, franjas y bloqueos que el profesional maneja en Arku Pro ──
+
+  // ── Cambio de horario negociado (Bernardo, 2026-11-30) ──
+
+  /**
+   * Días y franjas a los que se puede mover un trabajo confirmado: los próximos 7 días en que ese
+   * profesional está libre, sin contar el horario actual. Sirve a los dos lados de la negociación.
+   */
+  async rescheduleOptions(as: Recipient, bookingId: string): Promise<DayAvailability[]> {
+    const booking = await this.negotiable(as, bookingId);
+    const [provider, all] = await Promise.all([this.activeProvider(booking.providerId!), this.deps.repos.bookings.list()]);
+    const others = all.filter((b) => b.id !== booking.id);
+    return bookableDays(this.deps.now()).map((day) => ({
+      date: day.date,
+      windows: day.windows.map((window) => ({
+        window,
+        available:
+          !(day.date === booking.date && window === booking.window) &&
+          isProviderFree(provider, { date: day.date, window, coverageZoneId: booking.coverageZoneId }, others),
+      })),
+    }));
+  }
+
+  /**
+   * Propone otro horario. El profesional lo hace antes de cancelar; el cliente, para contraproponer.
+   * Una nueva propuesta reemplaza la anterior. La reserva sigue con su horario hasta que el otro acepte.
+   */
+  async proposeReschedule(as: Recipient, bookingId: string, slot: { date: string; window: ServiceWindow }): Promise<Booking> {
+    const booking = await this.negotiable(as, bookingId);
+    if (slot.date === booking.date && slot.window === booking.window) throw new Error('Ese ya es el horario de la reserva. Elige otro.');
+    await this.assertProviderFreeFor(booking, slot, as);
+    const saved = await this.deps.repos.bookings.save({ ...booking, reschedule: { by: as.kind, date: slot.date, window: slot.window, createdAt: this.deps.now().toISOString() } });
+    if (as.kind === 'provider') {
+      const name = await this.providerFirstName(as.id);
+      await this.notify(
+        { kind: 'customer', id: saved.customerId },
+        'reschedule_proposed',
+        `${name} propone otro horario`,
+        `No puede ir ${whenText(booking)}. Propone ir ${whenText(slot)}. Acéptalo o propón otro día.`,
+        saved.id,
+      );
+    } else {
+      const customer = await this.deps.gardens.getCustomer(saved.customerId);
+      const who = customer ? reviewerName(customer.firstName, customer.lastName) : 'El cliente';
+      await this.notify(
+        { kind: 'provider', id: saved.providerId! },
+        'reschedule_proposed',
+        `${who} propone otro horario`,
+        `Para ${saved.snapshot.gardenName}: ${whenText(slot)}. Acéptalo, propón otro o cancela el trabajo.`,
+        saved.id,
+      );
+    }
+    return saved;
+  }
+
+  /** Acepta la propuesta del otro lado: la reserva pasa a ese horario con el mismo profesional, precio y código. */
+  async acceptReschedule(as: Recipient, bookingId: string): Promise<Booking> {
+    const booking = await this.negotiable(as, bookingId);
+    const proposal = booking.reschedule;
+    if (!proposal || proposal.by === as.kind) throw new Error('No hay una propuesta de horario para aceptar.');
+    await this.assertProviderFreeFor(booking, proposal, as);
+    const saved = await this.deps.repos.bookings.save({ ...booking, date: proposal.date, window: proposal.window, reschedule: undefined });
+    const to: Recipient = as.kind === 'customer' ? { kind: 'provider', id: saved.providerId! } : { kind: 'customer', id: saved.customerId };
+    const title = as.kind === 'customer' ? 'El cliente aceptó el cambio' : `${await this.providerFirstName(as.id)} aceptó tu horario`;
+    await this.notify(to, 'reschedule_accepted', title, `Nuevo horario para ${saved.snapshot.gardenName}: ${whenText(saved)}.`, saved.id);
+    return saved;
+  }
+
+  /**
+   * El cliente no quiere el horario que propone el profesional y prefiere a otro para su horario original.
+   * Queda como cuando el profesional cancela: elige a otro o deja que Arku elija, con el mismo precio.
+   */
+  async declineReschedule(customerId: string, bookingId: string): Promise<Booking> {
+    const booking = await this.negotiable({ kind: 'customer', id: customerId }, bookingId);
+    if (booking.reschedule?.by !== 'provider') throw new Error('No hay una propuesta de horario para rechazar.');
+    const providerId = booking.providerId!;
+    const saved = await this.deps.repos.bookings.save({
+      ...booking,
+      status: 'reassignment_pending',
+      providerId: undefined,
+      lastProviderId: providerId,
+      lastIssue: 'reschedule_declined',
+      declinedProviderIds: [...booking.declinedProviderIds, providerId],
+      confirmedAt: undefined,
+      stage: undefined,
+      arrivalCode: undefined,
+      reschedule: undefined,
+    });
+    await this.notify(
+      { kind: 'provider', id: providerId },
+      'reschedule_declined',
+      'El cliente buscará a otro profesional',
+      `No le sirve el horario que propusiste para ${saved.snapshot.gardenName}. Ya no tienes que ir ${whenText(booking)}.`,
+      saved.id,
+    );
+    return saved;
+  }
+
+  /** La reserva es de quien pregunta y todavía se puede mover de horario. */
+  private async negotiable(as: Recipient, bookingId: string): Promise<Booking> {
+    const booking = await this.deps.repos.bookings.get(bookingId);
+    const mine = booking && (as.kind === 'customer' ? booking.customerId === as.id : booking.providerId === as.id);
+    if (!booking || !mine) throw new NotFoundError(as.kind === 'customer' ? 'Reserva' : 'Trabajo');
+    const current = await this.withVisit(booking);
+    if (!canReschedule(current)) {
+      throw new Error(current.status === 'confirmed' ? 'El profesional ya salió hacia la casa; ya no se puede cambiar el horario.' : 'Esta reserva ya no está confirmada.');
+    }
+    return current;
+  }
+
+  private async assertProviderFreeFor(booking: Booking, slot: { date: string; window: ServiceWindow }, as: Recipient) {
+    if (!isBookableSlot(this.deps.now(), slot.date, slot.window)) throw new Error('Elige un horario de los próximos 7 días al que todavía se alcance a llegar.');
+    const [provider, all] = await Promise.all([this.activeProvider(booking.providerId!), this.deps.repos.bookings.list()]);
+    const others = all.filter((b) => b.id !== booking.id);
+    if (!isProviderFree(provider, { ...slot, coverageZoneId: booking.coverageZoneId }, others)) {
+      throw new Error(as.kind === 'provider' ? 'No tienes libre ese horario. Revisa tu agenda y tus días bloqueados.' : `${provider.firstName} no está libre en ese horario. Elige otro.`);
+    }
+  }
+
+  /** Cambia los días y franjas en que trabaja. No puede dejar fuera un trabajo que ya tiene. */
+  async updateSchedule(providerId: string, input: { workDays: number[]; windows: ServiceWindow[] }): Promise<Provider> {
+    const provider = await this.activeProvider(providerId);
+    const workDays = [...new Set(input.workDays)].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort();
+    const windows = SERVICE_WINDOWS.filter((w) => input.windows.includes(w));
+    if (!workDays.length) throw new Error('Elige al menos un día de trabajo.');
+    if (!windows.length) throw new Error('Elige al menos una franja.');
+    const conflict = (await this.upcomingJobs(providerId)).find((b) => !workDays.includes(weekdayOf(b.date)) || !windows.includes(b.window));
+    if (conflict) throw new Error(`Tienes un trabajo ${whenText(conflict)}. Cancélalo o mantén ese día y franja.`);
+    return this.deps.repos.providers.save({ ...provider, workDays, windows });
+  }
+
+  /** Bloquea un día completo o una franja puntual («ese día no puedo»). */
+  async blockTime(providerId: string, block: TimeBlock): Promise<Provider> {
+    const provider = await this.activeProvider(providerId);
+    const today = ecuadorClock(this.deps.now()).date;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(block.date) || block.date < today || block.date > addDays(today, MAX_BLOCK_DAYS_AHEAD)) {
+      throw new Error(`Puedes bloquear desde hoy hasta ${MAX_BLOCK_DAYS_AHEAD} días adelante.`);
+    }
+    if (block.window && !SERVICE_WINDOWS.includes(block.window)) throw new Error('Franja inválida.');
+    const windows = block.window ? [block.window] : SERVICE_WINDOWS;
+    if (windows.every((w) => isBlocked(provider, block.date, w))) throw new Error('Ese horario ya está bloqueado.');
+    const busy = (await this.upcomingJobs(providerId, true)).find((b) => b.date === block.date && windows.includes(b.window));
+    if (busy) throw new Error(busy.status === 'confirmed' ? `Tienes un trabajo ${whenText(busy)}. Cancélalo antes de bloquear ese horario.` : `Tienes una oferta para ${whenText(busy)}. Respóndela antes de bloquear ese horario.`);
+    // Un bloqueo de todo el día reemplaza los de sus franjas.
+    const kept = (provider.blocked ?? []).filter((b) => b.date !== block.date || (block.window !== undefined && b.window !== block.window));
+    const blocked = [...kept, block.window ? { date: block.date, window: block.window } : { date: block.date }].sort((a, b) => `${a.date}${a.window ?? ''}`.localeCompare(`${b.date}${b.window ?? ''}`));
+    return this.deps.repos.providers.save({ ...provider, blocked });
+  }
+
+  async unblockTime(providerId: string, block: TimeBlock): Promise<Provider> {
+    const provider = await this.activeProvider(providerId);
+    const blocked = (provider.blocked ?? []).filter((b) => !(b.date === block.date && b.window === block.window));
+    return this.deps.repos.providers.save({ ...provider, blocked });
+  }
+
+  /** Bloqueos desde hoy; los pasados ya no importan. */
+  async listBlocks(providerId: string): Promise<TimeBlock[]> {
+    const provider = await this.activeProvider(providerId);
+    const today = ecuadorClock(this.deps.now()).date;
+    return (provider.blocked ?? []).filter((b) => b.date >= today);
+  }
+
+  private async activeProvider(providerId: string): Promise<Provider> {
+    const provider = await this.deps.repos.providers.get(providerId);
+    if (!provider || !provider.active) throw new NotFoundError('Profesional');
+    return provider;
+  }
+
+  /** Trabajos confirmados (y, si se pide, ofertas pendientes) desde hoy. */
+  private async upcomingJobs(providerId: string, withOffers = false): Promise<Booking[]> {
+    const today = ecuadorClock(this.deps.now()).date;
+    return (await this.deps.repos.bookings.list())
+      .filter((b) => b.providerId === providerId && b.date >= today)
+      .filter((b) => b.status === 'confirmed' || (withOffers && b.status === 'awaiting_acceptance' && !isOfferExpired(b, this.deps.now())));
+  }
+
+  // ── Notificaciones dentro de la app ──
+
+  async listNotifications(to: Recipient): Promise<AppNotification[]> {
+    // Antes de mostrar avisos, las ofertas vencidas pasan a «sin respuesta» (y generan su aviso).
+    if (to.kind === 'customer') await this.listBookings(to.id);
+    else await this.listOffers(to.id);
+    const mine = await this.deps.repos.notifications.list({ recipientKind: to.kind, recipientId: to.id });
+    return mine.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+  }
+
+  async unreadCount(to: Recipient): Promise<number> {
+    return (await this.listNotifications(to)).filter((n) => !n.readAt).length;
+  }
+
+  async markNotificationsRead(to: Recipient): Promise<void> {
+    const now = this.deps.now().toISOString();
+    const unread = (await this.deps.repos.notifications.list({ recipientKind: to.kind, recipientId: to.id })).filter((n) => !n.readAt);
+    for (const n of unread) await this.deps.repos.notifications.save({ ...n, readAt: now });
+  }
+
+  private async notify(to: Recipient, kind: NotificationKind, title: string, body: string, bookingId?: string): Promise<void> {
+    await this.deps.repos.notifications.save({
+      id: this.deps.newId(),
+      recipientKind: to.kind,
+      recipientId: to.id,
+      kind,
+      title,
+      body,
+      bookingId,
+      createdAt: this.deps.now().toISOString(),
+    });
+  }
+
+  /** Guarda la oferta y avisa al profesional en Arku Pro. */
+  private async offerTo(booking: Booking): Promise<Booking> {
+    const saved = await this.deps.repos.bookings.save(booking);
+    if (saved.providerId) {
+      await this.notify(
+        { kind: 'provider', id: saved.providerId },
+        'offer_new',
+        'Nueva oferta de trabajo',
+        `Jardín ${SIZE_WORDS[saved.snapshot.sizeBand]} ${whenText(saved)}. Tienes 1 hora para responder.`,
+        saved.id,
+      );
+    }
+    return saved;
+  }
+
+  private async providerFirstName(providerId: string | undefined): Promise<string> {
+    const p = providerId ? await this.deps.repos.providers.get(providerId) : undefined;
+    return p?.firstName ?? 'El profesional';
+  }
+
   private async toJob(booking: Booking): Promise<ProviderJob> {
     const [customer, place] = await Promise.all([
       this.deps.gardens.getCustomer(booking.customerId),
@@ -371,6 +671,7 @@ export class BookingService {
         ? { line: place.address.line, reference: place.address.reference, arrivalInstructions: place.address.arrivalInstructions }
         : { line: booking.snapshot.addressLine },
       garden: { name: booking.snapshot.gardenName, accessNotes: place?.garden.accessNotes ?? '', photoCount: place?.garden.photos.length ?? 0 },
+      payCents: providerPayCents(booking),
     };
   }
 
@@ -381,18 +682,26 @@ export class BookingService {
     const booking = await this.visit(bookingId, 'scheduled', 'El profesional ya salió.');
     if (!Number.isInteger(etaMinutes) || etaMinutes < 1 || etaMinutes > 180) throw new Error('La hora estimada debe estar entre 1 y 180 minutos.');
     const now = this.deps.now();
-    return this.deps.repos.bookings.save({
+    const saved = await this.deps.repos.bookings.save({
       ...booking,
       stage: 'en_route',
+      // Si sale en el horario original, la propuesta de cambio ya no aplica.
+      reschedule: undefined,
       enRouteAt: now.toISOString(),
       etaAt: new Date(now.getTime() + etaMinutes * 60_000).toISOString(),
     });
+    const name = await this.providerFirstName(saved.providerId);
+    await this.notify({ kind: 'customer', id: saved.customerId }, 'en_route', `${name} va en camino`, `Llega en unos ${etaMinutes} minutos. Ten a mano tu código de llegada.`, saved.id);
+    return saved;
   }
 
   /** El profesional llegó a la dirección. */
   async arrive(bookingId: string): Promise<Booking> {
     const booking = await this.visit(bookingId, 'en_route', 'El profesional todavía no ha salido o ya llegó.');
-    return this.deps.repos.bookings.save({ ...booking, stage: 'arrived', arrivedAt: this.deps.now().toISOString() });
+    const saved = await this.deps.repos.bookings.save({ ...booking, stage: 'arrived', arrivedAt: this.deps.now().toISOString() });
+    const name = await this.providerFirstName(saved.providerId);
+    await this.notify({ kind: 'customer', id: saved.customerId }, 'arrived', `${name} llegó`, 'Dale tu código de llegada en persona para que empiece.', saved.id);
+    return saved;
   }
 
   /** Empieza el trabajo solo con el código que el cliente le da: así el cliente sabe que es la persona correcta. */
@@ -418,7 +727,9 @@ export class BookingService {
       status: 'proposed',
       proposedAt: this.deps.now().toISOString(),
     };
-    return this.deps.repos.bookings.save({ ...booking, extras: [...(booking.extras ?? []), extra] });
+    const saved = await this.deps.repos.bookings.save({ ...booking, extras: [...(booking.extras ?? []), extra] });
+    await this.notify({ kind: 'customer', id: saved.customerId }, 'extra_proposed', 'Te proponen un extra', `${description}. Solo se hace y se cobra si lo apruebas.`, saved.id);
+    return saved;
   }
 
   /** C32 · El cliente aprueba o rechaza el extra. Rechazar no cambia el precio garantizado. */
@@ -429,7 +740,11 @@ export class BookingService {
     if (extra.status !== 'proposed') throw new Error('Ya respondiste a este extra.');
     if (booking.status !== 'confirmed') throw new Error('Esta reserva ya no acepta extras.');
     const decided: ExtraRequest = { ...extra, status: answer === 'approve' ? 'approved' : 'rejected', decidedAt: this.deps.now().toISOString() };
-    return this.deps.repos.bookings.save({ ...booking, extras: booking.extras!.map((e) => (e.id === extraId ? decided : e)) });
+    const saved = await this.deps.repos.bookings.save({ ...booking, extras: booking.extras!.map((e) => (e.id === extraId ? decided : e)) });
+    if (saved.providerId) {
+      await this.notify({ kind: 'provider', id: saved.providerId }, 'extra_decided', answer === 'approve' ? 'El cliente aprobó el extra' : 'El cliente no quiso el extra', answer === 'approve' ? `Puedes hacer: ${extra.description}.` : `No hagas: ${extra.description}. El precio no cambia.`, saved.id);
+    }
+    return saved;
   }
 
   /**
@@ -442,13 +757,16 @@ export class BookingService {
     if (!evidence.after.length) throw new Error('Sube al menos una foto de cómo quedó el jardín.');
     if (evidence.before.length > MAX_EVIDENCE_PHOTOS || evidence.after.length > MAX_EVIDENCE_PHOTOS) throw new Error(`Hasta ${MAX_EVIDENCE_PHOTOS} fotos de antes y ${MAX_EVIDENCE_PHOTOS} de después.`);
     if ([...evidence.before, ...evidence.after].some((k) => /^https?:/i.test(k) || !k.trim())) throw new Error('Las fotos se guardan como archivos privados, no como enlaces.');
-    return this.deps.repos.bookings.save({
+    const saved = await this.deps.repos.bookings.save({
       ...booking,
       status: 'completed',
       completedAt: this.deps.now().toISOString(),
       finalPriceCents: finalPriceCents(booking),
       evidence: { before: [...evidence.before], after: [...evidence.after] },
     });
+    const name = await this.providerFirstName(saved.providerId);
+    await this.notify({ kind: 'customer', id: saved.customerId }, 'finished', `${name} terminó tu jardín`, 'Mira las fotos de antes y después, y cuéntanos cómo te fue.', saved.id);
+    return saved;
   }
 
   // ── C23 · Calificación, propina y problemas. Solo quien recibió el servicio. ──
@@ -477,7 +795,10 @@ export class BookingService {
       comment: maskContactInfo(comment).text,
       createdAt: now,
     });
-    return this.deps.repos.bookings.save({ ...booking, reviewId: review.id, tipCents: tip || undefined, ratingDismissedAt: undefined });
+    const saved = await this.deps.repos.bookings.save({ ...booking, reviewId: review.id, tipCents: tip || undefined, ratingDismissedAt: undefined });
+    const stars = `${input.rating} ${input.rating === 1 ? 'estrella' : 'estrellas'}`;
+    await this.notify({ kind: 'provider', id: booking.providerId }, 'rated', `Te calificaron con ${stars}`, tip ? `${review.authorName} te dejó una propina de ${formatUSD(tip)}.` : `${review.authorName} calificó tu trabajo en ${booking.snapshot.gardenName}.`, booking.id);
+    return saved;
   }
 
   /** «Ahora no»: deja de pedir la calificación, pero se puede calificar después desde la reserva. */
@@ -559,21 +880,34 @@ export class BookingService {
     return code;
   }
 
-  /** El profesional no aceptó: Arku ofrece al siguiente; si el cliente lo eligió, decide el cliente. */
+  /**
+   * El profesional no aceptó. Si rechazó y Arku elegía, se ofrece al siguiente. Si no respondió en 1 hora
+   * (Bernardo, 2026-11-30) o el cliente lo había elegido, Arku le avisa al cliente y él decide.
+   */
   private async notAccepted(booking: Booking, issue: 'declined' | 'timeout'): Promise<Booking> {
     const declined = booking.providerId ? [...booking.declinedProviderIds, booking.providerId] : booking.declinedProviderIds;
-    const base: Booking = { ...booking, declinedProviderIds: declined, providerId: undefined, offerExpiresAt: undefined, lastIssue: issue };
-    if (booking.mode === 'arku') {
+    const base: Booking = { ...booking, declinedProviderIds: declined, providerId: undefined, offerExpiresAt: undefined, lastIssue: issue, lastProviderId: booking.providerId };
+    const to = { kind: 'customer' as const, id: booking.customerId };
+    if (booking.mode === 'arku' && issue === 'declined') {
       const { address } = await this.deps.gardens.getGarden(booking.customerId, booking.gardenId);
       try {
         const providerId = await this.pickProvider(booking.customerId, address, base);
-        return this.deps.repos.bookings.save({ ...base, providerId, offerExpiresAt: offerExpiry(this.deps.now()) });
+        return this.offerTo({ ...base, providerId, offerExpiresAt: offerExpiry(this.deps.now()) });
       } catch (e) {
         if (!(e instanceof NoProvidersError)) throw e;
-        return this.deps.repos.bookings.save({ ...base, status: 'reassignment_pending', lastIssue: 'no_providers' });
+        const saved = await this.deps.repos.bookings.save({ ...base, status: 'reassignment_pending', lastIssue: 'no_providers' });
+        await this.notify(to, 'no_providers', 'No encontramos profesional', `Nadie está libre ${whenText(saved)}. Elige otro día u horario.`, saved.id);
+        return saved;
       }
     }
-    return this.deps.repos.bookings.save({ ...base, status: 'reassignment_pending' });
+    const saved = await this.deps.repos.bookings.save({ ...base, status: 'reassignment_pending' });
+    const name = await this.providerFirstName(booking.providerId);
+    if (issue === 'timeout') {
+      await this.notify(to, 'offer_timeout', `${name} no respondió`, `Pasó 1 hora sin respuesta. Puedes volver a solicitarle, elegir otro profesional o dejar que Arku elija.`, saved.id);
+    } else {
+      await this.notify(to, 'offer_declined', `${name} no puede ir`, 'Elige otro profesional o deja que Arku elija. El precio no cambia.', saved.id);
+    }
+    return saved;
   }
 
   /** Con `chosen`, comprueba que siga libre; si no, Arku elige al mejor candidato. */
@@ -624,4 +958,12 @@ export class BookingService {
 
 function lastDate(bookings: Booking[]): string | undefined {
   return bookings.map((b) => b.date).sort().at(-1);
+}
+
+const SIZE_WORDS: Record<Booking['snapshot']['sizeBand'], string> = { S: 'pequeño', M: 'mediano', L: 'grande', XL: 'muy grande' };
+
+/** «el 2026-12-01 en la mañana» sin depender del idioma del teléfono. */
+function whenText(b: Pick<Booking, 'date' | 'window'>) {
+  const [, m, d] = b.date.split('-');
+  return `el ${Number(d)}/${Number(m)} en la ${WINDOW_INFO[b.window].label.toLowerCase()}`;
 }

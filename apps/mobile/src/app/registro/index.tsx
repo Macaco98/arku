@@ -1,4 +1,4 @@
-import { gardenInputSchema } from '@arku/domain';
+import { gardenInputSchema, addressLabelText } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -59,7 +59,7 @@ export default function ElegirDireccion() {
           {addresses.map((a) => (
             <AddressOption
               key={a.id}
-              label={a.label}
+              label={addressLabelText(a)}
               line={a.line}
               gardenCount={gardens.filter((g) => g.addressId === a.id).length}
               selected={selected === a.id}

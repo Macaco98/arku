@@ -1,10 +1,15 @@
-import type { AddressLabel, Coordinates, SizeBand } from '@arku/domain';
+import { streetLine, type Address, type Coordinates, type SizeBand } from '@arku/domain';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import type { PickedPhoto } from './photos';
 
 /** Dirección nueva que se escribe en S03. Se guarda recién en S06. */
 export interface NewAddressDraft {
-  label: AddressLabel;
+  label: Address['label'];
+  /** Con «Otro»: la etiqueta que escribe el cliente. */
+  customLabel: string;
+  mainStreet: string;
+  crossStreet: string;
+  /** «Calle principal y calle secundaria»; se arma sola con `draftLine`. */
   line: string;
   reference: string;
   arrivalInstructions: string;
@@ -25,7 +30,7 @@ export interface GardenDraft {
 }
 
 const EMPTY: GardenDraft = {
-  newAddress: { label: 'Casa', line: '', reference: '', arrivalInstructions: '' },
+  newAddress: { label: 'Casa', customLabel: '', mainStreet: '', crossStreet: '', line: '', reference: '', arrivalInstructions: '' },
   name: '',
   photos: [],
   accessNotes: '',
@@ -51,7 +56,7 @@ export function RegistroProvider({ children }: { children: ReactNode }) {
   );
   const dirty =
     draft.name.trim() !== '' ||
-    draft.newAddress.line.trim() !== '' ||
+    draft.newAddress.mainStreet.trim() !== '' ||
     draft.sizeBand !== undefined ||
     draft.photos.length > 0 ||
     draft.accessNotes.trim() !== '';
@@ -73,4 +78,23 @@ export function useRegistroExit() {
   const value = useContext(RegistroExitContext);
   if (!value) throw new Error('useRegistroExit debe usarse dentro del registro');
   return value;
+}
+
+/** Texto de la dirección según las calles escritas. */
+export function draftLine(a: Pick<NewAddressDraft, 'mainStreet' | 'crossStreet'>): string {
+  return a.mainStreet.trim() && a.crossStreet.trim() ? streetLine(a.mainStreet, a.crossStreet) : a.mainStreet.trim();
+}
+
+/** Lo que se manda a guardar: calles, etiqueta y, con «Otro», la etiqueta propia. */
+export function addressInputFromDraft(a: NewAddressDraft) {
+  return {
+    label: a.label,
+    customLabel: a.label === 'Otro' ? a.customLabel.trim() : undefined,
+    mainStreet: a.mainStreet.trim() || undefined,
+    crossStreet: a.crossStreet.trim() || undefined,
+    line: draftLine(a) || a.line,
+    reference: a.reference.trim() || undefined,
+    arrivalInstructions: a.arrivalInstructions.trim() || undefined,
+    coordinates: a.coordinates ?? { lat: NaN, lng: NaN },
+  };
 }

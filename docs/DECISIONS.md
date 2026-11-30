@@ -9,7 +9,7 @@ Registro de decisiones tomadas por Bernardo. Complementa al documento maestro; s
 | 1 | Tipografía | Plus Jakarta Sans, final. Se maneja como token (`font/family`). |
 | 2 | Paleta | Paleta con identidad propia: marfil 60 %, bosque 25 %, salvia 10 %, naranja 5 %. Rampas tonales; `forest/950` = `#0F2D28`. |
 | 3 | Logo | Marcador de texto "arku" hasta tener el logo final (se trabaja en paralelo). |
-| 4 | Precios | Se mantienen los precios de demostración (S $25, M $35, L $50, mínimo $25) hasta definir profesionales y sus tarifas. |
+| 4 | Precios | Reemplazado el 2026-11-30: S $40, M $60, L $80 (mínimo $40). Antes, demostración S $25, M $35, L $50. |
 | 5 | Residuos | El jardinero se lleva los residuos vegetales (incluido siempre). |
 | 6 | Texto S08 | "La verás en Mis jardines cuando esté lista." |
 | 7 | Registro | Además del celular con SMS: nombre, apellido y cédula ecuatoriana validada (10 dígitos, provincia, tercer dígito y verificador módulo 10). |
@@ -71,11 +71,36 @@ Registro de decisiones tomadas por Bernardo. Complementa al documento maestro; s
 - Propina opcional al calificar: sugeridas $1, $2, $3 y $5, tope de $50, 100 % para el profesional.
 - Reportar un problema: solo con el servicio terminado (antes, por el chat). Categorías: el trabajo no quedó bien, faltó algo de lo incluido, daño o pérdida, trato del profesional, otro. Lo revisa el equipo de Arku.
 
+### Arku Pro (Bernardo, 2026-11-30)
+
+- Dos apps en el mismo repositorio: «Arku» para clientes y «Arku Pro» para profesionales. Solo entran los profesionales que Arku verificó y activó.
+- **Tiempo para responder una oferta: 1 hora** (antes 10 minutos). Si no responde, Arku le avisa al cliente, que elige volver a solicitarle, otro profesional o que Arku elija. Esto vale también cuando Arku había elegido.
+- La oferta muestra el sector, no la dirección ni el nombre del cliente, hasta que el profesional acepta.
+- **El profesional ve cuánto gana por cada trabajo.** Los precios son estándar para S, M y L. **El cliente ve el 100 % del precio y el profesional solo su 80 %** (Bernardo, 2026-11-30): S $32, M $48, L $64, más la propina completa. La app del profesional nunca muestra el precio al cliente.
+- **Jardín XL:** el profesional y el cliente acuerdan el precio antes de empezar el servicio (lo construye el bloque P3).
+- **Días y horarios:** el profesional cambia su semana de trabajo y bloquea días o franjas puntuales. No puede dejar fuera ni bloquear un horario donde ya tiene un trabajo o una oferta.
+- **El profesional puede cancelar** un trabajo aceptado hasta que llega a la casa. El cliente recibe un aviso y elige a otro profesional o que Arku elija, al mismo precio.
+- **Notificaciones** dentro de las dos apps (campana con avisos sin leer). Los avisos push al teléfono llegan con el backend real.
+
 ## Pendientes (no decididos)
 
 - Plazo para calificar o reportar un problema después del servicio.
 - Quién fija el precio de los extras (lista de Arku o el profesional dentro de un rango).
-- Margen de Arku sobre el pago al profesional, tarifas reales y umbrales de tamaño.
+- Umbrales de tamaño.
 - Vigencia real de una cotización.
 - Polígonos oficiales de cobertura.
 - Límite de volumen de residuos.
+
+### Cambio de horario negociado (Bernardo, 2026-11-30)
+
+- Antes de cancelar, el profesional puede proponer otro horario. El cliente lo acepta, propone otro día o prefiere a otro profesional (vuelve a C33 con su horario original). Las propuestas se alternan hasta que uno acepta.
+- Solo se proponen horarios de los próximos 7 días en que ese profesional está libre. Mientras se negocia, la reserva sigue en su horario original; se puede negociar hasta que el profesional sale («Salí»).
+- Al aceptar cambia solo el día y la franja: mismo profesional, mismo precio y mismo código de llegada. Cada propuesta y respuesta llega como notificación.
+- Pendiente de Bernardo: si hay un límite de propuestas o un plazo para responder.
+
+### Dirección y precios (Bernardo, 2026-11-30)
+
+- Etiquetas de dirección: Casa, Apartamento, Oficina, Finca u Otro; con Otro, el cliente escribe la suya (hasta 30 caracteres). Las etiquetas anteriores (Trabajo, Familia, Otra) siguen válidas en direcciones ya guardadas.
+- La dirección se escribe con calle principal y calle secundaria; se muestra como «Principal y Secundaria». Las direcciones anteriores conservan su texto y piden la secundaria al editarlas.
+- Precios al cliente «de momento»: S $40, M $60, L $80 (mínimo $40). Reemplazan a los de demostración. XL: precio acordado entre profesional y cliente.
+- Vista previa web: como el navegador no ubica direcciones escritas, se usa un punto de ejemplo en Cumbayá y se avisa. En el teléfono se ubica la dirección real.

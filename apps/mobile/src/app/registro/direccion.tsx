@@ -1,4 +1,4 @@
-import { gardenInputSchema } from '@arku/domain';
+import { addressFieldErrors, gardenInputSchema } from '@arku/domain';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { AddressFields } from '../../components/AddressFields';
@@ -15,7 +15,8 @@ export function DireccionForm() {
   const [busy, setBusy] = useState(false);
 
   const name = gardenInputSchema.shape.name.safeParse(draft.name);
-  const ready = name.success && !!address.coordinates && !!address.zoneName;
+  const fieldsOk = Object.keys(addressFieldErrors(address)).length === 0;
+  const ready = name.success && fieldsOk && !!address.coordinates && !!address.zoneName;
 
   const onContinue = () => {
     setSubmitted(true);

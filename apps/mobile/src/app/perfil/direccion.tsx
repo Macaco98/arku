@@ -1,4 +1,4 @@
-import { addressInputSchema, FIXTURE_COVERAGE_ZONES, OutOfCoverageError, type Address } from '@arku/domain';
+import { addressFieldErrors, FIXTURE_COVERAGE_ZONES, OutOfCoverageError, type Address } from '@arku/domain';
 import { color, space } from '@arku/ui';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -8,14 +8,18 @@ import { AddressFields } from '../../components/AddressFields';
 import { ConfirmDialog, EmptyState, LoadingSkeleton, PrimaryButton, SecondaryButton, StatusBanner } from '@arku/app-ui';
 import { useCustomer, useServices } from '../../services';
 import { setFlash } from '../../services/flash';
-import type { NewAddressDraft } from '../../services/registro';
+import { addressInputFromDraft, type NewAddressDraft } from '../../services/registro';
 import { useLeaveGuard } from '../../services/useLeaveGuard';
 
-const EMPTY: NewAddressDraft = { label: 'Casa', line: '', reference: '', arrivalInstructions: '' };
+const EMPTY: NewAddressDraft = { label: 'Casa', customLabel: '', mainStreet: '', crossStreet: '', line: '', reference: '', arrivalInstructions: '' };
 
 function toDraft(a: Address): NewAddressDraft {
   return {
     label: a.label,
+    customLabel: a.customLabel ?? '',
+    // Direcciones anteriores al 2026-11-30: el texto pasa a la calle principal y falta la secundaria.
+    mainStreet: a.mainStreet ?? a.line,
+    crossStreet: a.crossStreet ?? '',
     line: a.line,
     reference: a.reference ?? '',
     arrivalInstructions: a.arrivalInstructions ?? '',
@@ -27,7 +31,9 @@ function toDraft(a: Address): NewAddressDraft {
 function sameDraft(a: NewAddressDraft, b: NewAddressDraft) {
   return (
     a.label === b.label &&
-    a.line.trim() === b.line.trim() &&
+    a.customLabel.trim() === b.customLabel.trim() &&
+    a.mainStreet.trim() === b.mainStreet.trim() &&
+    a.crossStreet.trim() === b.crossStreet.trim() &&
     a.reference.trim() === b.reference.trim() &&
     a.arrivalInstructions.trim() === b.arrivalInstructions.trim() &&
     a.coordinates?.lat === b.coordinates?.lat &&
@@ -94,24 +100,19 @@ export default function EditarDireccion() {
     );
   }
 
-  const line = addressInputSchema.shape.line.safeParse(draft.line);
+  const fieldErrors = addressFieldErrors(draft);
+  const fieldsOk = Object.keys(fieldErrors).length === 0;
   const located = !!draft.coordinates && !!draft.zoneName;
 
   const save = async () => {
     setSubmitted(true);
-    if (!line.success || !draft.coordinates || !draft.zoneName) {
-      setSaveError(line.success ? 'Ubica la dirección con «Usar mi ubicación» o escribiéndola, y revisa que esté dentro de cobertura.' : undefined);
+    if (!fieldsOk || !draft.coordinates || !draft.zoneName) {
+      setSaveError(fieldsOk ? 'Ubica la dirección con «Usar mi ubicación» o escribiéndola, y revisa que esté dentro de cobertura.' : undefined);
       return;
     }
     setSaving(true);
     setSaveError(undefined);
-    const input = {
-      label: draft.label,
-      line: draft.line,
-      reference: draft.reference,
-      arrivalInstructions: draft.arrivalInstructions,
-      coordinates: draft.coordinates,
-    };
+    const input = addressInputFromDraft(draft);
     try {
       if (id) await service.updateAddress(customer.id, id, input);
       else await service.addAddress(customer.id, input);

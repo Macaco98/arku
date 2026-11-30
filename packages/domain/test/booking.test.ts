@@ -12,6 +12,7 @@ import {
   createDevRepositories,
   DEMO_PRICING,
   ecuadorClock,
+  providerPayCents,
   FixtureCoverageService,
   GardenService,
   MemoryStorage,
@@ -102,7 +103,7 @@ describe('elegir profesional y reservar', () => {
       mode: 'chosen',
       providerId: 'demo-pro-rosa',
     });
-    expect(booking).toMatchObject({ status: 'awaiting_acceptance', providerId: 'demo-pro-rosa', priceCents: 3500, offerExpiresAt: '2026-11-30T14:10:00.000Z' });
+    expect(booking).toMatchObject({ status: 'awaiting_acceptance', providerId: 'demo-pro-rosa', priceCents: 6000, offerExpiresAt: '2026-11-30T15:00:00.000Z' });
 
     // Rosa ya no aparece libre en ese horario para otra reserva.
     const others = await bookings.listCandidates(customer.id, quote.id, TOMORROW, 'manana');
@@ -139,7 +140,7 @@ describe('elegir profesional y reservar', () => {
     const viaArku = await bookings.reassign(customer.id, chosen.id, { mode: 'arku' });
     expect(viaArku.status).toBe('awaiting_acceptance');
     expect(viaArku.providerId).not.toBe('demo-pro-jorge');
-    expect(viaArku.priceCents).toBe(3500);
+    expect(viaArku.priceCents).toBe(6000);
 
     const again = await bookings.respondToOffer(viaArku.id, 'decline');
     expect(again.status).toBe('awaiting_acceptance');
@@ -147,10 +148,10 @@ describe('elegir profesional y reservar', () => {
     expect(again.providerId).toBeDefined();
   });
 
-  it('la oferta vence a los 10 minutos sin respuesta', async () => {
+  it('la oferta vence a la hora sin respuesta', async () => {
     const { bookings, customer, quote, advance } = await setup();
     const booking = await bookings.createBooking(customer.id, { quoteId: quote.id, date: TOMORROW, window: 'manana', mode: 'chosen', providerId: 'demo-pro-luis' });
-    advance(9 * 60_000);
+    advance(59 * 60_000);
     expect((await bookings.getBooking(customer.id, booking.id)).status).toBe('awaiting_acceptance');
     advance(60_000);
     expect(await bookings.getBooking(customer.id, booking.id)).toMatchObject({ status: 'reassignment_pending', lastIssue: 'timeout' });
@@ -382,9 +383,161 @@ describe('Arku Pro', () => {
   it('una oferta vencida desaparece y pasa a decisión del cliente', async () => {
     const { bookings, customer, quote, advance } = await setup();
     const b = await bookings.createBooking(customer.id, { quoteId: quote.id, date: TOMORROW, window: 'manana', mode: 'chosen', providerId: 'demo-pro-carlos' });
-    advance(11 * 60_000);
+    advance(61 * 60_000);
     expect(await bookings.listOffers('demo-pro-carlos')).toEqual([]);
     expect((await bookings.getBooking(customer.id, b.id)).status).toBe('reassignment_pending');
     await expect(bookings.getJob('demo-pro-carlos', b.id)).rejects.toThrow();
+  });
+});
+
+describe('Arku Pro · bloque P2', () => {
+  const carlos = { kind: 'provider' as const, id: 'demo-pro-carlos' };
+
+  it('sin respuesta en 1 hora avisa al cliente aunque Arku eligiera, y puede volver a solicitar al mismo', async () => {
+    const { bookings, customer, quote, advance } = await setup();
+    const b = await bookings.createBooking(customer.id, { quoteId: quote.id, date: TOMORROW, window: 'manana', mode: 'arku' });
+    const first = b.providerId!;
+    advance(61 * 60_000);
+    const late = await bookings.getBooking(customer.id, b.id);
+    expect(late).toMatchObject({ status: 'reassignment_pending', lastIssue: 'timeout', lastProviderId: first });
+    const notes = await bookings.listNotifications({ kind: 'customer', id: customer.id });
+    expect(notes[0]).toMatchObject({ kind: 'offer_timeout', bookingId: b.id });
+    const again = await bookings.retrySameProvider(customer.id, b.id);
+    expect(again).toMatchObject({ status: 'awaiting_acceptance', providerId: first, mode: 'chosen' });
+    expect((await bookings.listNotifications({ kind: 'provider', id: first })).filter((n) => n.kind === 'offer_new')).toHaveLength(2);
+  });
+
+  it('el profesional recibe la oferta y el cliente el aviso de aceptación, con lo que gana el profesional', async () => {
+    const { bookings, customer, quote } = await setup();
+    const b = await bookings.createBooking(customer.id, { quoteId: quote.id, date: TOMORROW, window: 'manana', mode: 'chosen', providerId: carlos.id });
+    expect(await bookings.unreadCount(carlos)).toBe(1);
+    const job = await bookings.getJob(carlos.id, b.id);
+    expect(job.payCents).toBe(4800); // 80 % de $60
+    await bookings.respondAsProvider(carlos.id, b.id, 'accept');
+    const [note] = await bookings.listNotifications({ kind: 'customer', id: customer.id });
+    expect(note).toMatchObject({ kind: 'offer_accepted', title: '¡Reserva confirmada!' });
+    await bookings.markNotificationsRead(carlos);
+    expect(await bookings.unreadCount(carlos)).toBe(0);
+    expect(providerPayCents({ priceCents: 3500, extras: [], tipCents: 300 })).toBe(3100);
+  });
+
+  it('el profesional cancela hasta llegar; el cliente recibe el aviso y elige a otro', async () => {
+    const { bookings, customer, quote } = await setup();
+    const b = await bookings.createBooking(customer.id, { quoteId: quote.id, date: TOMORROW, window: 'manana', mode: 'chosen', providerId: carlos.id });
+    await bookings.respondAsProvider(carlos.id, b.id, 'accept');
+    await expect(bookings.cancelByProvider('demo-pro-rosa', b.id)).rejects.toThrow();
+    const cancelled = await bookings.cancelByProvider(carlos.id, b.id);
+    expect(cancelled).toMatchObject({ status: 'reassignment_pending', lastIssue: 'provider_cancelled', providerId: undefined, arrivalCode: undefined });
+    const [note] = await bookings.listNotifications({ kind: 'customer', id: customer.id });
+    expect(note).toMatchObject({ kind: 'cancelled_by_provider', title: 'Carlos canceló tu reserva' });
+    await expect(bookings.retrySameProvider(customer.id, b.id)).rejects.toThrow();
+    const next = await bookings.reassign(customer.id, b.id, { mode: 'arku' });
+    expect(next.providerId).not.toBe(carlos.id);
+
+    const b2 = await bookings.getBooking(customer.id, next.id);
+    await bookings.respondToOffer(b2.id, 'accept');
+    await bookings.startRoute(b2.id, 10);
+    await bookings.arrive(b2.id);
+    await expect(bookings.cancelByProvider(b2.providerId!, b2.id)).rejects.toThrow('Ya llegaste');
+  });
+
+  it('cuando el cliente cancela, el profesional recibe el aviso', async () => {
+    const { bookings, customer, quote } = await setup();
+    const b = await bookings.createBooking(customer.id, { quoteId: quote.id, date: TOMORROW, window: 'manana', mode: 'chosen', providerId: carlos.id });
+    await bookings.cancel(customer.id, b.id);
+    const kinds = (await bookings.listNotifications(carlos)).map((n) => n.kind);
+    expect(kinds).toEqual(['cancelled_by_customer', 'offer_new']);
+  });
+
+  it('cambia días y franjas, sin dejar fuera un trabajo que ya tiene', async () => {
+    const { bookings, customer, quote } = await setup();
+    const me = await bookings.updateSchedule(carlos.id, { workDays: [1, 2, 3], windows: ['tarde', 'manana'] });
+    expect(me).toMatchObject({ workDays: [1, 2, 3], windows: ['manana', 'tarde'] });
+    await expect(bookings.updateSchedule(carlos.id, { workDays: [], windows: ['manana'] })).rejects.toThrow('al menos un día');
+    const b = await bookings.createBooking(customer.id, { quoteId: quote.id, date: TOMORROW, window: 'manana', mode: 'chosen', providerId: carlos.id });
+    await bookings.respondAsProvider(carlos.id, b.id, 'accept');
+    await expect(bookings.updateSchedule(carlos.id, { workDays: [1, 3], windows: ['manana'] })).rejects.toThrow('Tienes un trabajo');
+  });
+
+  it('bloquea un día o una franja: deja de recibir ofertas ahí, salvo que ya tenga trabajo', async () => {
+    const { bookings, customer, quote } = await setup();
+    await bookings.blockTime(carlos.id, { date: TOMORROW, window: 'manana' });
+    const free = await bookings.listCandidates(customer.id, quote.id, TOMORROW, 'manana');
+    expect(free.map((c) => c.provider.id)).not.toContain(carlos.id);
+    expect((await bookings.listCandidates(customer.id, quote.id, TOMORROW, 'tarde')).map((c) => c.provider.id)).toContain(carlos.id);
+    await expect(bookings.blockTime(carlos.id, { date: TOMORROW, window: 'manana' })).rejects.toThrow('ya está bloqueado');
+    const whole = await bookings.blockTime(carlos.id, { date: TOMORROW });
+    expect(whole.blocked).toEqual([{ date: TOMORROW }]);
+    await bookings.unblockTime(carlos.id, { date: TOMORROW });
+    expect(await bookings.listBlocks(carlos.id)).toEqual([]);
+    await expect(bookings.blockTime(carlos.id, { date: '2026-11-01' })).rejects.toThrow('desde hoy');
+
+    const b = await bookings.createBooking(customer.id, { quoteId: quote.id, date: TOMORROW, window: 'tarde', mode: 'chosen', providerId: carlos.id });
+    await expect(bookings.blockTime(carlos.id, { date: TOMORROW })).rejects.toThrow('oferta');
+    await bookings.respondAsProvider(carlos.id, b.id, 'accept');
+    await expect(bookings.blockTime(carlos.id, { date: TOMORROW, window: 'tarde' })).rejects.toThrow('Cancélalo');
+  });
+});
+
+describe('Cambio de horario negociado', () => {
+  const carlos = { kind: 'provider' as const, id: 'demo-pro-carlos' };
+
+  async function confirmed() {
+    const ctx = await setup();
+    const b = await ctx.bookings.createBooking(ctx.customer.id, { quoteId: ctx.quote.id, date: TOMORROW, window: 'manana', mode: 'chosen', providerId: carlos.id });
+    await ctx.bookings.respondAsProvider(carlos.id, b.id, 'accept');
+    return { ...ctx, b, me: { kind: 'customer' as const, id: ctx.customer.id } };
+  }
+
+  it('el profesional propone otro horario y el cliente lo acepta: mismo profesional, precio y código', async () => {
+    const { bookings, b, me } = await confirmed();
+    const before = await bookings.getBooking(me.id, b.id);
+    const options = await bookings.rescheduleOptions(carlos, b.id);
+    const today = options.find((d) => d.date === TOMORROW)!;
+    expect(today.windows.find((w) => w.window === 'manana')!.available).toBe(false); // su horario actual
+    expect(today.windows.find((w) => w.window === 'tarde')!.available).toBe(true);
+    await expect(bookings.proposeReschedule(carlos, b.id, { date: TOMORROW, window: 'manana' })).rejects.toThrow('ya es el horario');
+    const proposed = await bookings.proposeReschedule(carlos, b.id, { date: TOMORROW, window: 'tarde' });
+    expect(proposed).toMatchObject({ status: 'confirmed', window: 'manana', reschedule: { by: 'provider', window: 'tarde' } });
+    const [note] = await bookings.listNotifications(me);
+    expect(note).toMatchObject({ kind: 'reschedule_proposed', title: 'Carlos propone otro horario' });
+    await expect(bookings.acceptReschedule(carlos, b.id)).rejects.toThrow('No hay una propuesta');
+    const moved = await bookings.acceptReschedule(me, b.id);
+    expect(moved).toMatchObject({ status: 'confirmed', providerId: carlos.id, window: 'tarde', reschedule: undefined, arrivalCode: before.arrivalCode, priceCents: before.priceCents });
+    expect((await bookings.listNotifications(carlos))[0]).toMatchObject({ kind: 'reschedule_accepted' });
+  });
+
+  it('el cliente contrapropone y el profesional acepta; solo horarios libres del profesional', async () => {
+    const { bookings, b, me } = await confirmed();
+    await bookings.proposeReschedule(carlos, b.id, { date: TOMORROW, window: 'tarde' });
+    await bookings.blockTime(carlos.id, { date: '2026-12-02' });
+    await expect(bookings.proposeReschedule(me, b.id, { date: '2026-12-02', window: 'manana' })).rejects.toThrow('Carlos no está libre');
+    await expect(bookings.proposeReschedule(me, b.id, { date: '2026-12-20', window: 'manana' })).rejects.toThrow('próximos 7 días');
+    const slot = { date: '2026-12-03', window: 'manana' as const };
+    const mine = await bookings.proposeReschedule(me, b.id, slot);
+    expect(mine.reschedule).toMatchObject({ by: 'customer', ...slot });
+    expect((await bookings.listNotifications(carlos))[0]).toMatchObject({ kind: 'reschedule_proposed' });
+    const moved = await bookings.acceptReschedule(carlos, b.id);
+    expect(moved).toMatchObject({ date: slot.date, window: slot.window, reschedule: undefined });
+  });
+
+  it('el cliente rechaza el nuevo horario y elige a otro para su horario original', async () => {
+    const { bookings, b, me } = await confirmed();
+    await expect(bookings.declineReschedule(me.id, b.id)).rejects.toThrow('No hay una propuesta');
+    await bookings.proposeReschedule(carlos, b.id, { date: TOMORROW, window: 'tarde' });
+    const open = await bookings.declineReschedule(me.id, b.id);
+    expect(open).toMatchObject({ status: 'reassignment_pending', lastIssue: 'reschedule_declined', lastProviderId: carlos.id, window: 'manana', reschedule: undefined });
+    expect((await bookings.listNotifications(carlos))[0]).toMatchObject({ kind: 'reschedule_declined' });
+    const next = await bookings.reassign(me.id, b.id, { mode: 'arku' });
+    expect(next.providerId).not.toBe(carlos.id);
+  });
+
+  it('no se negocia cuando el profesional ya salió, ni por alguien ajeno a la reserva', async () => {
+    const { bookings, b } = await confirmed();
+    await expect(bookings.proposeReschedule({ kind: 'provider', id: 'demo-pro-rosa' }, b.id, { date: TOMORROW, window: 'tarde' })).rejects.toThrow();
+    await bookings.proposeReschedule(carlos, b.id, { date: TOMORROW, window: 'tarde' });
+    const left = await bookings.startRoute(b.id, 10);
+    expect(left.reschedule).toBeUndefined();
+    await expect(bookings.proposeReschedule(carlos, b.id, { date: TOMORROW, window: 'tarde' })).rejects.toThrow('ya salió');
   });
 });

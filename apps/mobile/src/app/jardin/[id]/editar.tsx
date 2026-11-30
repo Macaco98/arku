@@ -1,4 +1,4 @@
-import { gardenInputSchema, MAX_ACCESS_NOTES, MAX_PHOTOS_PER_GARDEN, SIZE_BAND_LABELS, SIZE_BANDS, determineQuoteRoute, type Address, type Garden, type SizeBand } from '@arku/domain';
+import { gardenInputSchema, MAX_ACCESS_NOTES, MAX_PHOTOS_PER_GARDEN, SIZE_BAND_LABELS, SIZE_BANDS, determineQuoteRoute, type Address, type Garden, type SizeBand, addressLabelText } from '@arku/domain';
 import { color, radius, space, touchMin } from '@arku/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -165,7 +165,7 @@ export default function EditarJardin() {
             {addresses.map((a) => (
               <AddressOption
                 key={a.id}
-                label={a.label}
+                label={addressLabelText(a)}
                 line={a.line}
                 gardenCount={-1}
                 selected={form.addressId === a.id}

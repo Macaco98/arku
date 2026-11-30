@@ -3,7 +3,7 @@ import { color, radius, space } from '@arku/ui';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { AppText, dayChip, EmptyState, Icon, LoadingSkeleton, PrimaryButton, providerName, RadioMark, serviceDay, StatusBanner, StepLayout } from '@arku/app-ui';
+import { AppText, DayChip, EmptyState, Icon, LoadingSkeleton, PrimaryButton, providerName, RadioMark, serviceDay, StatusBanner, StepLayout } from '@arku/app-ui';
 import { useCustomer, useServices } from '../../services';
 import { RESERVA_STEPS, useReserva } from '../../services/reserva';
 
@@ -87,33 +87,8 @@ export default function Fecha() {
         <>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.days} accessibilityRole="radiogroup">
             {days.map((d) => {
-              const chip = dayChip(d.date, today);
-              const selected = d.date === draft.date;
               const open = d.windows.some((w) => w.available);
-              return (
-                <Pressable
-                  key={d.date}
-                  onPress={() => pickDay(d)}
-                  disabled={!open}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected, checked: selected, disabled: !open }}
-                  accessibilityLabel={`${serviceDay(d.date, today)}${open ? '' : ', sin horarios'}`}
-                  style={[
-                    styles.day,
-                    selected
-                      ? { backgroundColor: color['action/primary'], borderColor: color['action/primary'] }
-                      : { backgroundColor: color['bg/surface'], borderColor: color['border/default'] },
-                    !open && styles.dayClosed,
-                  ]}
-                >
-                  <AppText variant="Label/14" tone={selected ? 'on-brand' : open ? 'primary' : 'secondary'}>
-                    {chip.top}
-                  </AppText>
-                  <AppText variant="Caption/12" tone={selected ? 'on-brand' : 'secondary'}>
-                    {chip.bottom}
-                  </AppText>
-                </Pressable>
-              );
+              return <DayChip key={d.date} date={d.date} today={today} selected={d.date === draft.date} disabled={!open} note={open ? '' : ', sin horarios'} onPress={() => pickDay(d)} />;
             })}
           </ScrollView>
 
@@ -165,7 +140,7 @@ function WindowOption({ window, selected, status, onPress }: { window: ServiceWi
         selected
           ? { backgroundColor: color['bg/brand-soft'], borderColor: color['action/primary'], borderWidth: 2 }
           : { backgroundColor: color['bg/surface'], borderColor: color['border/default'], borderWidth: 1 },
-        disabled && styles.dayClosed,
+        disabled && styles.closed,
       ]}
     >
       <Icon name="clock" size={20} color={disabled ? color['text/muted'] : color['text/primary']} />
@@ -185,9 +160,8 @@ function WindowOption({ window, selected, status, onPress }: { window: ServiceWi
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   days: { gap: space.sm, paddingVertical: 2 },
-  day: { width: 64, paddingVertical: space.md, borderRadius: radius.md, borderWidth: 1, alignItems: 'center', gap: 2 },
-  dayClosed: { opacity: 0.5 },
   windows: { gap: space.sm },
   window: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.lg },
+  closed: { opacity: 0.5 },
   note: { flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' },
 });

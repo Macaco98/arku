@@ -1,4 +1,4 @@
-import type { Address, AddressLabel, Customer, Garden, GardenPhoto, Quote, SizeBand } from '@arku/domain';
+import type { Address, Customer, Garden, GardenPhoto, Quote, SizeBand } from '@arku/domain';
 
 /** Filas tal como están en Postgres (supabase/migrations). */
 export interface CustomerRow {
@@ -14,6 +14,9 @@ export interface AddressRow {
   id: string;
   customer_id: string;
   label: string;
+  custom_label: string | null;
+  main_street: string | null;
+  cross_street: string | null;
   line: string;
   reference: string | null;
   arrival_instructions: string | null;
@@ -86,6 +89,9 @@ export const addressMapper = {
     id: a.id,
     customer_id: a.customerId,
     label: a.label,
+    custom_label: a.customLabel ?? null,
+    main_street: a.mainStreet ?? null,
+    cross_street: a.crossStreet ?? null,
     line: a.line,
     reference: a.reference ?? null,
     arrival_instructions: a.arrivalInstructions ?? null,
@@ -97,7 +103,10 @@ export const addressMapper = {
   fromRow: (r: AddressRow): Address => ({
     id: r.id,
     customerId: r.customer_id,
-    label: r.label as AddressLabel,
+    label: r.label as Address['label'],
+    ...optional('customLabel', r.custom_label),
+    ...optional('mainStreet', r.main_street),
+    ...optional('crossStreet', r.cross_street),
     line: r.line,
     ...optional('reference', r.reference),
     ...optional('arrivalInstructions', r.arrival_instructions),

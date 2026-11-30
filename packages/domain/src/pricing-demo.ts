@@ -1,18 +1,19 @@
 import type { PricingRule, SizeBand } from './types';
 
 /**
- * PRECIOS DE DEMOSTRACIÓN. No son tarifas oficiales (doc maestro §7).
- * Se mantienen hasta definir los profesionales y sus tarifas (decisión del 2026-11-09).
- * XL no tiene tarifa automática: siempre va a revisión manual.
+ * Precios al cliente que fijó Bernardo «de momento» (2026-11-30): S $40, M $60, L $80.
+ * Reemplazan a los de demostración del 2026-11-09. XL no tiene tarifa automática: el profesional
+ * y el cliente acuerdan el precio antes de empezar.
+ * El nombre DEMO_PRICING se mantiene para no tocar a quienes lo usan.
  */
 export const DEMO_PRICING: PricingRule = {
-  version: 'demo-2026-11-09',
-  arkuMinimumCents: 2500,
-  isDemo: true,
+  version: 'bernardo-2026-11-30',
+  arkuMinimumCents: 4000,
+  isDemo: false,
   tariffs: [
-    { sizeBand: 'S', amountCents: 2500 },
-    { sizeBand: 'M', amountCents: 3500 },
-    { sizeBand: 'L', amountCents: 5000 },
+    { sizeBand: 'S', amountCents: 4000 },
+    { sizeBand: 'M', amountCents: 6000 },
+    { sizeBand: 'L', amountCents: 8000 },
   ],
 };
 
@@ -21,10 +22,10 @@ export const DEMO_PRICING: PricingRule = {
  * exista el panel de Arku. No es una tarifa real.
  */
 export const DEMO_REVIEW_TARIFFS: Record<SizeBand, number> = {
-  S: 2500,
-  M: 3500,
-  L: 5000,
-  XL: 6000,
+  S: 4000,
+  M: 6000,
+  L: 8000,
+  XL: 10000,
 };
 
 /** Texto orientativo por banda. Los umbrales son hipótesis configurables. */

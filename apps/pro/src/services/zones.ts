@@ -1,4 +1,4 @@
-import { FIXTURE_COVERAGE_ZONES, type ProviderJob } from '@arku/domain';
+import { formatUSD, FIXTURE_COVERAGE_ZONES, type ProviderJob } from '@arku/domain';
 
 /** "Cumbayá". MOCK: zonas de ejemplo, como en la app de clientes. */
 export function zoneName(zoneId: string) {
@@ -8,4 +8,9 @@ export function zoneName(zoneId: string) {
 /** Lo que se muestra como lugar: el sector antes de aceptar y la dirección después. */
 export function jobPlace(job: ProviderJob) {
   return job.booking.status === 'confirmed' || job.booking.status === 'completed' ? job.address.line : `Sector ${zoneName(job.booking.coverageZoneId)}`;
+}
+
+/** "$28,00": lo que gana el profesional por el trabajo. DEMO mientras no haya tarifas reales. */
+export function jobPay(job: ProviderJob) {
+  return formatUSD(job.payCents);
 }

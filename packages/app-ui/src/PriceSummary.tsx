@@ -29,11 +29,9 @@ export function PriceSummary({ quote }: { quote: Quote }) {
           {range.slice(1)})
         </AppText>
       </View>
-      {price.isDemo ? (
-        <AppText variant="Caption/12" tone="on-brand" style={styles.note}>
-          Precio de demostración. Es el mismo con cualquier profesional y se mantiene para el alcance descrito.
-        </AppText>
-      ) : null}
+      <AppText variant="Caption/12" tone="on-brand" style={styles.note}>
+        {price.isDemo ? 'Precio de demostración. ' : ''}Es el mismo con cualquier profesional y se mantiene para el alcance descrito.
+      </AppText>
     </View>
   );
 }
