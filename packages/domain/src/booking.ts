@@ -64,6 +64,8 @@ export interface Provider {
   active: boolean;
   /** Datos de ejemplo para el prototipo. */
   isDemo?: boolean;
+  /** Celular con el que entra a Arku Pro. Nunca se muestra al cliente. */
+  phone?: string;
 }
 
 export type Rating = 1 | 2 | 3 | 4 | 5;

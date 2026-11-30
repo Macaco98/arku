@@ -16,6 +16,7 @@ import {
   GardenService,
   MemoryStorage,
   NoProvidersError,
+  NotActivatedError,
   ProviderUnavailableError,
   rankForArku,
   ratingSummary,
@@ -351,5 +352,39 @@ describe('fin del servicio, calificación y propina', () => {
     const reported = await bookings.reportIssue(customer.id, booking.id, { category: 'quality', detail: 'Quedaron hojas por todo lado' });
     expect(reported.issueReport).toMatchObject({ category: 'quality', status: 'open' });
     await expect(bookings.reportIssue(customer.id, booking.id, { category: 'other', detail: 'Otra cosa que pasó' })).rejects.toThrow('Ya reportaste');
+  });
+});
+
+describe('Arku Pro', () => {
+  it('solo entran profesionales activados por Arku', async () => {
+    const { bookings, repos } = await setup();
+    expect((await bookings.signInProvider('099 000 0001')).firstName).toBe('Carlos');
+    await expect(bookings.signInProvider('0991111111')).rejects.toBeInstanceOf(NotActivatedError);
+    const rosa = (await repos.providers.get('demo-pro-rosa'))!;
+    await repos.providers.save({ ...rosa, verifiedAt: undefined });
+    await expect(bookings.signInProvider('0990000002')).rejects.toBeInstanceOf(NotActivatedError);
+  });
+
+  it('ve sus ofertas con lo necesario para llegar, sin el teléfono del cliente', async () => {
+    const { bookings, customer, quote } = await setup();
+    const b = await bookings.createBooking(customer.id, { quoteId: quote.id, date: TOMORROW, window: 'manana', mode: 'chosen', providerId: 'demo-pro-carlos' });
+    expect(await bookings.listOffers('demo-pro-rosa')).toEqual([]);
+    const [offer] = await bookings.listOffers('demo-pro-carlos');
+    expect(offer).toMatchObject({ customerName: 'Ana P.', address: { line: 'Av. Interoceánica km 12' }, garden: { name: 'Casa Cumbayá' } });
+    expect(JSON.stringify(offer)).not.toContain('0991234567');
+    await expect(bookings.respondAsProvider('demo-pro-rosa', b.id, 'accept')).rejects.toThrow();
+    await bookings.respondAsProvider('demo-pro-carlos', b.id, 'accept');
+    expect(await bookings.listOffers('demo-pro-carlos')).toEqual([]);
+    const agenda = await bookings.agenda('demo-pro-carlos');
+    expect(agenda.map((j) => j.booking.id)).toEqual([b.id]);
+  });
+
+  it('una oferta vencida desaparece y pasa a decisión del cliente', async () => {
+    const { bookings, customer, quote, advance } = await setup();
+    const b = await bookings.createBooking(customer.id, { quoteId: quote.id, date: TOMORROW, window: 'manana', mode: 'chosen', providerId: 'demo-pro-carlos' });
+    advance(11 * 60_000);
+    expect(await bookings.listOffers('demo-pro-carlos')).toEqual([]);
+    expect((await bookings.getBooking(customer.id, b.id)).status).toBe('reassignment_pending');
+    await expect(bookings.getJob('demo-pro-carlos', b.id)).rejects.toThrow();
   });
 });

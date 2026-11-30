@@ -1,5 +1,6 @@
 import {
   bookableDays,
+  ecuadorClock,
   canCancel,
   CANCELLATION_FEE_CENTS,
   DEFAULT_ETA_MINUTES,
@@ -114,6 +115,22 @@ export class ArrivalCodeError extends Error {
     super('El código no coincide. Pídele al cliente el código de 4 dígitos que ve en su app.');
     this.name = 'ArrivalCodeError';
   }
+}
+
+export class NotActivatedError extends Error {
+  constructor() {
+    super('Este número no está activado en Arku Pro. Arku activa a cada profesional después de verificarlo en persona.');
+    this.name = 'NotActivatedError';
+  }
+}
+
+/** Lo que ve el profesional de un trabajo: sin teléfono ni apellido completo del cliente. */
+export interface ProviderJob {
+  booking: Booking;
+  /** «Ana P.» */
+  customerName: string;
+  address: { line: string; reference?: string; arrivalInstructions?: string };
+  garden: { name: string; accessNotes: string; photoCount: number };
 }
 
 export class ProviderUnavailableError extends Error {
@@ -284,6 +301,77 @@ export class BookingService {
       cancelledAt: this.deps.now().toISOString(),
       cancellationFeeCents: CANCELLATION_FEE_CENTS,
     });
+  }
+
+  // ── Arku Pro: lo que ve y hace el profesional ──
+
+  /** P02 · Entrar: solo profesionales activos que Arku verificó y dio de alta. */
+  async signInProvider(phone: string): Promise<Provider> {
+    const normalized = phone.replace(/\D/g, '');
+    const provider = (await this.deps.repos.providers.list()).find((p) => p.phone === normalized);
+    if (!provider || !provider.active || !provider.verifiedAt) throw new NotActivatedError();
+    return provider;
+  }
+
+  async getMe(providerId: string): Promise<ProviderProfile> {
+    const provider = await this.deps.repos.providers.get(providerId);
+    if (!provider || !provider.active) throw new NotFoundError('Profesional');
+    const reviews = await this.deps.repos.reviews.list({ providerId });
+    return { provider, rating: ratingSummary(reviews), reviews: reviews.sort((a, b) => b.createdAt.localeCompare(a.createdAt)), servedHere: false };
+  }
+
+  /** P05 · Ofertas que esperan su respuesta. Las vencidas pasan al siguiente o al cliente. */
+  async listOffers(providerId: string): Promise<ProviderJob[]> {
+    const mine = (await this.deps.repos.bookings.list()).filter((b) => b.providerId === providerId);
+    const now = this.deps.now();
+    const fresh = await Promise.all(mine.map((b) => (isOfferExpired(b, now) ? this.notAccepted(b, 'timeout') : b)));
+    const offers = fresh.filter((b) => b.status === 'awaiting_acceptance' && b.providerId === providerId);
+    return Promise.all(offers.sort((a, b) => (a.offerExpiresAt ?? '').localeCompare(b.offerExpiresAt ?? '')).map((b) => this.toJob(b)));
+  }
+
+  /** P04 · Agenda: trabajos confirmados desde hoy, en orden de fecha y franja. */
+  async agenda(providerId: string): Promise<ProviderJob[]> {
+    const today = ecuadorClock(this.deps.now()).date;
+    const jobs = (await this.deps.repos.bookings.list()).filter((b) => b.providerId === providerId).filter((b) => b.status === 'confirmed' && b.date >= today);
+    const order = (b: Booking) => `${b.date}${b.window === 'manana' ? 0 : 1}`;
+    return Promise.all(jobs.sort((a, b) => order(a).localeCompare(order(b))).map((b) => this.toJob(b)));
+  }
+
+  /** P14 · Historial: terminados, el más reciente primero. */
+  async providerHistory(providerId: string): Promise<ProviderJob[]> {
+    const done = (await this.deps.repos.bookings.list()).filter((b) => b.providerId === providerId).filter((b) => b.status === 'completed');
+    return Promise.all(done.sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? '')).map((b) => this.toJob(b)));
+  }
+
+  /** P06 · Detalle de una oferta o trabajo; solo del profesional al que se le ofreció. */
+  async getJob(providerId: string, bookingId: string): Promise<ProviderJob> {
+    let booking = await this.deps.repos.bookings.get(bookingId);
+    if (!booking || booking.providerId !== providerId) throw new NotFoundError('Trabajo');
+    if (isOfferExpired(booking, this.deps.now())) booking = await this.notAccepted(booking, 'timeout');
+    if (booking.providerId !== providerId) throw new Error('Esta oferta venció y se le ofreció a otro profesional.');
+    return this.toJob(await this.withVisit(booking));
+  }
+
+  /** P07 · Aceptar o rechazar desde Arku Pro: comprueba que la oferta sea suya. */
+  async respondAsProvider(providerId: string, bookingId: string, answer: 'accept' | 'decline'): Promise<Booking> {
+    const booking = await this.deps.repos.bookings.get(bookingId);
+    if (!booking || booking.providerId !== providerId) throw new NotFoundError('Oferta');
+    return this.respondToOffer(bookingId, answer);
+  }
+
+  private async toJob(booking: Booking): Promise<ProviderJob> {
+    const [customer, place] = await Promise.all([
+      this.deps.gardens.getCustomer(booking.customerId),
+      this.deps.gardens.getGarden(booking.customerId, booking.gardenId).catch(() => undefined),
+    ]);
+    return {
+      booking,
+      customerName: customer ? reviewerName(customer.firstName, customer.lastName) : 'Cliente',
+      address: place
+        ? { line: place.address.line, reference: place.address.reference, arrivalInstructions: place.address.arrivalInstructions }
+        : { line: booking.snapshot.addressLine },
+      garden: { name: booking.snapshot.gardenName, accessNotes: place?.garden.accessNotes ?? '', photoCount: place?.garden.photos.length ?? 0 },
+    };
   }
 
   // ── C17 · Seguimiento. Lo marcará la app del profesional; mientras no exista, se simula. ──
