@@ -246,44 +246,80 @@ describe('seguimiento de la visita', () => {
 
   it('avanza en orden: sale, llega y empieza solo con el código correcto', async () => {
     const { bookings, booking, advance } = await confirmed();
-    await expect(bookings.arrive(booking.id)).rejects.toThrow('todavía no ha salido');
-    const onRoute = await bookings.startRoute(booking.id, 20);
+    await expect(bookings.arrive(booking.providerId!, booking.id)).rejects.toThrow('todavía no ha salido');
+    const onRoute = await bookings.startRoute(booking.providerId!, booking.id, 20);
     expect(onRoute.stage).toBe('en_route');
     advance(10 * 60_000);
     expect(routeProgress(onRoute, new Date(new Date(onRoute.enRouteAt!).getTime() + 10 * 60_000))).toBeCloseTo(0.5);
-    const there = await bookings.arrive(booking.id);
+    const there = await bookings.arrive(booking.providerId!, booking.id);
     expect(routeProgress(there, new Date())).toBe(1);
     const wrong = booking.arrivalCode === '0000' ? '1111' : '0000';
-    await expect(bookings.startWork(booking.id, wrong)).rejects.toBeInstanceOf(ArrivalCodeError);
-    const working = await bookings.startWork(booking.id, booking.arrivalCode!);
+    await expect(bookings.startWork(booking.providerId!, booking.id, wrong)).rejects.toBeInstanceOf(ArrivalCodeError);
+    const working = await bookings.startWork(booking.providerId!, booking.id, booking.arrivalCode!);
     expect(working.stage).toBe('in_progress');
   });
 
   it('cancelar es gratis hasta que el profesional llega', async () => {
     const { bookings, booking, customer } = await confirmed();
-    expect(canCancel(await bookings.startRoute(booking.id))).toBe(true);
-    const there = await bookings.arrive(booking.id);
+    expect(canCancel(await bookings.startRoute(booking.providerId!, booking.id))).toBe(true);
+    const there = await bookings.arrive(booking.providerId!, booking.id);
     expect(canCancel(there)).toBe(false);
     await expect(bookings.cancel(customer.id, booking.id)).rejects.toThrow('ya llegó');
   });
 
   it('los extras solo suman al precio si el cliente los aprueba', async () => {
     const { bookings, booking, customer } = await confirmed();
-    await bookings.startRoute(booking.id);
-    await bookings.arrive(booking.id);
-    await expect(bookings.proposeExtra(booking.id, { description: 'Podar el seto', priceCents: 1000, isDemoPrice: true })).rejects.toThrow('durante el trabajo');
-    await bookings.startWork(booking.id, booking.arrivalCode!);
-    const a = await bookings.proposeExtra(booking.id, { description: 'Podar el seto del frente', priceCents: 1000, isDemoPrice: true });
-    await expect(bookings.proposeExtra(booking.id, { description: 'Otro', priceCents: 500, isDemoPrice: true })).rejects.toThrow('esperando');
-    await expect(bookings.finish(booking.id, PHOTOS)).rejects.toThrow('responda el extra');
+    await bookings.startRoute(booking.providerId!, booking.id);
+    await bookings.arrive(booking.providerId!, booking.id);
+    await expect(bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Podar el seto', priceCents: 1000, isDemoPrice: true })).rejects.toThrow('durante el trabajo');
+    await bookings.startWork(booking.providerId!, booking.id, booking.arrivalCode!);
+    const a = await bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Podar el seto del frente', priceCents: 1000, isDemoPrice: true });
+    await expect(bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Otro', priceCents: 500, isDemoPrice: true })).rejects.toThrow('esperando');
+    await expect(bookings.finish(booking.providerId!, booking.id, PHOTOS)).rejects.toThrow('responda el extra');
     await bookings.decideExtra(customer.id, booking.id, a.extras![0]!.id, 'approve');
-    const b = await bookings.proposeExtra(booking.id, { description: 'Limpiar la canaleta', priceCents: 800, isDemoPrice: true });
+    const b = await bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Limpiar la canaleta', priceCents: 800, isDemoPrice: true });
     await bookings.decideExtra(customer.id, booking.id, b.extras![1]!.id, 'reject');
     await expect(bookings.decideExtra(customer.id, booking.id, b.extras![1]!.id, 'approve')).rejects.toThrow('Ya respondiste');
-    await expect(bookings.proposeExtra(booking.id, { description: 'Gratis', priceCents: 0, isDemoPrice: true })).rejects.toThrow('precio');
-    const done = await bookings.finish(booking.id, PHOTOS);
+    await expect(bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Gratis', priceCents: 0, isDemoPrice: true })).rejects.toThrow('precio');
+    const done = await bookings.finish(booking.providerId!, booking.id, PHOTOS);
     expect(done.status).toBe('completed');
     expect(done.finalPriceCents).toBe(booking.priceCents + 1000);
+  });
+
+  it('solo el profesional asignado marca el día del servicio y escribe en el chat', async () => {
+    const { bookings, booking } = await confirmed();
+    await expect(bookings.startRoute('demo-pro-diego', booking.id)).rejects.toThrow('Trabajo');
+    await expect(bookings.sendProviderMessage('demo-pro-diego', booking.id, 'Hola')).rejects.toThrow('Trabajo');
+    await expect(bookings.listProviderMessages('demo-pro-diego', booking.id)).rejects.toThrow('Trabajo');
+    await bookings.sendProviderMessage(booking.providerId!, booking.id, 'Hola, mañana voy');
+    expect(await bookings.listProviderMessages(booking.providerId!, booking.id)).toHaveLength(1);
+  });
+
+  it('jardín XL: el profesional propone el precio y el cliente lo acepta antes de empezar', async () => {
+    const { bookings, booking, customer, repos } = await confirmed();
+    const pro = booking.providerId!;
+    await expect(bookings.proposePrice(pro, booking.id, 12000)).rejects.toThrow('Solo los jardines XL');
+    await repos.bookings.save({ ...booking, snapshot: { ...booking.snapshot, sizeBand: 'XL' } });
+    await bookings.startRoute(pro, booking.id);
+    const there = await bookings.arrive(pro, booking.id);
+    expect(canCancel(there)).toBe(true); // sin precio acordado, el cliente aún puede cancelar gratis
+    await expect(bookings.startWork(pro, booking.id, booking.arrivalCode!)).rejects.toThrow('acuerden el precio');
+    await expect(bookings.proposePrice(pro, booking.id, 0)).rejects.toThrow('precio');
+    await expect(bookings.proposePrice(pro, booking.id, 200_000)).rejects.toThrow('no puede pasar');
+    await bookings.proposePrice(pro, booking.id, 15000);
+    const rejected = await bookings.decidePrice(customer.id, booking.id, 'reject');
+    expect(rejected.priceCents).toBe(booking.priceCents);
+    await expect(bookings.decidePrice(customer.id, booking.id, 'accept')).rejects.toThrow('No hay un precio');
+    await bookings.proposePrice(pro, booking.id, 13000);
+    const agreed = await bookings.decidePrice(customer.id, booking.id, 'accept');
+    expect(agreed.priceCents).toBe(13000);
+    expect(agreed.priceAgreement).toMatchObject({ status: 'accepted', referenceCents: booking.priceCents });
+    expect(canCancel(agreed)).toBe(false);
+    await expect(bookings.proposePrice(pro, booking.id, 14000)).rejects.toThrow('ya está acordado');
+    await bookings.startWork(pro, booking.id, booking.arrivalCode!);
+    const done = await bookings.finish(pro, booking.id, PHOTOS);
+    expect(done.finalPriceCents).toBe(13000);
+    expect(providerPayCents(done)).toBe(10400);
   });
 
   it('el chat oculta teléfonos y correos y se cierra al terminar', async () => {
@@ -293,17 +329,17 @@ describe('seguimiento de la visita', () => {
 
     const { bookings, booking, customer } = await confirmed();
     await bookings.sendMessage(customer.id, booking.id, 'Hola, llámame al +593 99 123 4567');
-    await bookings.sendProviderMessage(booking.id, 'Voy en camino');
+    await bookings.sendProviderMessage(booking.providerId!, booking.id, 'Voy en camino');
     const msgs = await bookings.listMessages(customer.id, booking.id);
     expect(msgs.map((m) => [m.from, m.text])).toEqual([
       ['customer', 'Hola, llámame al [número oculto]'],
       ['provider', 'Voy en camino'],
     ]);
     await expect(bookings.sendMessage(customer.id, booking.id, '   ')).rejects.toThrow('Escribe');
-    await bookings.startRoute(booking.id);
-    await bookings.arrive(booking.id);
-    await bookings.startWork(booking.id, booking.arrivalCode!);
-    await bookings.finish(booking.id, PHOTOS);
+    await bookings.startRoute(booking.providerId!, booking.id);
+    await bookings.arrive(booking.providerId!, booking.id);
+    await bookings.startWork(booking.providerId!, booking.id, booking.arrivalCode!);
+    await bookings.finish(booking.providerId!, booking.id, PHOTOS);
     await expect(bookings.sendMessage(customer.id, booking.id, 'Gracias')).rejects.toThrow('se cierra');
   });
 });
@@ -313,17 +349,17 @@ describe('fin del servicio, calificación y propina', () => {
     const ctx = await setup();
     const b = await ctx.bookings.createBooking(ctx.customer.id, { quoteId: ctx.quote.id, date: TOMORROW, window: 'manana', mode: 'chosen', providerId: 'demo-pro-diego' });
     const ok = await ctx.bookings.respondToOffer(b.id, 'accept');
-    await ctx.bookings.startRoute(b.id);
-    await ctx.bookings.arrive(b.id);
-    await ctx.bookings.startWork(b.id, ok.arrivalCode!);
+    await ctx.bookings.startRoute(b.providerId!, b.id);
+    await ctx.bookings.arrive(b.providerId!, b.id);
+    await ctx.bookings.startWork(b.providerId!, b.id, ok.arrivalCode!);
     return { ...ctx, booking: ok };
   }
 
   it('terminar exige al menos una foto de después, guardada como clave privada', async () => {
     const { bookings, booking } = await working();
-    await expect(bookings.finish(booking.id, { before: [], after: [] })).rejects.toThrow('al menos una foto');
-    await expect(bookings.finish(booking.id, { before: [], after: ['https://x.com/a.jpg'] })).rejects.toThrow('privados');
-    const done = await bookings.finish(booking.id, PHOTOS);
+    await expect(bookings.finish(booking.providerId!, booking.id, { before: [], after: [] })).rejects.toThrow('al menos una foto');
+    await expect(bookings.finish(booking.providerId!, booking.id, { before: [], after: ['https://x.com/a.jpg'] })).rejects.toThrow('privados');
+    const done = await bookings.finish(booking.providerId!, booking.id, PHOTOS);
     expect(done.evidence).toEqual(PHOTOS);
     expect(needsRating(done)).toBe(true);
   });
@@ -331,7 +367,7 @@ describe('fin del servicio, calificación y propina', () => {
   it('califica una sola vez, con nombre e inicial, y suma la propina', async () => {
     const { bookings, booking, customer } = await working();
     await expect(bookings.rate(customer.id, booking.id, { rating: 5 })).rejects.toThrow('terminado');
-    await bookings.finish(booking.id, PHOTOS);
+    await bookings.finish(booking.providerId!, booking.id, PHOTOS);
     await expect(bookings.rate(customer.id, booking.id, { rating: 6 })).rejects.toThrow('1 a 5');
     await expect(bookings.rate(customer.id, booking.id, { rating: 5, tipCents: 6000 })).rejects.toThrow('máxima');
     const rated = await bookings.rate(customer.id, booking.id, { rating: 4, comment: 'Muy bien. Mi número 0991234567', tipCents: 200 });
@@ -347,7 +383,7 @@ describe('fin del servicio, calificación y propina', () => {
   it('«Ahora no» deja de pedir la calificación y se puede reportar un problema una vez', async () => {
     const { bookings, booking, customer } = await working();
     await expect(bookings.reportIssue(customer.id, booking.id, { category: 'quality', detail: 'Quedaron hojas por todo lado' })).rejects.toThrow('chat');
-    await bookings.finish(booking.id, PHOTOS);
+    await bookings.finish(booking.providerId!, booking.id, PHOTOS);
     expect(needsRating(await bookings.dismissRating(customer.id, booking.id))).toBe(false);
     await expect(bookings.reportIssue(customer.id, booking.id, { category: 'quality', detail: 'Mal' })).rejects.toThrow('10 caracteres');
     const reported = await bookings.reportIssue(customer.id, booking.id, { category: 'quality', detail: 'Quedaron hojas por todo lado' });
@@ -436,8 +472,8 @@ describe('Arku Pro · bloque P2', () => {
 
     const b2 = await bookings.getBooking(customer.id, next.id);
     await bookings.respondToOffer(b2.id, 'accept');
-    await bookings.startRoute(b2.id, 10);
-    await bookings.arrive(b2.id);
+    await bookings.startRoute(b2.providerId!, b2.id, 10);
+    await bookings.arrive(b2.providerId!, b2.id);
     await expect(bookings.cancelByProvider(b2.providerId!, b2.id)).rejects.toThrow('Ya llegaste');
   });
 
@@ -536,7 +572,7 @@ describe('Cambio de horario negociado', () => {
     const { bookings, b } = await confirmed();
     await expect(bookings.proposeReschedule({ kind: 'provider', id: 'demo-pro-rosa' }, b.id, { date: TOMORROW, window: 'tarde' })).rejects.toThrow();
     await bookings.proposeReschedule(carlos, b.id, { date: TOMORROW, window: 'tarde' });
-    const left = await bookings.startRoute(b.id, 10);
+    const left = await bookings.startRoute(b.providerId!, b.id, 10);
     expect(left.reschedule).toBeUndefined();
     await expect(bookings.proposeReschedule(carlos, b.id, { date: TOMORROW, window: 'tarde' })).rejects.toThrow('ya salió');
   });

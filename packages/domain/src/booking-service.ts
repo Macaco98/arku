@@ -8,6 +8,8 @@ import {
   finalPriceCents,
   isChatOpen,
   isValidArrivalCode,
+  MAX_AGREED_PRICE_CENTS,
+  needsPriceAgreement,
   MAX_COMMENT_LENGTH,
   MAX_EVIDENCE_PHOTOS,
   MAX_TIP_CENTS,
@@ -404,7 +406,7 @@ export class BookingService {
     if (!booking || booking.providerId !== providerId) throw new NotFoundError('Trabajo');
     const current = await this.withVisit(booking);
     if (current.status !== 'confirmed') throw new Error('Este trabajo ya no está confirmado.');
-    if (current.stage !== 'scheduled' && current.stage !== 'en_route') throw new Error('Ya llegaste a la casa. Si no puedes seguir, escríbele a Arku.');
+    if (current.stage !== 'scheduled' && current.stage !== 'en_route' && !(current.stage === 'arrived' && needsPriceAgreement(current))) throw new Error('Ya llegaste a la casa. Si no puedes seguir, escríbele a Arku.');
     const saved = await this.deps.repos.bookings.save({
       ...current,
       status: 'reassignment_pending',
@@ -417,7 +419,9 @@ export class BookingService {
       arrivalCode: undefined,
       enRouteAt: undefined,
       etaAt: undefined,
+      arrivedAt: undefined,
       reschedule: undefined,
+      priceAgreement: undefined,
     });
     const name = await this.providerFirstName(providerId);
     await this.notify(
@@ -675,11 +679,11 @@ export class BookingService {
     };
   }
 
-  // ── C17 · Seguimiento. Lo marcará la app del profesional; mientras no exista, se simula. ──
+  // ── P2 · Día del servicio: lo marca el profesional desde Arku Pro, solo en sus propios trabajos. ──
 
   /** El profesional sale hacia la casa e indica en cuántos minutos llega. */
-  async startRoute(bookingId: string, etaMinutes = DEFAULT_ETA_MINUTES): Promise<Booking> {
-    const booking = await this.visit(bookingId, 'scheduled', 'El profesional ya salió.');
+  async startRoute(providerId: string, bookingId: string, etaMinutes = DEFAULT_ETA_MINUTES): Promise<Booking> {
+    const booking = await this.visit(providerId, bookingId, 'scheduled', 'El profesional ya salió.');
     if (!Number.isInteger(etaMinutes) || etaMinutes < 1 || etaMinutes > 180) throw new Error('La hora estimada debe estar entre 1 y 180 minutos.');
     const now = this.deps.now();
     const saved = await this.deps.repos.bookings.save({
@@ -696,8 +700,8 @@ export class BookingService {
   }
 
   /** El profesional llegó a la dirección. */
-  async arrive(bookingId: string): Promise<Booking> {
-    const booking = await this.visit(bookingId, 'en_route', 'El profesional todavía no ha salido o ya llegó.');
+  async arrive(providerId: string, bookingId: string): Promise<Booking> {
+    const booking = await this.visit(providerId, bookingId, 'en_route', 'El profesional todavía no ha salido o ya llegó.');
     const saved = await this.deps.repos.bookings.save({ ...booking, stage: 'arrived', arrivedAt: this.deps.now().toISOString() });
     const name = await this.providerFirstName(saved.providerId);
     await this.notify({ kind: 'customer', id: saved.customerId }, 'arrived', `${name} llegó`, 'Dale tu código de llegada en persona para que empiece.', saved.id);
@@ -705,15 +709,16 @@ export class BookingService {
   }
 
   /** Empieza el trabajo solo con el código que el cliente le da: así el cliente sabe que es la persona correcta. */
-  async startWork(bookingId: string, code: string): Promise<Booking> {
-    const booking = await this.visit(bookingId, 'arrived', 'El profesional tiene que llegar antes de empezar.');
+  async startWork(providerId: string, bookingId: string, code: string): Promise<Booking> {
+    const booking = await this.visit(providerId, bookingId, 'arrived', 'El profesional tiene que llegar antes de empezar.');
+    if (needsPriceAgreement(booking)) throw new Error('Primero acuerden el precio del jardín XL con el cliente.');
     if (!isValidArrivalCode(code.trim()) || code.trim() !== booking.arrivalCode) throw new ArrivalCodeError();
     return this.deps.repos.bookings.save({ ...booking, stage: 'in_progress', startedAt: this.deps.now().toISOString() });
   }
 
   /** C18 · El profesional propone un extra. No se hace ni se cobra sin la aprobación del cliente. */
-  async proposeExtra(bookingId: string, input: { description: string; priceCents: number; isDemoPrice: boolean }): Promise<Booking> {
-    const booking = await this.visit(bookingId, 'in_progress', 'Los extras se proponen durante el trabajo.');
+  async proposeExtra(providerId: string, bookingId: string, input: { description: string; priceCents: number; isDemoPrice: boolean }): Promise<Booking> {
+    const booking = await this.visit(providerId, bookingId, 'in_progress', 'Los extras se proponen durante el trabajo.');
     if (pendingExtra(booking)) throw new Error('Ya hay un extra esperando la respuesta del cliente.');
     const description = input.description.trim();
     if (description.length < 3 || description.length > 120) throw new Error('Describe el extra en 3 a 120 caracteres.');
@@ -751,8 +756,8 @@ export class BookingService {
    * C19 · El profesional marca el trabajo como terminado con fotos de antes y después;
    * el cliente no confirma (Bernardo, 2026-11-30).
    */
-  async finish(bookingId: string, evidence: { before: string[]; after: string[] }): Promise<Booking> {
-    const booking = await this.visit(bookingId, 'in_progress', 'El trabajo todavía no ha empezado.');
+  async finish(providerId: string, bookingId: string, evidence: { before: string[]; after: string[] }): Promise<Booking> {
+    const booking = await this.visit(providerId, bookingId, 'in_progress', 'El trabajo todavía no ha empezado.');
     if (pendingExtra(booking)) throw new Error('Espera a que el cliente responda el extra antes de terminar.');
     if (!evidence.after.length) throw new Error('Sube al menos una foto de cómo quedó el jardín.');
     if (evidence.before.length > MAX_EVIDENCE_PHOTOS || evidence.after.length > MAX_EVIDENCE_PHOTOS) throw new Error(`Hasta ${MAX_EVIDENCE_PHOTOS} fotos de antes y ${MAX_EVIDENCE_PHOTOS} de después.`);
@@ -838,11 +843,70 @@ export class BookingService {
     return this.postMessage(await this.getBooking(customerId, bookingId), 'customer', text);
   }
 
-  /** Lo usará la app del profesional; en el prototipo se simula. */
-  async sendProviderMessage(bookingId: string, text: string): Promise<BookingMessage> {
+  /** Chat desde Arku Pro: solo en trabajos aceptados por ese profesional. */
+  async listProviderMessages(providerId: string, bookingId: string): Promise<BookingMessage[]> {
+    await this.ownJob(providerId, bookingId);
+    return (await this.deps.repos.messages.list({ bookingId })).sort((a, b) => a.sentAt.localeCompare(b.sentAt) || a.id.localeCompare(b.id));
+  }
+
+  async sendProviderMessage(providerId: string, bookingId: string, text: string): Promise<BookingMessage> {
+    return this.postMessage(await this.ownJob(providerId, bookingId), 'provider', text);
+  }
+
+  private async ownJob(providerId: string, bookingId: string): Promise<Booking> {
     const booking = await this.deps.repos.bookings.get(bookingId);
-    if (!booking) throw new NotFoundError('Reserva');
-    return this.postMessage(booking, 'provider', text);
+    if (!booking || booking.providerId !== providerId) throw new NotFoundError('Trabajo');
+    return booking;
+  }
+
+  // ── Jardín XL: precio acordado entre profesional y cliente antes de empezar (Bernardo, 2026-11-30). ──
+
+  /** El profesional propone el precio del jardín XL; puede volver a proponer si el cliente no lo acepta. */
+  async proposePrice(providerId: string, bookingId: string, priceCents: number): Promise<Booking> {
+    const booking = await this.withVisit(await this.ownJob(providerId, bookingId));
+    if (booking.status !== 'confirmed') throw new Error('Esta reserva no está confirmada.');
+    if (booking.snapshot.sizeBand !== 'XL') throw new Error('Solo los jardines XL acuerdan el precio.');
+    if (!needsPriceAgreement(booking)) throw new Error('El precio ya está acordado.');
+    if (booking.stage === 'in_progress') throw new Error('El trabajo ya empezó.');
+    assertCents(priceCents);
+    if (priceCents === 0) throw new Error('Escribe el precio.');
+    if (priceCents > MAX_AGREED_PRICE_CENTS) throw new Error(`El precio no puede pasar de ${formatUSD(MAX_AGREED_PRICE_CENTS)}.`);
+    const saved = await this.deps.repos.bookings.save({
+      ...booking,
+      priceAgreement: {
+        proposedCents: priceCents,
+        referenceCents: booking.priceAgreement?.referenceCents ?? booking.priceCents,
+        status: 'proposed',
+        proposedAt: this.deps.now().toISOString(),
+      },
+    });
+    const name = await this.providerFirstName(saved.providerId);
+    await this.notify({ kind: 'customer', id: saved.customerId }, 'price_proposed', `${name} propone el precio`, `${formatUSD(priceCents)} por tu jardín. Acéptalo para que pueda empezar.`, saved.id);
+    return saved;
+  }
+
+  /** El cliente acepta el precio (pasa a ser el de la reserva) o no lo acepta (el profesional puede proponer otro). */
+  async decidePrice(customerId: string, bookingId: string, answer: 'accept' | 'reject'): Promise<Booking> {
+    const booking = await this.getBooking(customerId, bookingId);
+    const agreement = booking.priceAgreement;
+    if (booking.status !== 'confirmed' || agreement?.status !== 'proposed') throw new Error('No hay un precio esperando tu respuesta.');
+    const decided = { ...agreement, status: answer === 'accept' ? ('accepted' as const) : ('rejected' as const), decidedAt: this.deps.now().toISOString() };
+    const saved = await this.deps.repos.bookings.save({
+      ...booking,
+      priceAgreement: decided,
+      priceCents: answer === 'accept' ? agreement.proposedCents : booking.priceCents,
+      isDemoPrice: answer === 'accept' ? false : booking.isDemoPrice,
+    });
+    if (saved.providerId) {
+      await this.notify(
+        { kind: 'provider', id: saved.providerId },
+        'price_decided',
+        answer === 'accept' ? 'El cliente aceptó el precio' : 'El cliente no aceptó el precio',
+        answer === 'accept' ? `${formatUSD(agreement.proposedCents)}. Ya puedes pedirle el código y empezar.` : 'Conversa con el cliente y propón otro precio, o cancela si no llegan a un acuerdo.',
+        saved.id,
+      );
+    }
+    return saved;
   }
 
   private async postMessage(booking: Booking, from: BookingMessage['from'], raw: string): Promise<BookingMessage> {
@@ -859,9 +923,9 @@ export class BookingService {
     });
   }
 
-  private async visit(bookingId: string, stage: VisitStage, wrongStage: string): Promise<Booking> {
+  private async visit(providerId: string, bookingId: string, stage: VisitStage, wrongStage: string): Promise<Booking> {
     const booking = await this.deps.repos.bookings.get(bookingId);
-    if (!booking) throw new NotFoundError('Reserva');
+    if (!booking || booking.providerId !== providerId) throw new NotFoundError('Trabajo');
     if (booking.status !== 'confirmed') throw new Error('Esta reserva no está confirmada.');
     const current = await this.withVisit(booking);
     if (current.stage !== stage) throw new Error(wrongStage);

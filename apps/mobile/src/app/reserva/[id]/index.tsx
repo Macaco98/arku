@@ -1,11 +1,10 @@
-import { canCancel, etaMinutesLeft, formatUSD, ISSUE_CATEGORIES, pendingExtra, routeProgress, totalPaidCents, type Booking, type ProviderProfile, type Review } from '@arku/domain';
+import { canCancel, etaMinutesLeft, formatUSD, ISSUE_CATEGORIES, needsPriceAgreement, pendingExtra, routeProgress, totalPaidCents, type Booking, type ProviderProfile, type Review } from '@arku/domain';
 import { color, elevation, radius, space } from '@arku/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { AppText, ArrivalCode, bookingStatus, Chip, ConfirmDialog, EmptyState, ExtraCard, FooterLayout, Icon, type IconName, LoadingSkeleton, countdown, PrimaryButton, ProviderCard, providerName, RescheduleCard, ReviewCard, SecondaryButton, StatusBanner, StatusTimeline, TrackingMap, whenLabel } from '@arku/app-ui';
+import { AppText, ArrivalCode, bookingStatus, Chip, ConfirmDialog, EmptyState, ExtraCard, FooterLayout, Icon, type IconName, LoadingSkeleton, countdown, PriceProposalCard, PrimaryButton, ProviderCard, providerName, RescheduleCard, ReviewCard, SecondaryButton, StatusBanner, StatusTimeline, TrackingMap, whenLabel } from '@arku/app-ui';
 import { BeforeAfter } from '../../../components/BeforeAfter';
-import { DEMO_EVIDENCE } from '../../../components/EvidencePhoto';
 import { useCustomer, useServices } from '../../../services';
 import { setRebookProvider } from '../../../services/reserva';
 
@@ -14,12 +13,6 @@ const POLL_MS = 3000;
 
 /** Índice en la línea de estados para cada etapa. */
 const STAGE_INDEX = { scheduled: 0, en_route: 1, arrived: 2, in_progress: 3 } as const;
-
-/** DEMO: extras que «propone» el profesional simulado. Precios de demostración. */
-const DEMO_EXTRAS = [
-  { description: 'Podar el seto del frente', priceCents: 1000 },
-  { description: 'Limpiar las hojas de la canaleta', priceCents: 800 },
-];
 
 
 /** C14 · Esperando aceptación, C33 · Reasignación, C16 · Confirmada, C17 · Seguimiento y C18 · Extras. */
@@ -116,6 +109,7 @@ export default function Reserva() {
   const eta = etaMinutesLeft(booking, new Date(now));
   const extra = pendingExtra(booking);
   const approved = (booking.extras ?? []).filter((e) => e.status === 'approved');
+  const xlPending = booking.status === 'confirmed' && needsPriceAgreement(booking);
   const hidePro = booking.status === 'awaiting_acceptance' && booking.mode === 'arku';
   const openProfile = () => pro && router.push({ pathname: '/profesional/[id]', params: { id: pro.provider.id, direccion: booking.addressId } });
 
@@ -152,7 +146,7 @@ export default function Reserva() {
           case 'en_route':
             return { icon: 'navigation' as IconName, title: `${name} va en camino`, text: eta ? `Llega en unos ${eta} min.` : 'Está por llegar.' };
           case 'arrived':
-            return { icon: 'home' as IconName, title: `${name} llegó`, text: 'Dale tu código de llegada para que empiece.' };
+            return { icon: 'home' as IconName, title: `${name} llegó`, text: xlPending ? 'Primero acuerden el precio de tu jardín; después dale tu código de llegada.' : 'Dale tu código de llegada para que empiece.' };
           case 'in_progress':
             return { icon: 'leaf' as IconName, title: `${name} está trabajando`, text: 'Te avisamos cuando termine. Si propone un extra, lo verás aquí.' };
           default:
@@ -268,6 +262,24 @@ export default function Reserva() {
         </RescheduleCard>
       ) : null}
 
+      {booking.priceAgreement?.status === 'proposed' && booking.status === 'confirmed' ? (
+        <PriceProposalCard agreement={booking.priceAgreement} title={`${name} propone el precio de tu jardín`} message="Tu jardín es XL, así que el precio se acuerda al verlo. Si lo aceptas, empieza el trabajo; si no, pueden conversarlo por el chat.">
+          <PrimaryButton label={`Aceptar ${formatUSD(booking.priceAgreement.proposedCents)}`} loading={busy === 'price'} disabled={!!busy} onPress={() => run('price', () => bookings.decidePrice(customer.id, booking.id, 'accept'))} />
+          <SecondaryButton tipo="Texto" label="No acepto este precio" disabled={!!busy} onPress={() => run('price', () => bookings.decidePrice(customer.id, booking.id, 'reject'))} />
+        </PriceProposalCard>
+      ) : null}
+      {xlPending && booking.priceAgreement?.status !== 'proposed' ? (
+        <StatusBanner
+          tipo="Info"
+          title={booking.priceAgreement?.status === 'rejected' ? 'No aceptaste el precio propuesto' : 'El precio se acuerda con el profesional'}
+          message={
+            booking.priceAgreement?.status === 'rejected'
+              ? `${name} puede proponer otro precio. Si no llegan a un acuerdo, puedes cancelar sin costo.`
+              : `Tu jardín es XL: ${name} te propondrá el precio al verlo y empieza solo si lo aceptas. Referencia: ${formatUSD(booking.priceCents)}.`
+          }
+        />
+      ) : null}
+
       {extra ? (
         <ExtraCard
           extra={extra}
@@ -304,7 +316,7 @@ export default function Reserva() {
         {booking.tipCents ? <Detail icon="star" title={`Propina · +${formatUSD(booking.tipCents)}`} detail={`100 % para ${name}.`} /> : null}
         <Detail
           icon="shield"
-          title={approved.length || booking.tipCents ? `${formatUSD(totalPaidCents(booking))} · total` : `${formatUSD(booking.priceCents)} · precio garantizado`}
+          title={approved.length || booking.tipCents ? `${formatUSD(totalPaidCents(booking))} · total` : xlPending ? `${formatUSD(booking.priceCents)} · precio de referencia` : `${formatUSD(booking.priceCents)} · precio ${booking.priceAgreement?.status === 'accepted' ? 'acordado' : 'garantizado'}`}
           detail={`${approved.length || booking.tipCents ? `Precio garantizado ${formatUSD(booking.priceCents)}${approved.length ? ' más extras aprobados' : ''}${booking.tipCents ? ' más propina' : ''}. ` : ''}${
             booking.isDemoPrice ? 'Precios de demostración. No se hizo ningún cobro.' : 'No se hizo ningún cobro todavía.'
           }`}
@@ -314,36 +326,11 @@ export default function Reserva() {
 
       {error ? <StatusBanner tipo="Error" title="No se pudo completar" message={error} /> : null}
 
-      {/* DEMO: aceptar o rechazar ya se hace en Arku Pro; el día del servicio se simula hasta el bloque P2. */}
+      {/* DEMO: en la vista previa, todo lo del profesional se hace en Arku Pro, al lado. */}
       {booking.status === 'awaiting_acceptance' ? (
         <StatusBanner tipo="Info" title="Demo: responde desde Arku Pro" message={`Ingresa a Arku Pro como ${hidePro || !pro ? 'el profesional que recibió la oferta' : name} para aceptar o rechazar la oferta. Esta pantalla se actualiza sola.`} />
-      ) : stage === 'scheduled' ? (
-        <Demo text="Simula el día del servicio paso a paso.">
-          <SecondaryButton label={busy ? 'Simulando…' : `${name} sale`} disabled={!!busy} onPress={() => run('route', () => bookings.startRoute(booking.id, 12))} />
-        </Demo>
-      ) : stage === 'en_route' ? (
-        <Demo text="En la app real el profesional marca «Llegué».">
-          <SecondaryButton label={busy ? 'Simulando…' : `${name} llega`} disabled={!!busy} onPress={() => run('arrive', () => bookings.arrive(booking.id))} />
-        </Demo>
-      ) : stage === 'arrived' ? (
-        <Demo text="En la app real el profesional escribe tu código para empezar.">
-          <SecondaryButton
-            label={busy ? 'Simulando…' : 'Ingresa tu código'}
-            disabled={!!busy}
-            onPress={() => run('start', () => bookings.startWork(booking.id, booking.arrivalCode ?? ''))}
-          />
-        </Demo>
-      ) : stage === 'in_progress' ? (
-        <Demo text="En la app real el profesional propone extras y termina subiendo fotos de antes y después.">
-          {!extra && (booking.extras?.length ?? 0) < DEMO_EXTRAS.length ? (
-            <SecondaryButton
-              label={busy ? 'Simulando…' : 'Propone un extra'}
-              disabled={!!busy}
-              onPress={() => run('propose', () => bookings.proposeExtra(booking.id, { ...DEMO_EXTRAS[booking.extras?.length ?? 0]!, isDemoPrice: true }))}
-            />
-          ) : null}
-          <SecondaryButton label={busy ? 'Simulando…' : 'Termina'} disabled={!!busy || !!extra} onPress={() => run('finish', () => bookings.finish(booking.id, DEMO_EVIDENCE))} />
-        </Demo>
+      ) : stage && stage !== 'in_progress' ? (
+        <StatusBanner tipo="Info" title="Demo: sigue el día del servicio desde Arku Pro" message={`Ingresa a Arku Pro como ${name}: ahí marca que salió, que llegó, escribe tu código y termina. Esta pantalla se actualiza sola.`} />
       ) : null}
 
       <ConfirmDialog
@@ -367,26 +354,6 @@ export default function Reserva() {
         }}
       />
     </FooterLayout>
-  );
-}
-
-function Demo({ text, children }: { text: string; children: ReactNode }) {
-  return (
-    <View style={styles.demo}>
-      <AppText variant="Label/14" tone="primary">
-        Demo: Arku Pro aún no hace esta parte
-      </AppText>
-      <AppText variant="Caption/12" tone="secondary">
-        {text}
-      </AppText>
-      <View style={styles.demoActions}>
-        {(Array.isArray(children) ? children : [children]).filter(Boolean).map((c, i) => (
-          <View key={i} style={styles.flex}>
-            {c}
-          </View>
-        ))}
-      </View>
-    </View>
   );
 }
 
@@ -415,8 +382,6 @@ const styles = StyleSheet.create({
   card: { borderRadius: radius.lg, backgroundColor: color['bg/surface'], borderWidth: 1, borderColor: color['border/default'], boxShadow: elevation[1] },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderBottomWidth: 1, borderBottomColor: color['border/default'] },
   last: { borderBottomWidth: 0 },
-  demo: { gap: space.sm, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderStyle: 'dashed', borderColor: color['border/accent'], backgroundColor: color['bg/accent-soft'] },
-  demoActions: { flexDirection: 'row', gap: space.sm },
   contact: { flexDirection: 'row', gap: space.sm },
   rated: { gap: space.sm },
 });

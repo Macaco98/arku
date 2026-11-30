@@ -131,3 +131,15 @@ describe('buildQuote', () => {
     expect(withExpiry(q, new Date('2026-11-09T13:00:00.000Z')).status).toBe('expired');
   });
 });
+
+describe('importes escritos', () => {
+  it('lee dólares con coma o punto decimal y separador de miles', async () => {
+    const { parseUSD } = await import('../src');
+    expect(parseUSD('120')).toBe(12000);
+    expect(parseUSD('$120,5')).toBe(12050);
+    expect(parseUSD('120.50')).toBe(12050);
+    expect(parseUSD('1.200,00')).toBe(120000);
+    expect(parseUSD('12a')).toBeUndefined();
+    expect(parseUSD('')).toBeUndefined();
+  });
+});
