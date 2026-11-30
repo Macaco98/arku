@@ -433,6 +433,39 @@ var GardenService = class {
   }
 };
 
+// ../domain/src/booking.ts
+var ECUADOR_OFFSET_MS = -5 * 36e5;
+
+// ../domain/src/providers-demo.ts
+var r = (id, providerId, authorName, rating, comment, createdAt) => ({
+  id,
+  providerId,
+  bookingId: `demo-booking-${id}`,
+  customerId: `demo-customer-${id}`,
+  authorName,
+  rating,
+  comment,
+  createdAt: `${createdAt}T17:00:00.000Z`
+});
+var DEMO_REVIEWS = [
+  r("r1", "demo-pro-carlos", "Mar\xEDa G.", 5, "Muy puntual. Dej\xF3 el c\xE9sped parejo y se llev\xF3 todo el monte.", "2026-11-24"),
+  r("r2", "demo-pro-carlos", "Andr\xE9s P.", 5, "Excelente trabajo con los bordes. Lo vuelvo a pedir.", "2026-11-15"),
+  r("r3", "demo-pro-carlos", "Luc\xEDa V.", 5, "Amable y ordenado.", "2026-11-08"),
+  r("r4", "demo-pro-carlos", "Fernando T.", 4, "Buen trabajo, lleg\xF3 un poco tarde pero avis\xF3.", "2026-10-30"),
+  r("r5", "demo-pro-carlos", "Paola R.", 5, "Cuid\xF3 mucho las plantas de mi mam\xE1.", "2026-10-26"),
+  r("r6", "demo-pro-rosa", "Gabriela M.", 5, "S\xFAper cuidadosa con las orqu\xEDdeas. Recomendada.", "2026-11-22"),
+  r("r7", "demo-pro-rosa", "Jos\xE9 L.", 5, "Dej\xF3 todo impecable.", "2026-11-12"),
+  r("r8", "demo-pro-rosa", "Daniela C.", 4, "Muy buen trabajo.", "2026-11-03"),
+  r("r9", "demo-pro-luis", "Ricardo S.", 5, "Se nota la experiencia. La quinta qued\xF3 como nueva.", "2026-11-20"),
+  r("r10", "demo-pro-luis", "Carmen A.", 4, "Buen trabajo, algo serio pero muy cumplido.", "2026-11-10"),
+  r("r11", "demo-pro-luis", "Felipe N.", 5, "Trajo todas sus herramientas, cero complicaciones.", "2026-10-28"),
+  r("r12", "demo-pro-luis", "Sof\xEDa E.", 4, "Cumplido y ordenado.", "2026-10-21"),
+  r("r13", "demo-pro-jorge", "M\xF3nica B.", 5, "Lleg\xF3 a la hora y fue muy amable.", "2026-11-25"),
+  r("r14", "demo-pro-jorge", "Pablo H.", 4, "Buen corte de c\xE9sped.", "2026-11-14"),
+  r("r15", "demo-pro-jorge", "Ver\xF3nica Z.", 4, "Todo bien, recogi\xF3 todo al final.", "2026-11-05"),
+  r("r16", "demo-pro-diego", "Esteban Q.", 5, "Muy buena primera experiencia.", "2026-11-27")
+];
+
 // src/function.ts
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
@@ -519,13 +552,13 @@ var customerMapper = {
     id_number: c.idNumber,
     created_at: c.createdAt
   }),
-  fromRow: (r) => ({
-    id: r.id,
-    phone: r.phone,
-    firstName: r.first_name,
-    lastName: r.last_name,
-    idNumber: r.id_number,
-    createdAt: iso(r.created_at)
+  fromRow: (r2) => ({
+    id: r2.id,
+    phone: r2.phone,
+    firstName: r2.first_name,
+    lastName: r2.last_name,
+    idNumber: r2.id_number,
+    createdAt: iso(r2.created_at)
   })
 };
 var addressMapper = {
@@ -541,16 +574,16 @@ var addressMapper = {
     coverage_zone_id: a.coverageZoneId,
     created_at: a.createdAt
   }),
-  fromRow: (r) => ({
-    id: r.id,
-    customerId: r.customer_id,
-    label: r.label,
-    line: r.line,
-    ...optional("reference", r.reference),
-    ...optional("arrivalInstructions", r.arrival_instructions),
-    coordinates: { lat: r.lat, lng: r.lng },
-    coverageZoneId: r.coverage_zone_id,
-    createdAt: iso(r.created_at)
+  fromRow: (r2) => ({
+    id: r2.id,
+    customerId: r2.customer_id,
+    label: r2.label,
+    line: r2.line,
+    ...optional("reference", r2.reference),
+    ...optional("arrivalInstructions", r2.arrival_instructions),
+    coordinates: { lat: r2.lat, lng: r2.lng },
+    coverageZoneId: r2.coverage_zone_id,
+    createdAt: iso(r2.created_at)
   })
 };
 var photoMapper = {
@@ -561,11 +594,11 @@ var photoMapper = {
     storage_key: p.storageKey,
     created_at: p.createdAt
   }),
-  fromRow: (r) => ({
-    id: r.id,
-    gardenId: r.garden_id,
-    storageKey: r.storage_key,
-    createdAt: iso(r.created_at)
+  fromRow: (r2) => ({
+    id: r2.id,
+    gardenId: r2.garden_id,
+    storageKey: r2.storage_key,
+    createdAt: iso(r2.created_at)
   })
 };
 var gardenMapper = {
@@ -580,17 +613,17 @@ var gardenMapper = {
     created_at: g.createdAt,
     updated_at: g.updatedAt
   }),
-  fromRow: (r) => ({
-    id: r.id,
-    customerId: r.customer_id,
-    addressId: r.address_id,
-    name: r.name,
-    sizeBand: r.size_band,
-    accessNotes: r.access_notes,
+  fromRow: (r2) => ({
+    id: r2.id,
+    customerId: r2.customer_id,
+    addressId: r2.address_id,
+    name: r2.name,
+    sizeBand: r2.size_band,
+    accessNotes: r2.access_notes,
     // Mismo orden en que se agregaron.
-    photos: (r.garden_photos ?? []).map(photoMapper.fromRow).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
-    createdAt: iso(r.created_at),
-    updatedAt: iso(r.updated_at)
+    photos: (r2.garden_photos ?? []).map(photoMapper.fromRow).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    createdAt: iso(r2.created_at),
+    updatedAt: iso(r2.updated_at)
   })
 };
 var quoteMapper = {
@@ -606,17 +639,17 @@ var quoteMapper = {
     expires_at: q.expiresAt ?? null,
     responded_at: q.respondedAt ?? null
   }),
-  fromRow: (r) => ({
-    id: r.id,
-    customerId: r.customer_id,
-    gardenId: r.garden_id,
-    route: r.route,
-    status: r.status,
-    snapshot: r.snapshot,
-    ...optional("price", r.price),
-    createdAt: iso(r.created_at),
-    ...optional("expiresAt", r.expires_at ? iso(r.expires_at) : null),
-    ...optional("respondedAt", r.responded_at ? iso(r.responded_at) : null)
+  fromRow: (r2) => ({
+    id: r2.id,
+    customerId: r2.customer_id,
+    gardenId: r2.garden_id,
+    route: r2.route,
+    status: r2.status,
+    snapshot: r2.snapshot,
+    ...optional("price", r2.price),
+    createdAt: iso(r2.created_at),
+    ...optional("expiresAt", r2.expires_at ? iso(r2.expires_at) : null),
+    ...optional("respondedAt", r2.responded_at ? iso(r2.responded_at) : null)
   })
 };
 var toColumn = (field) => field.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);

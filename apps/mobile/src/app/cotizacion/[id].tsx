@@ -1,11 +1,10 @@
-import { DEMO_REVIEW_TARIFFS, MAX_PHOTOS_PER_GARDEN, type Garden, type Quote } from '@arku/domain';
+import { DEMO_REVIEW_TARIFFS, MAX_PHOTOS_PER_GARDEN, type Booking, type Garden, type Quote } from '@arku/domain';
 import { color, elevation, radius, space } from '@arku/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '../../components/AppText';
-import { BottomSheet } from '../../components/BottomSheet';
 import { EmptyState } from '../../components/EmptyState';
 import { GardenCard } from '../../components/GardenCard';
 import { Icon } from '../../components/Icon';
@@ -32,6 +31,8 @@ interface Loaded {
   quote: Quote;
   garden?: Garden;
   location: string;
+  /** Reserva en curso de esta cotización, si ya la hay. */
+  booking?: Booking;
 }
 
 /** S07 · Cotización automática y S08 · Revisión manual, lista o vencida. */
@@ -39,13 +40,12 @@ export default function Cotizacion() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const customer = useCustomer();
-  const { gardens: service, backend } = useServices();
+  const { gardens: service, bookings, backend } = useServices();
   const { id, guardado } = useLocalSearchParams<{ id: string; guardado?: string }>();
   const [data, setData] = useState<Loaded>();
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [busy, setBusy] = useState<'accept' | 'decline' | 'photos' | 'requote' | 'demo'>();
   const [actionError, setActionError] = useState<string>();
-  const [sheet, setSheet] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -53,12 +53,13 @@ export default function Cotizacion() {
       const [gardens, addresses] = await Promise.all([service.listGardens(customer.id), service.listAddresses(customer.id)]);
       const garden = gardens.find((g) => g.id === quote.gardenId);
       const address = addresses.find((a) => a.id === garden?.addressId);
-      setData({ quote, garden, location: describeAddress(address) });
+      const booking = await bookings.openBookingForQuote(customer.id, quote.id);
+      setData({ quote, garden, location: describeAddress(address), booking });
       setStatus('ready');
     } catch {
       setStatus('error');
     }
-  }, [service, customer.id, id]);
+  }, [service, bookings, customer.id, id]);
 
   useFocusEffect(
     useCallback(() => {
@@ -85,8 +86,9 @@ export default function Cotizacion() {
     run('accept', async () => {
       await service.respondToQuote(customer.id, id, 'accepted');
       await load();
-      setSheet(true);
+      reserve();
     });
+  const reserve = () => router.push({ pathname: '/reservar', params: { cotizacion: id } });
   const decline = () =>
     run('decline', async () => {
       await service.respondToQuote(customer.id, id, 'declined');
@@ -167,6 +169,12 @@ export default function Cotizacion() {
       case 'expired':
       case 'declined':
         return <PrimaryButton label="Solicitar nueva cotización" onPress={requote} loading={busy === 'requote'} disabled={!!busy} />;
+      case 'accepted':
+        return data.booking ? (
+          <PrimaryButton label="Ver reserva" onPress={() => router.push({ pathname: '/reserva/[id]', params: { id: data.booking!.id } })} />
+        ) : (
+          <PrimaryButton label="Elegir fecha y profesional" onPress={reserve} />
+        );
       default:
         return <PrimaryButton label="Ir a Mis jardines" onPress={goToGardens} />;
     }
@@ -227,7 +235,7 @@ export default function Cotizacion() {
           <StatusBanner
             tipo="Éxito"
             title="Aceptaste este precio"
-            message="La reserva llegará pronto. No se agendó ninguna visita ni se hizo ningún cobro."
+            message={data.booking ? 'Ya tienes una reserva para esta cotización.' : 'Elige cuándo vamos y quién va a tu casa. No se hizo ningún cobro.'}
           />
         ) : null}
         {quote.status === 'declined' ? (
@@ -261,14 +269,6 @@ export default function Cotizacion() {
         ) : null}
       </ScrollView>
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, space.lg) }]}>{footer}</View>
-      <BottomSheet
-        visible={sheet}
-        icon="clock"
-        title="La reserva llegará pronto"
-        message={`En esta versión de prueba no se agendan visitas ni se procesan pagos. Tu cotización quedó guardada en ${s.gardenName}.`}
-        actionLabel="Entendido"
-        onClose={() => setSheet(false)}
-      />
     </View>
   );
 }

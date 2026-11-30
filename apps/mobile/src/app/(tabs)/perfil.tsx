@@ -42,7 +42,7 @@ function Row({ icon, title, subtitle, onPress, last }: { icon: IconName; title: 
 export default function Perfil() {
   const router = useRouter();
   const customer = useCustomer();
-  const { gardens: service, signOut, backend } = useServices();
+  const { gardens: service, bookingRepos, signOut, backend } = useServices();
   const { gardens, addresses, retry } = useGardenList();
   const [seeding, setSeeding] = useState(false);
   const [toast, setToast] = useState<string>();
@@ -64,7 +64,7 @@ export default function Perfil() {
   const seed = async () => {
     setSeeding(true);
     try {
-      await seedDemoGardens(service, customer.id);
+      await seedDemoGardens(service, customer.id, bookingRepos);
       retry();
     } finally {
       setSeeding(false);
@@ -93,6 +93,7 @@ export default function Perfil() {
         <View style={styles.card}>
           <Row icon="user" title="Datos personales" subtitle="Nombre, apellido y cédula" onPress={() => router.push('/perfil/datos')} />
           <Row icon="pin" title="Mis direcciones" subtitle={plural(addresses.length, 'dirección guardada', 'direcciones guardadas')} onPress={() => router.push('/perfil/direcciones')} />
+          <Row icon="calendar" title="Mis reservas" subtitle="Próximas visitas e historial" onPress={() => router.push('/reservas')} />
           <Row icon="leaf" title="Mis jardines" subtitle={plural(gardens.length, 'jardín', 'jardines')} onPress={() => router.navigate('/jardines')} />
           <Row icon="info" title="Ayuda y soporte" onPress={() => router.push('/perfil/ayuda')} />
           <Row icon="shield" title="Términos y privacidad" onPress={() => soon('Términos y privacidad')} last />
@@ -117,7 +118,7 @@ export default function Perfil() {
             <StatusBanner
               tipo="Info"
               title="Modo demostración"
-              message="Carga jardines de ejemplo para probar Inicio y Mis jardines."
+              message="Carga jardines y visitas de ejemplo para probar Inicio, Mis jardines y Volver a pedir."
               actionLabel={seeding ? 'Cargando…' : 'Cargar jardines de ejemplo'}
               onAction={seeding ? undefined : seed}
             />

@@ -50,6 +50,11 @@ export default function RootLayout() {
           <Stack.Screen name="perfil/datos" options={{ title: 'Datos personales' }} />
           <Stack.Screen name="perfil/direcciones" options={{ title: 'Mis direcciones' }} />
           <Stack.Screen name="perfil/direccion" options={{ title: 'Dirección' }} />
+          <Stack.Screen name="reservar" options={{ headerShown: false }} />
+          <Stack.Screen name="reserva/[id]/index" options={{ title: 'Tu reserva' }} />
+          <Stack.Screen name="reserva/[id]/cambiar" options={{ title: 'Otro profesional' }} />
+          <Stack.Screen name="profesional/[id]" options={{ title: 'Profesional' }} />
+          <Stack.Screen name="reservas" options={{ title: 'Mis reservas' }} />
           <Stack.Screen name="proximamente" options={{ title: 'Próximamente', presentation: 'modal' }} />
         </Stack>
       </ServicesProvider>

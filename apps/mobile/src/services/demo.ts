@@ -1,4 +1,5 @@
 import type { GardenApi } from '@arku/api';
+import { snapshotGarden, type Address, type BookingRepositories, type Garden } from '@arku/domain';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -7,7 +8,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * para probar las listas sin pasar por el registro. Las fotos son claves
  * ficticias, no imágenes reales.
  */
-export async function seedDemoGardens(service: GardenApi, customerId: string) {
+export async function seedDemoGardens(service: GardenApi, customerId: string, bookingRepos?: BookingRepositories) {
   const casa = await service.addAddress(customerId, {
     label: 'Casa',
     line: 'Av. Interoceánica km 12',
@@ -33,6 +34,7 @@ export async function seedDemoGardens(service: GardenApi, customerId: string) {
     { name: 'Casa Cumbayá', addressId: casa.id, sizeBand: 'M', photos: 3, accessNotes: 'Tocar el timbre del portón negro.' },
   ] as const;
 
+  const created: Record<string, { garden: Garden; address: Address }> = {};
   for (const item of plan) {
     const garden = await service.createGarden(customerId, {
       name: item.name,
@@ -43,6 +45,36 @@ export async function seedDemoGardens(service: GardenApi, customerId: string) {
     for (let i = 0; i < item.photos; i++) {
       await service.addPhoto(customerId, garden.id, `demo/${garden.id}/${i + 1}.jpg`);
     }
+    created[item.name] = await service.getGarden(customerId, garden.id);
     await wait(5);
+  }
+
+  // Visitas pasadas, para probar «Ya vino a tu casa» y «Volver a pedir».
+  if (!bookingRepos) return;
+  const visits = [
+    { garden: 'Casa Cumbayá', providerId: 'demo-pro-carlos', date: '2026-11-14', priceCents: 3500 },
+    { garden: 'Jardín Tumbaco', providerId: 'demo-pro-rosa', date: '2026-10-31', priceCents: 5000 },
+  ];
+  for (const v of visits) {
+    const { garden, address } = created[v.garden]!;
+    await bookingRepos.bookings.save({
+      id: `demo-visita-${garden.id}`,
+      customerId,
+      quoteId: `demo-cotizacion-${garden.id}`,
+      gardenId: garden.id,
+      addressId: address.id,
+      coverageZoneId: address.coverageZoneId,
+      snapshot: snapshotGarden(garden, address),
+      priceCents: v.priceCents,
+      isDemoPrice: true,
+      date: v.date,
+      window: 'manana',
+      mode: 'chosen',
+      providerId: v.providerId,
+      declinedProviderIds: [],
+      status: 'completed',
+      createdAt: `${v.date}T13:00:00.000Z`,
+      completedAt: `${v.date}T16:00:00.000Z`,
+    });
   }
 }

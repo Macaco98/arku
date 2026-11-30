@@ -7,6 +7,8 @@ import { ProgressSteps } from './ProgressSteps';
 
 interface Props {
   step: number;
+  /** Total de pasos; por defecto, los 4 del registro de jardín. */
+  total?: number;
   stepLabel: string;
   title: string;
   subtitle?: string;
@@ -19,13 +21,13 @@ interface Props {
 
 export const REGISTRO_STEPS = 4;
 
-/** Estructura común de S03–S06: progreso, encabezado, contenido con scroll y pie fijo. */
-export function StepLayout({ step, stepLabel, title, subtitle, children, footer, overlay }: Props) {
+/** Estructura común de S03–S06 y de Reservar (C09–C13): progreso, encabezado, contenido con scroll y pie fijo. */
+export function StepLayout({ step, total = REGISTRO_STEPS, stepLabel, title, subtitle, children, footer, overlay }: Props) {
   const insets = useSafeAreaInsets();
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <ProgressSteps current={step} total={REGISTRO_STEPS} label={stepLabel} />
+        <ProgressSteps current={step} total={total} label={stepLabel} />
         <View style={styles.heading}>
           <AppText variant="Heading/24" tone="primary" accessibilityRole="header">
             {title}
