@@ -85,7 +85,7 @@ Registro de decisiones tomadas por Bernardo. Complementa al documento maestro; s
 ## Día del servicio en Arku Pro (bloque P3, 2026-11-30)
 
 - El profesional marca «Salí» (elige 10, 20, 30 o 45 min), «Llegué», escribe el código de 4 dígitos que le da el cliente y empieza.
-- Durante el trabajo propone extras con su descripción y precio; el cliente los aprueba o rechaza. El profesional recibe el 80 % del extra.
+- Durante el trabajo propone extras con su descripción y precio. **El precio de los extras lo define el profesional** (Bernardo, 2026-11-30); el cliente los aprueba o rechaza. El profesional recibe el 80 % del extra.
 - Para terminar sube fotos de antes (opcional) y de después (al menos 1). En la vista previa son fotos de ejemplo; en el teléfono se tomarán con la cámara y se guardarán privadas.
 - Chat dentro de Arku entre los dos, sin teléfonos ni correos.
 - La app del cliente ya no tiene botones «Simular» del día del servicio: todo lo hace el profesional en Arku Pro.
@@ -93,7 +93,6 @@ Registro de decisiones tomadas por Bernardo. Complementa al documento maestro; s
 ## Pendientes (no decididos)
 
 - Plazo para calificar o reportar un problema después del servicio.
-- Quién fija el precio de los extras (lista de Arku o el profesional dentro de un rango).
 - Umbrales de tamaño.
 - Vigencia real de una cotización.
 - Polígonos oficiales de cobertura.
