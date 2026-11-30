@@ -4,16 +4,9 @@ import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-rou
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText } from '../../components/AppText';
-import { EmptyState } from '../../components/EmptyState';
+import { AppText, EmptyState, Icon, type IconName, LoadingSkeleton, PrimaryButton, SecondaryButton, shortDate, StatusBanner } from '@arku/app-ui';
 import { photoCountLabel } from '../../components/GardenCard';
-import { Icon, type IconName } from '../../components/Icon';
-import { LoadingSkeleton } from '../../components/LoadingSkeleton';
-import { PrimaryButton } from '../../components/PrimaryButton';
-import { SecondaryButton } from '../../components/SecondaryButton';
-import { StatusBanner } from '../../components/StatusBanner';
 import { useCustomer, useServices } from '../../services';
-import { shortDate } from '../../services/format';
 
 /** R02 · ¿Tu jardín sigue igual? Confirma los datos antes de volver a cotizar. */
 export default function SigueIgual() {

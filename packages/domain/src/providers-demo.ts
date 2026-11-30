@@ -11,6 +11,7 @@ export const DEMO_PROVIDERS: Provider[] = [
   {
     id: 'demo-pro-carlos',
     firstName: 'Carlos',
+    phone: '0990000001',
     lastName: 'Mendoza',
     bio: 'Jardinero desde hace 8 años en Cumbayá. Me gusta dejar los bordes bien definidos y todo limpio al terminar.',
     yearsExperience: 8,
@@ -26,6 +27,7 @@ export const DEMO_PROVIDERS: Provider[] = [
   {
     id: 'demo-pro-rosa',
     firstName: 'Rosa',
+    phone: '0990000002',
     lastName: 'Quishpe',
     bio: 'Trabajo con jardines familiares y plantas ornamentales. Cuido mucho las plantas delicadas.',
     yearsExperience: 6,
@@ -41,6 +43,7 @@ export const DEMO_PROVIDERS: Provider[] = [
   {
     id: 'demo-pro-luis',
     firstName: 'Luis',
+    phone: '0990000003',
     lastName: 'Guamán',
     bio: 'Doce años cuidando jardines grandes y quintas. Llego con mis propias herramientas.',
     yearsExperience: 12,
@@ -56,6 +59,7 @@ export const DEMO_PROVIDERS: Provider[] = [
   {
     id: 'demo-pro-jorge',
     firstName: 'Jorge',
+    phone: '0990000004',
     lastName: 'Andrade',
     bio: 'Vivo en Tumbaco y atiendo sobre todo por las tardes. Puntual y ordenado.',
     yearsExperience: 3,
@@ -71,6 +75,7 @@ export const DEMO_PROVIDERS: Provider[] = [
   {
     id: 'demo-pro-diego',
     firstName: 'Diego',
+    phone: '0990000005',
     lastName: 'Sánchez',
     bio: 'Me uní a Arku este mes. Tengo experiencia en mantenimiento de áreas verdes de conjuntos.',
     yearsExperience: 4,
@@ -118,7 +123,11 @@ export const DEMO_REVIEWS: Review[] = [
 /** Carga los profesionales y reseñas de ejemplo si todavía no existen. */
 export async function seedDemoProviders(repos: BookingRepositories) {
   const existing = new Set((await repos.providers.list()).map((p) => p.id));
-  for (const p of DEMO_PROVIDERS) if (!existing.has(p.id)) await repos.providers.save(p);
+  const saved = new Map((await repos.providers.list()).map((p) => [p.id, p]));
+  for (const p of DEMO_PROVIDERS) {
+    // Los datos guardados antes de Arku Pro no tenían celular.
+    if (!existing.has(p.id) || !saved.get(p.id)?.phone) await repos.providers.save({ ...saved.get(p.id), ...p });
+  }
   const reviews = new Set((await repos.reviews.list()).map((x) => x.id));
   for (const x of DEMO_REVIEWS) if (!reviews.has(x.id)) await repos.reviews.save(x);
 }

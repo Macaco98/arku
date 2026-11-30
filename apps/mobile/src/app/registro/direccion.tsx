@@ -2,9 +2,7 @@ import { gardenInputSchema } from '@arku/domain';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { AddressFields } from '../../components/AddressFields';
-import { PrimaryButton } from '../../components/PrimaryButton';
-import { StepLayout } from '../../components/StepLayout';
-import { TextField } from '../../components/TextField';
+import { PrimaryButton, StepLayout, TextField } from '@arku/app-ui';
 import { useRegistro } from '../../services/registro';
 
 /** S03 · Dirección: "Usar mi ubicación" o dirección escrita, referencia e indicaciones al llegar. */

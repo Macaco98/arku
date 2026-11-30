@@ -5,12 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useServices } from '../services';
 import { canGeocode, DEV_SAMPLE_LOCATION, geocodeLine, locateMe } from '../services/location';
 import type { NewAddressDraft } from '../services/registro';
-import { AppText } from './AppText';
-import { ChoiceChip } from './ChoiceChip';
-import { Chip } from './Chip';
-import { Icon } from './Icon';
-import { StatusBanner } from './StatusBanner';
-import { TextField } from './TextField';
+import { AppText, Chip, ChoiceChip, Icon, StatusBanner, TextField } from '@arku/app-ui';
 
 type Coverage =
   | { state: 'idle' }

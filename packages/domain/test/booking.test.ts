@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ArrivalCodeError,
   bookableDays,
+  canCancel,
+  needsRating,
+  totalPaidCents,
+  maskContactInfo,
+  routeProgress,
   BookingService,
   createDevBookingRepositories,
   createDevRepositories,
@@ -10,6 +16,7 @@ import {
   GardenService,
   MemoryStorage,
   NoProvidersError,
+  NotActivatedError,
   ProviderUnavailableError,
   rankForArku,
   ratingSummary,
@@ -42,6 +49,7 @@ async function setup(start = START) {
 }
 
 const TOMORROW = '2026-12-01'; // martes
+const PHOTOS = { before: ['evidencia/antes-1.jpg'], after: ['evidencia/despues-1.jpg'] };
 
 describe('reglas de reserva', () => {
   it('usa la hora de Ecuador y no ofrece franjas de hoy que ya no alcanzan', () => {
@@ -218,5 +226,165 @@ describe('volver a pedir', () => {
     expect(profile.reviews[0]!.authorName).toBe('María G.');
     const nuevo = await bookings.getProvider(customer.id, 'demo-pro-diego');
     expect(nuevo.rating.showStars).toBe(false);
+  });
+});
+
+describe('seguimiento de la visita', () => {
+  async function confirmed() {
+    const ctx = await setup();
+    const booking = await ctx.bookings.createBooking(ctx.customer.id, { quoteId: ctx.quote.id, date: TOMORROW, window: 'manana', mode: 'chosen', providerId: 'demo-pro-carlos' });
+    return { ...ctx, booking: await ctx.bookings.respondToOffer(booking.id, 'accept') };
+  }
+
+  it('al aceptar se crea un código de llegada de 4 dígitos', async () => {
+    const { booking } = await confirmed();
+    expect(booking.stage).toBe('scheduled');
+    expect(booking.arrivalCode).toMatch(/^\d{4}$/);
+    expect(booking.extras).toEqual([]);
+  });
+
+  it('avanza en orden: sale, llega y empieza solo con el código correcto', async () => {
+    const { bookings, booking, advance } = await confirmed();
+    await expect(bookings.arrive(booking.id)).rejects.toThrow('todavía no ha salido');
+    const onRoute = await bookings.startRoute(booking.id, 20);
+    expect(onRoute.stage).toBe('en_route');
+    advance(10 * 60_000);
+    expect(routeProgress(onRoute, new Date(new Date(onRoute.enRouteAt!).getTime() + 10 * 60_000))).toBeCloseTo(0.5);
+    const there = await bookings.arrive(booking.id);
+    expect(routeProgress(there, new Date())).toBe(1);
+    const wrong = booking.arrivalCode === '0000' ? '1111' : '0000';
+    await expect(bookings.startWork(booking.id, wrong)).rejects.toBeInstanceOf(ArrivalCodeError);
+    const working = await bookings.startWork(booking.id, booking.arrivalCode!);
+    expect(working.stage).toBe('in_progress');
+  });
+
+  it('cancelar es gratis hasta que el profesional llega', async () => {
+    const { bookings, booking, customer } = await confirmed();
+    expect(canCancel(await bookings.startRoute(booking.id))).toBe(true);
+    const there = await bookings.arrive(booking.id);
+    expect(canCancel(there)).toBe(false);
+    await expect(bookings.cancel(customer.id, booking.id)).rejects.toThrow('ya llegó');
+  });
+
+  it('los extras solo suman al precio si el cliente los aprueba', async () => {
+    const { bookings, booking, customer } = await confirmed();
+    await bookings.startRoute(booking.id);
+    await bookings.arrive(booking.id);
+    await expect(bookings.proposeExtra(booking.id, { description: 'Podar el seto', priceCents: 1000, isDemoPrice: true })).rejects.toThrow('durante el trabajo');
+    await bookings.startWork(booking.id, booking.arrivalCode!);
+    const a = await bookings.proposeExtra(booking.id, { description: 'Podar el seto del frente', priceCents: 1000, isDemoPrice: true });
+    await expect(bookings.proposeExtra(booking.id, { description: 'Otro', priceCents: 500, isDemoPrice: true })).rejects.toThrow('esperando');
+    await expect(bookings.finish(booking.id, PHOTOS)).rejects.toThrow('responda el extra');
+    await bookings.decideExtra(customer.id, booking.id, a.extras![0]!.id, 'approve');
+    const b = await bookings.proposeExtra(booking.id, { description: 'Limpiar la canaleta', priceCents: 800, isDemoPrice: true });
+    await bookings.decideExtra(customer.id, booking.id, b.extras![1]!.id, 'reject');
+    await expect(bookings.decideExtra(customer.id, booking.id, b.extras![1]!.id, 'approve')).rejects.toThrow('Ya respondiste');
+    await expect(bookings.proposeExtra(booking.id, { description: 'Gratis', priceCents: 0, isDemoPrice: true })).rejects.toThrow('precio');
+    const done = await bookings.finish(booking.id, PHOTOS);
+    expect(done.status).toBe('completed');
+    expect(done.finalPriceCents).toBe(booking.priceCents + 1000);
+  });
+
+  it('el chat oculta teléfonos y correos y se cierra al terminar', async () => {
+    expect(maskContactInfo('Mi número es 099 123 4567, escríbeme')).toEqual({ text: 'Mi número es [número oculto], escríbeme', masked: true });
+    expect(maskContactInfo('ana@correo.com').text).toBe('[correo oculto]');
+    expect(maskContactInfo('Tu código es 4821').masked).toBe(false);
+
+    const { bookings, booking, customer } = await confirmed();
+    await bookings.sendMessage(customer.id, booking.id, 'Hola, llámame al +593 99 123 4567');
+    await bookings.sendProviderMessage(booking.id, 'Voy en camino');
+    const msgs = await bookings.listMessages(customer.id, booking.id);
+    expect(msgs.map((m) => [m.from, m.text])).toEqual([
+      ['customer', 'Hola, llámame al [número oculto]'],
+      ['provider', 'Voy en camino'],
+    ]);
+    await expect(bookings.sendMessage(customer.id, booking.id, '   ')).rejects.toThrow('Escribe');
+    await bookings.startRoute(booking.id);
+    await bookings.arrive(booking.id);
+    await bookings.startWork(booking.id, booking.arrivalCode!);
+    await bookings.finish(booking.id, PHOTOS);
+    await expect(bookings.sendMessage(customer.id, booking.id, 'Gracias')).rejects.toThrow('se cierra');
+  });
+});
+
+describe('fin del servicio, calificación y propina', () => {
+  async function working() {
+    const ctx = await setup();
+    const b = await ctx.bookings.createBooking(ctx.customer.id, { quoteId: ctx.quote.id, date: TOMORROW, window: 'manana', mode: 'chosen', providerId: 'demo-pro-diego' });
+    const ok = await ctx.bookings.respondToOffer(b.id, 'accept');
+    await ctx.bookings.startRoute(b.id);
+    await ctx.bookings.arrive(b.id);
+    await ctx.bookings.startWork(b.id, ok.arrivalCode!);
+    return { ...ctx, booking: ok };
+  }
+
+  it('terminar exige al menos una foto de después, guardada como clave privada', async () => {
+    const { bookings, booking } = await working();
+    await expect(bookings.finish(booking.id, { before: [], after: [] })).rejects.toThrow('al menos una foto');
+    await expect(bookings.finish(booking.id, { before: [], after: ['https://x.com/a.jpg'] })).rejects.toThrow('privados');
+    const done = await bookings.finish(booking.id, PHOTOS);
+    expect(done.evidence).toEqual(PHOTOS);
+    expect(needsRating(done)).toBe(true);
+  });
+
+  it('califica una sola vez, con nombre e inicial, y suma la propina', async () => {
+    const { bookings, booking, customer } = await working();
+    await expect(bookings.rate(customer.id, booking.id, { rating: 5 })).rejects.toThrow('terminado');
+    await bookings.finish(booking.id, PHOTOS);
+    await expect(bookings.rate(customer.id, booking.id, { rating: 6 })).rejects.toThrow('1 a 5');
+    await expect(bookings.rate(customer.id, booking.id, { rating: 5, tipCents: 6000 })).rejects.toThrow('máxima');
+    const rated = await bookings.rate(customer.id, booking.id, { rating: 4, comment: 'Muy bien. Mi número 0991234567', tipCents: 200 });
+    expect(needsRating(rated)).toBe(false);
+    expect(totalPaidCents(rated)).toBe(booking.priceCents + 200);
+    const review = await bookings.getReview(customer.id, booking.id);
+    expect(review).toMatchObject({ authorName: 'Ana P.', rating: 4, comment: 'Muy bien. Mi número [número oculto]', providerId: 'demo-pro-diego' });
+    await expect(bookings.rate(customer.id, booking.id, { rating: 5 })).rejects.toThrow('Ya calificaste');
+    const profile = await bookings.getProvider(customer.id, 'demo-pro-diego');
+    expect(profile.rating.count).toBe(2);
+  });
+
+  it('«Ahora no» deja de pedir la calificación y se puede reportar un problema una vez', async () => {
+    const { bookings, booking, customer } = await working();
+    await expect(bookings.reportIssue(customer.id, booking.id, { category: 'quality', detail: 'Quedaron hojas por todo lado' })).rejects.toThrow('chat');
+    await bookings.finish(booking.id, PHOTOS);
+    expect(needsRating(await bookings.dismissRating(customer.id, booking.id))).toBe(false);
+    await expect(bookings.reportIssue(customer.id, booking.id, { category: 'quality', detail: 'Mal' })).rejects.toThrow('10 caracteres');
+    const reported = await bookings.reportIssue(customer.id, booking.id, { category: 'quality', detail: 'Quedaron hojas por todo lado' });
+    expect(reported.issueReport).toMatchObject({ category: 'quality', status: 'open' });
+    await expect(bookings.reportIssue(customer.id, booking.id, { category: 'other', detail: 'Otra cosa que pasó' })).rejects.toThrow('Ya reportaste');
+  });
+});
+
+describe('Arku Pro', () => {
+  it('solo entran profesionales activados por Arku', async () => {
+    const { bookings, repos } = await setup();
+    expect((await bookings.signInProvider('099 000 0001')).firstName).toBe('Carlos');
+    await expect(bookings.signInProvider('0991111111')).rejects.toBeInstanceOf(NotActivatedError);
+    const rosa = (await repos.providers.get('demo-pro-rosa'))!;
+    await repos.providers.save({ ...rosa, verifiedAt: undefined });
+    await expect(bookings.signInProvider('0990000002')).rejects.toBeInstanceOf(NotActivatedError);
+  });
+
+  it('ve sus ofertas con lo necesario para llegar, sin el teléfono del cliente', async () => {
+    const { bookings, customer, quote } = await setup();
+    const b = await bookings.createBooking(customer.id, { quoteId: quote.id, date: TOMORROW, window: 'manana', mode: 'chosen', providerId: 'demo-pro-carlos' });
+    expect(await bookings.listOffers('demo-pro-rosa')).toEqual([]);
+    const [offer] = await bookings.listOffers('demo-pro-carlos');
+    expect(offer).toMatchObject({ customerName: 'Ana P.', address: { line: 'Av. Interoceánica km 12' }, garden: { name: 'Casa Cumbayá' } });
+    expect(JSON.stringify(offer)).not.toContain('0991234567');
+    await expect(bookings.respondAsProvider('demo-pro-rosa', b.id, 'accept')).rejects.toThrow();
+    await bookings.respondAsProvider('demo-pro-carlos', b.id, 'accept');
+    expect(await bookings.listOffers('demo-pro-carlos')).toEqual([]);
+    const agenda = await bookings.agenda('demo-pro-carlos');
+    expect(agenda.map((j) => j.booking.id)).toEqual([b.id]);
+  });
+
+  it('una oferta vencida desaparece y pasa a decisión del cliente', async () => {
+    const { bookings, customer, quote, advance } = await setup();
+    const b = await bookings.createBooking(customer.id, { quoteId: quote.id, date: TOMORROW, window: 'manana', mode: 'chosen', providerId: 'demo-pro-carlos' });
+    advance(11 * 60_000);
+    expect(await bookings.listOffers('demo-pro-carlos')).toEqual([]);
+    expect((await bookings.getBooking(customer.id, b.id)).status).toBe('reassignment_pending');
+    await expect(bookings.getJob('demo-pro-carlos', b.id)).rejects.toThrow();
   });
 });

@@ -43,3 +43,10 @@ function nextDay(date: string) {
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 }
+
+/** Tiempo que falta hasta `expiresAt` como "9:05". "0:00" si ya pasó. */
+export function countdown(expiresAt: string | undefined, now: number) {
+  if (!expiresAt) return '';
+  const left = Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now) / 1000));
+  return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+}

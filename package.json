@@ -8,6 +8,7 @@
     "test": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",
     "tokens": "pnpm --filter @arku/ui tokens",
-    "mobile": "pnpm --filter @arku/mobile start"
+    "mobile": "pnpm --filter @arku/mobile start",
+    "pro": "pnpm --filter @arku/pro start"
   }
 }

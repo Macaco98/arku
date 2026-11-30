@@ -3,10 +3,7 @@ import { Redirect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText } from '../components/AppText';
-import { Logo } from '../components/Logo';
-import { PrimaryButton } from '../components/PrimaryButton';
-import { SecondaryButton } from '../components/SecondaryButton';
+import { AppText, Logo, PrimaryButton, SecondaryButton } from '@arku/app-ui';
 import { useServices } from '../services';
 
 /** A00 · Bienvenida. Con sesión, pasa directo a Inicio o a completar los datos (A03). */

@@ -3,21 +3,10 @@ import { color, elevation, radius, space } from '@arku/ui';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { AppText } from '../../components/AppText';
+import { AppText, Chip, Icon, type IconName, InfoList, LoadingSkeleton, PrimaryButton, ProviderAvatar, providerName, RatingStars, serviceDay, StatusBanner, StepLayout } from '@arku/app-ui';
 import { sizeLabel } from '../../components/GardenCard';
-import { Icon, type IconName } from '../../components/Icon';
-import { InfoList } from '../../components/InfoList';
-import { LoadingSkeleton } from '../../components/LoadingSkeleton';
-import { Chip } from '../../components/Chip';
-import { PrimaryButton } from '../../components/PrimaryButton';
-import { ProviderAvatar } from '../../components/ProviderAvatar';
-import { providerName } from '../../components/ProviderCard';
-import { RatingStars } from '../../components/RatingStars';
-import { StatusBanner } from '../../components/StatusBanner';
-import { StepLayout } from '../../components/StepLayout';
 import { useCustomer, useServices } from '../../services';
 import { INCLUYE } from '../../services/alcance';
-import { serviceDay } from '../../services/format';
 import { RESERVA_STEPS, useReserva } from '../../services/reserva';
 
 /** C13 · Revisa tu reserva. Confirmar envía la oferta al profesional; no cobra nada. */

@@ -1,7 +1,7 @@
 import { space } from '@arku/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
-import { EmptyState } from '../components/EmptyState';
+import { EmptyState } from '@arku/app-ui';
 
 /** Marcador temporal para las pantallas de los bloques 2 a 4. */
 export default function Proximamente() {

@@ -64,6 +64,8 @@ export interface Provider {
   active: boolean;
   /** Datos de ejemplo para el prototipo. */
   isDemo?: boolean;
+  /** Celular con el que entra a Arku Pro. Nunca se muestra al cliente. */
+  phone?: string;
 }
 
 export type Rating = 1 | 2 | 3 | 4 | 5;
@@ -118,7 +120,84 @@ export interface Booking {
   completedAt?: ISODate;
   cancelledAt?: ISODate;
   cancellationFeeCents?: Cents;
+  /** Seguimiento de la visita; existe desde que el profesional acepta. */
+  stage?: VisitStage;
+  /** Código de 4 dígitos que el cliente le da al profesional al llegar. */
+  arrivalCode?: string;
+  enRouteAt?: ISODate;
+  /** Hora estimada de llegada cuando el profesional sale. */
+  etaAt?: ISODate;
+  arrivedAt?: ISODate;
+  startedAt?: ISODate;
+  /** Trabajos adicionales que propone el profesional; solo se cobran si el cliente los aprueba. */
+  extras?: ExtraRequest[];
+  /** Precio base más extras aprobados, fijado al terminar. */
+  finalPriceCents?: Cents;
+  /** Fotos del profesional al terminar: claves privadas de almacenamiento, nunca URLs públicas. */
+  evidence?: { before: string[]; after: string[] };
+  /** Propina opcional; 100 % para el profesional (Bernardo, 2026-11-30). */
+  tipCents?: Cents;
+  reviewId?: string;
+  /** El cliente eligió «Ahora no» al pedirle calificar. */
+  ratingDismissedAt?: ISODate;
+  /** Problema reportado por el cliente; lo revisa Arku. */
+  issueReport?: IssueReport;
 }
+
+export type IssueCategory = 'quality' | 'scope' | 'damage' | 'behavior' | 'other';
+
+export const ISSUE_CATEGORIES: Record<IssueCategory, string> = {
+  quality: 'El trabajo no quedó bien',
+  scope: 'Faltó algo de lo incluido',
+  damage: 'Se dañó o se perdió algo',
+  behavior: 'Trato del profesional',
+  other: 'Otro problema',
+};
+
+export interface IssueReport {
+  category: IssueCategory;
+  detail: string;
+  createdAt: ISODate;
+  status: 'open' | 'resolved';
+}
+
+/** Hasta 3 fotos de antes y 3 de después; al menos una de después para terminar. */
+export const MAX_EVIDENCE_PHOTOS = 3;
+export const MAX_COMMENT_LENGTH = 500;
+/** Tope de propina para evitar errores al escribir el monto ($50). */
+export const MAX_TIP_CENTS: Cents = 5000;
+/** Montos sugeridos de propina. El cliente puede no dejar nada. */
+export const TIP_OPTIONS_CENTS: readonly Cents[] = [100, 200, 300, 500];
+
+/**
+ * Etapas de una reserva confirmada (C17). En el piloto se muestran estados y hora estimada;
+ * el mapa en vivo es solo del prototipo (Bernardo, 2026-11-30).
+ */
+export type VisitStage = 'scheduled' | 'en_route' | 'arrived' | 'in_progress';
+
+export interface ExtraRequest {
+  id: string;
+  description: string;
+  priceCents: Cents;
+  isDemoPrice: boolean;
+  status: 'proposed' | 'approved' | 'rejected';
+  proposedAt: ISODate;
+  decidedAt?: ISODate;
+}
+
+/** Chat dentro de Arku: nadie ve el número del otro (Bernardo, 2026-11-30). */
+export interface BookingMessage {
+  id: string;
+  bookingId: string;
+  from: 'customer' | 'provider';
+  text: string;
+  sentAt: ISODate;
+}
+
+export const ARRIVAL_CODE_LENGTH = 4;
+export const MAX_MESSAGE_LENGTH = 500;
+/** Hora estimada que se usa si el profesional no indica otra. */
+export const DEFAULT_ETA_MINUTES = 15;
 
 /** Ocupan el horario del profesional. */
 export function isActiveBooking(b: Booking) {
@@ -215,4 +294,68 @@ export function offerExpiry(now: Date): ISODate {
 
 export function isOfferExpired(booking: Booking, now: Date) {
   return booking.status === 'awaiting_acceptance' && !!booking.offerExpiresAt && new Date(booking.offerExpiresAt) <= now;
+}
+
+export function isValidArrivalCode(code: string) {
+  return new RegExp(`^\\d{${ARRIVAL_CODE_LENGTH}}$`).test(code);
+}
+
+/** `final_price = confirmed_base_price + customer_approved_extras` (doc maestro §7). */
+export function finalPriceCents(b: Pick<Booking, 'priceCents' | 'extras'>): Cents {
+  return b.priceCents + (b.extras ?? []).filter((e) => e.status === 'approved').reduce((sum, e) => sum + e.priceCents, 0);
+}
+
+export function pendingExtra(b: Pick<Booking, 'extras'>): ExtraRequest | undefined {
+  return b.extras?.find((e) => e.status === 'proposed');
+}
+
+/** Cancelar es gratis hasta que el profesional llega; después se reporta un problema. */
+export function canCancel(b: Booking) {
+  if (!isOpenBooking(b)) return false;
+  return b.status !== 'confirmed' || b.stage === undefined || b.stage === 'scheduled' || b.stage === 'en_route';
+}
+
+/** El chat está abierto mientras la reserva confirmada no termina. */
+export function isChatOpen(b: Booking) {
+  return b.status === 'confirmed';
+}
+
+/** Minutos que faltan para la hora estimada de llegada (nunca negativo). */
+export function etaMinutesLeft(b: Pick<Booking, 'etaAt'>, now: Date): number | undefined {
+  if (!b.etaAt) return undefined;
+  return Math.max(0, Math.ceil((new Date(b.etaAt).getTime() - now.getTime()) / 60_000));
+}
+
+/** Avance del trayecto entre 0 y 1, para el mapa del prototipo. */
+export function routeProgress(b: Pick<Booking, 'enRouteAt' | 'etaAt' | 'stage'>, now: Date): number {
+  if (b.stage === 'arrived' || b.stage === 'in_progress') return 1;
+  if (b.stage !== 'en_route' || !b.enRouteAt || !b.etaAt) return 0;
+  const start = new Date(b.enRouteAt).getTime();
+  const total = new Date(b.etaAt).getTime() - start;
+  return total <= 0 ? 1 : Math.min(1, Math.max(0, (now.getTime() - start) / total));
+}
+
+const PHONE_LIKE = /\+?\d[\d\s().-]{5,}\d/g;
+const EMAIL_LIKE = /[^\s@]+@[^\s@]+\.[^\s@]+/g;
+
+/**
+ * Oculta teléfonos (7 o más dígitos) y correos en el chat, para que ninguno de los dos
+ * comparta su contacto fuera de Arku. El código de llegada (4 dígitos) no se oculta.
+ */
+export function maskContactInfo(text: string): { text: string; masked: boolean } {
+  let masked = false;
+  const out = text
+    .replace(EMAIL_LIKE, () => ((masked = true), '[correo oculto]'))
+    .replace(PHONE_LIKE, (m) => (m.replace(/\D/g, '').length >= 7 ? ((masked = true), '[número oculto]') : m));
+  return { text: out, masked };
+}
+
+/** Total pagado por el cliente: precio final del servicio más la propina. */
+export function totalPaidCents(b: Pick<Booking, 'priceCents' | 'extras' | 'finalPriceCents' | 'tipCents'>): Cents {
+  return (b.finalPriceCents ?? finalPriceCents(b)) + (b.tipCents ?? 0);
+}
+
+/** Se le pide calificar mientras la visita terminó, no calificó y no dijo «Ahora no». */
+export function needsRating(b: Booking) {
+  return b.status === 'completed' && !b.reviewId && !b.ratingDismissedAt;
 }

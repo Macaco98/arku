@@ -4,6 +4,7 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@arku/api": "workspace:*",
+    "@arku/app-ui": "workspace:*",
     "@arku/domain": "workspace:*",
     "@arku/ui": "workspace:*",
     "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",

@@ -2,9 +2,7 @@ import { color, radius, space, touchMin } from '@arku/ui';
 import { Image } from 'expo-image';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { usePhotoUri } from '../services/photos';
-import { AppText } from './AppText';
-import { GardenPhoto } from './GardenPhoto';
-import { Icon } from './Icon';
+import { AppText, GardenPhoto, Icon } from '@arku/app-ui';
 
 interface Photo {
   storageKey: string;

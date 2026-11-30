@@ -3,17 +3,8 @@ import { color, radius, space } from '@arku/ui';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { AppText } from '../../components/AppText';
-import { EmptyState } from '../../components/EmptyState';
-import { Icon } from '../../components/Icon';
-import { LoadingSkeleton } from '../../components/LoadingSkeleton';
-import { PrimaryButton } from '../../components/PrimaryButton';
-import { providerName } from '../../components/ProviderCard';
-import { RadioMark } from '../../components/RadioMark';
-import { StatusBanner } from '../../components/StatusBanner';
-import { StepLayout } from '../../components/StepLayout';
+import { AppText, dayChip, EmptyState, Icon, LoadingSkeleton, PrimaryButton, providerName, RadioMark, serviceDay, StatusBanner, StepLayout } from '@arku/app-ui';
 import { useCustomer, useServices } from '../../services';
-import { dayChip, serviceDay } from '../../services/format';
 import { RESERVA_STEPS, useReserva } from '../../services/reserva';
 
 /** C09 · ¿Cuándo vamos? Día y franja. «Hoy» es durante el día, no una hora exacta. */

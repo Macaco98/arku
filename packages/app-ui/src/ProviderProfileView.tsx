@@ -1,7 +1,7 @@
 import type { ProviderProfile } from '@arku/domain';
 import { color, elevation, radius, space } from '@arku/ui';
 import { StyleSheet, View } from 'react-native';
-import { dayMonth, shortDate } from '../services/format';
+import { dayMonth, shortDate } from './format';
 import { AppText } from './AppText';
 import { Chip } from './Chip';
 import { Icon } from './Icon';

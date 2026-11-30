@@ -2,7 +2,7 @@ import { color, radius, text, touchMin } from '@arku/ui';
 import { Redirect, Stack, useGlobalSearchParams, useNavigation } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
-import { Icon } from '../../components/Icon';
+import { Icon } from '@arku/app-ui';
 import { useServices } from '../../services';
 import { ReservaProvider, takeRebookProvider } from '../../services/reserva';
 

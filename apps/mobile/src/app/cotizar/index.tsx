@@ -3,11 +3,8 @@ import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText } from '../../components/AppText';
-import { EmptyState } from '../../components/EmptyState';
+import { AppText, EmptyState, LoadingSkeleton, PrimaryButton } from '@arku/app-ui';
 import { GardenCard } from '../../components/GardenCard';
-import { LoadingSkeleton } from '../../components/LoadingSkeleton';
-import { PrimaryButton } from '../../components/PrimaryButton';
 import { useGardenList } from '../../services/useGardenList';
 
 /** R01 · Elegir jardín para cotizar. */
