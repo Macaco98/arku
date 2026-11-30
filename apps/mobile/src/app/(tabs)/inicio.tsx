@@ -1,4 +1,4 @@
-import { isOpenBooking } from '@arku/domain';
+import { isOpenBooking, needsRating } from '@arku/domain';
 import { color, elevation, radius, space } from '@arku/ui';
 import { useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -11,8 +11,9 @@ import { Icon } from '../../components/Icon';
 import { LoadingSkeleton } from '../../components/LoadingSkeleton';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { ProviderAvatar } from '../../components/ProviderAvatar';
+import { RatingPrompt } from '../../components/RatingPrompt';
 import { RatingStars } from '../../components/RatingStars';
-import { useCustomer } from '../../services';
+import { useCustomer, useServices } from '../../services';
 import { useBookingList } from '../../services/useBookingList';
 import { describeAddress, useGardenList } from '../../services/useGardenList';
 
@@ -28,8 +29,10 @@ export default function Inicio() {
   const router = useRouter();
   const customer = useCustomer();
   const { status, gardens, addresses, locationOf, retry } = useGardenList();
-  const { list: bookings, providerOf, myProviders } = useBookingList();
+  const { list: bookings, providerOf, myProviders, retry: reloadBookings } = useBookingList();
+  const { bookings: bookingService } = useServices();
   const next = bookings.find(isOpenBooking);
+  const toRate = bookings.find((b) => needsRating(b) && providerOf(b));
 
   const latest = gardens[0];
   const currentAddress = latest ? addresses.find((a) => a.id === latest.addressId) : addresses[0];
@@ -60,6 +63,15 @@ export default function Inicio() {
         </View>
         <Icon name="chevron-right" size={20} color={color['text/secondary']} />
       </Pressable>
+
+      {toRate ? (
+        <RatingPrompt
+          booking={toRate}
+          provider={providerOf(toRate)!}
+          onRate={() => router.push({ pathname: '/reserva/[id]/calificar', params: { id: toRate.id } })}
+          onDismiss={() => bookingService.dismissRating(customer.id, toRate.id).then(reloadBookings, reloadBookings)}
+        />
+      ) : null}
 
       {next ? (
         <View style={styles.list}>

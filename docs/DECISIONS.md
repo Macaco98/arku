@@ -63,8 +63,17 @@ Registro de decisiones tomadas por Bernardo. Complementa al documento maestro; s
 - **Extras:** los propone el profesional durante el trabajo. Solo se hacen y se cobran si el cliente los aprueba; rechazarlos no cambia el precio garantizado. Total = precio garantizado + extras aprobados (doc maestro §7). Los precios de los extras del prototipo son de demostración.
 - **Chat:** abierto desde que el profesional acepta hasta que termina. Los teléfonos (7 o más dígitos) y correos se ocultan automáticamente. La llamada también pasa por Arku (en el prototipo solo se explica).
 
+### Fin del servicio (Bloque C, propuesta del prototipo)
+
+- El profesional termina subiendo fotos: al menos 1 de después, hasta 3 de antes y 3 de después. Se guardan como claves privadas, nunca como enlaces públicos.
+- Al terminar, al cliente se le pide calificar (aviso en Inicio y en la reserva). Puede decir «Ahora no» y calificar después.
+- Calificación: 1 a 5 estrellas, comentario opcional de hasta 500 caracteres, una sola vez por servicio. Los teléfonos y correos del comentario se ocultan.
+- Propina opcional al calificar: sugeridas $1, $2, $3 y $5, tope de $50, 100 % para el profesional.
+- Reportar un problema: solo con el servicio terminado (antes, por el chat). Categorías: el trabajo no quedó bien, faltó algo de lo incluido, daño o pérdida, trato del profesional, otro. Lo revisa el equipo de Arku.
+
 ## Pendientes (no decididos)
 
+- Plazo para calificar o reportar un problema después del servicio.
 - Quién fija el precio de los extras (lista de Arku o el profesional dentro de un rango).
 - Margen de Arku sobre el pago al profesional, tarifas reales y umbrales de tamaño.
 - Vigencia real de una cotización.

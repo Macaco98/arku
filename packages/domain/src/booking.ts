@@ -131,7 +131,41 @@ export interface Booking {
   extras?: ExtraRequest[];
   /** Precio base más extras aprobados, fijado al terminar. */
   finalPriceCents?: Cents;
+  /** Fotos del profesional al terminar: claves privadas de almacenamiento, nunca URLs públicas. */
+  evidence?: { before: string[]; after: string[] };
+  /** Propina opcional; 100 % para el profesional (Bernardo, 2026-11-30). */
+  tipCents?: Cents;
+  reviewId?: string;
+  /** El cliente eligió «Ahora no» al pedirle calificar. */
+  ratingDismissedAt?: ISODate;
+  /** Problema reportado por el cliente; lo revisa Arku. */
+  issueReport?: IssueReport;
 }
+
+export type IssueCategory = 'quality' | 'scope' | 'damage' | 'behavior' | 'other';
+
+export const ISSUE_CATEGORIES: Record<IssueCategory, string> = {
+  quality: 'El trabajo no quedó bien',
+  scope: 'Faltó algo de lo incluido',
+  damage: 'Se dañó o se perdió algo',
+  behavior: 'Trato del profesional',
+  other: 'Otro problema',
+};
+
+export interface IssueReport {
+  category: IssueCategory;
+  detail: string;
+  createdAt: ISODate;
+  status: 'open' | 'resolved';
+}
+
+/** Hasta 3 fotos de antes y 3 de después; al menos una de después para terminar. */
+export const MAX_EVIDENCE_PHOTOS = 3;
+export const MAX_COMMENT_LENGTH = 500;
+/** Tope de propina para evitar errores al escribir el monto ($50). */
+export const MAX_TIP_CENTS: Cents = 5000;
+/** Montos sugeridos de propina. El cliente puede no dejar nada. */
+export const TIP_OPTIONS_CENTS: readonly Cents[] = [100, 200, 300, 500];
 
 /**
  * Etapas de una reserva confirmada (C17). En el piloto se muestran estados y hora estimada;
@@ -312,4 +346,14 @@ export function maskContactInfo(text: string): { text: string; masked: boolean }
     .replace(EMAIL_LIKE, () => ((masked = true), '[correo oculto]'))
     .replace(PHONE_LIKE, (m) => (m.replace(/\D/g, '').length >= 7 ? ((masked = true), '[número oculto]') : m));
   return { text: out, masked };
+}
+
+/** Total pagado por el cliente: precio final del servicio más la propina. */
+export function totalPaidCents(b: Pick<Booking, 'priceCents' | 'extras' | 'finalPriceCents' | 'tipCents'>): Cents {
+  return (b.finalPriceCents ?? finalPriceCents(b)) + (b.tipCents ?? 0);
+}
+
+/** Se le pide calificar mientras la visita terminó, no calificó y no dijo «Ahora no». */
+export function needsRating(b: Booking) {
+  return b.status === 'completed' && !b.reviewId && !b.ratingDismissedAt;
 }

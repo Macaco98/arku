@@ -6,6 +6,12 @@ import {
   finalPriceCents,
   isChatOpen,
   isValidArrivalCode,
+  MAX_COMMENT_LENGTH,
+  MAX_EVIDENCE_PHOTOS,
+  MAX_TIP_CENTS,
+  reviewerName,
+  type IssueCategory,
+  type Rating,
   maskContactInfo,
   MAX_MESSAGE_LENGTH,
   pendingExtra,
@@ -30,7 +36,7 @@ import {
 import { NotFoundError } from './garden-service';
 import { assertCents } from './money';
 import { StorageRepository, type KeyValueStorage, type Repository } from './repositories';
-import type { Address, Garden, Quote } from './types';
+import type { Address, Customer, Garden, Quote } from './types';
 
 export interface BookingRepositories {
   providers: Repository<Provider>;
@@ -55,6 +61,7 @@ export function createDevBookingRepositories(storage: KeyValueStorage): BookingR
 export interface GardenReader {
   getQuote(customerId: string, quoteId: string): Promise<Quote>;
   getGarden(customerId: string, gardenId: string): Promise<{ garden: Garden; address: Address }>;
+  getCustomer(customerId: string): Promise<Customer | undefined>;
 }
 
 export interface BookingDeps {
@@ -337,15 +344,77 @@ export class BookingService {
     return this.deps.repos.bookings.save({ ...booking, extras: booking.extras!.map((e) => (e.id === extraId ? decided : e)) });
   }
 
-  /** El profesional marca el trabajo como terminado; el cliente no confirma (Bernardo, 2026-11-30). */
-  async finish(bookingId: string): Promise<Booking> {
+  /**
+   * C19 · El profesional marca el trabajo como terminado con fotos de antes y después;
+   * el cliente no confirma (Bernardo, 2026-11-30).
+   */
+  async finish(bookingId: string, evidence: { before: string[]; after: string[] }): Promise<Booking> {
     const booking = await this.visit(bookingId, 'in_progress', 'El trabajo todavía no ha empezado.');
     if (pendingExtra(booking)) throw new Error('Espera a que el cliente responda el extra antes de terminar.');
+    if (!evidence.after.length) throw new Error('Sube al menos una foto de cómo quedó el jardín.');
+    if (evidence.before.length > MAX_EVIDENCE_PHOTOS || evidence.after.length > MAX_EVIDENCE_PHOTOS) throw new Error(`Hasta ${MAX_EVIDENCE_PHOTOS} fotos de antes y ${MAX_EVIDENCE_PHOTOS} de después.`);
+    if ([...evidence.before, ...evidence.after].some((k) => /^https?:/i.test(k) || !k.trim())) throw new Error('Las fotos se guardan como archivos privados, no como enlaces.');
     return this.deps.repos.bookings.save({
       ...booking,
       status: 'completed',
       completedAt: this.deps.now().toISOString(),
       finalPriceCents: finalPriceCents(booking),
+      evidence: { before: [...evidence.before], after: [...evidence.after] },
+    });
+  }
+
+  // ── C23 · Calificación, propina y problemas. Solo quien recibió el servicio. ──
+
+  /** Califica una vez, con comentario opcional y propina opcional (100 % para el profesional). */
+  async rate(customerId: string, bookingId: string, input: { rating: number; comment?: string; tipCents?: number }): Promise<Booking> {
+    const booking = await this.getBooking(customerId, bookingId);
+    if (booking.status !== 'completed' || !booking.providerId) throw new Error('Solo puedes calificar un servicio terminado.');
+    if (booking.reviewId) throw new Error('Ya calificaste este servicio.');
+    if (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5) throw new Error('Elige de 1 a 5 estrellas.');
+    const comment = (input.comment ?? '').trim();
+    if (comment.length > MAX_COMMENT_LENGTH) throw new Error(`El comentario puede tener hasta ${MAX_COMMENT_LENGTH} caracteres.`);
+    const tip = input.tipCents ?? 0;
+    assertCents(tip);
+    if (tip > MAX_TIP_CENTS) throw new Error('La propina máxima es de $50,00.');
+    const customer = await this.deps.gardens.getCustomer(customerId);
+    if (!customer) throw new NotFoundError('Cliente');
+    const now = this.deps.now().toISOString();
+    const review = await this.deps.repos.reviews.save({
+      id: this.deps.newId(),
+      providerId: booking.providerId,
+      bookingId: booking.id,
+      customerId,
+      authorName: reviewerName(customer.firstName, customer.lastName),
+      rating: input.rating as Rating,
+      comment: maskContactInfo(comment).text,
+      createdAt: now,
+    });
+    return this.deps.repos.bookings.save({ ...booking, reviewId: review.id, tipCents: tip || undefined, ratingDismissedAt: undefined });
+  }
+
+  /** «Ahora no»: deja de pedir la calificación, pero se puede calificar después desde la reserva. */
+  async dismissRating(customerId: string, bookingId: string): Promise<Booking> {
+    const booking = await this.getBooking(customerId, bookingId);
+    if (booking.status !== 'completed') throw new Error('Este servicio todavía no termina.');
+    return this.deps.repos.bookings.save({ ...booking, ratingDismissedAt: this.deps.now().toISOString() });
+  }
+
+  async getReview(customerId: string, bookingId: string): Promise<Review | undefined> {
+    const booking = await this.getBooking(customerId, bookingId);
+    return booking.reviewId ? this.deps.repos.reviews.get(booking.reviewId) : undefined;
+  }
+
+  /** C22 · El cliente reporta un problema con un servicio terminado; lo revisa el equipo de Arku. */
+  async reportIssue(customerId: string, bookingId: string, input: { category: IssueCategory; detail: string }): Promise<Booking> {
+    const booking = await this.getBooking(customerId, bookingId);
+    if (booking.status !== 'completed') throw new Error('Puedes reportar un problema cuando el servicio termina. Antes, escríbele al profesional por el chat.');
+    if (booking.issueReport?.status === 'open') throw new Error('Ya reportaste un problema con este servicio. Arku lo está revisando.');
+    const detail = input.detail.trim();
+    if (detail.length < 10) throw new Error('Cuéntanos qué pasó en al menos 10 caracteres.');
+    if (detail.length > MAX_COMMENT_LENGTH) throw new Error(`El detalle puede tener hasta ${MAX_COMMENT_LENGTH} caracteres.`);
+    return this.deps.repos.bookings.save({
+      ...booking,
+      issueReport: { category: input.category, detail: maskContactInfo(detail).text, createdAt: this.deps.now().toISOString(), status: 'open' },
     });
   }
 

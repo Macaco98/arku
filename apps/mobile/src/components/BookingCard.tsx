@@ -1,4 +1,4 @@
-import { ecuadorClock, WINDOW_INFO, type Booking, type BookingStatus, type Provider } from '@arku/domain';
+import { ecuadorClock, formatUSD, needsRating, totalPaidCents, WINDOW_INFO, type Booking, type BookingStatus, type Provider } from '@arku/domain';
 import { color, elevation, radius, space } from '@arku/ui';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { serviceDay } from '../services/format';
@@ -71,6 +71,14 @@ export function BookingCard({ booking, provider, onPress }: { booking: Booking; 
           <Icon name="sparkle" size={16} color={color['text/secondary']} />
           <AppText variant="Body/14" tone="secondary">
             Arku está eligiendo a tu profesional
+          </AppText>
+        </View>
+      ) : null}
+      {booking.status === 'completed' ? (
+        <View style={styles.line}>
+          <Icon name="star" size={16} color={booking.reviewId ? color['bg/accent'] : color['text/secondary']} filled={!!booking.reviewId} />
+          <AppText variant="Body/14" tone={booking.reviewId ? 'secondary' : 'brand'} style={styles.flex}>
+            {booking.reviewId ? `Calificado · total ${formatUSD(totalPaidCents(booking))}` : needsRating(booking) ? 'Falta tu calificación' : 'Sin calificar'}
           </AppText>
         </View>
       ) : null}

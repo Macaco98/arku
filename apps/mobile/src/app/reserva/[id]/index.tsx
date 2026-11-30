@@ -1,10 +1,13 @@
-import { canCancel, etaMinutesLeft, finalPriceCents, formatUSD, pendingExtra, routeProgress, type Booking, type ProviderProfile } from '@arku/domain';
+import { canCancel, etaMinutesLeft, formatUSD, ISSUE_CATEGORIES, pendingExtra, routeProgress, totalPaidCents, type Booking, type ProviderProfile, type Review } from '@arku/domain';
 import { color, elevation, radius, space } from '@arku/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AppText } from '../../../components/AppText';
 import { ArrivalCode } from '../../../components/ArrivalCode';
+import { BeforeAfter } from '../../../components/BeforeAfter';
+import { DEMO_EVIDENCE } from '../../../components/EvidencePhoto';
+import { ReviewCard } from '../../../components/ReviewCard';
 import { bookingStatus, whenLabel } from '../../../components/BookingCard';
 import { Chip } from '../../../components/Chip';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
@@ -53,11 +56,13 @@ export default function Reserva() {
   const [asking, setAsking] = useState(false);
   const [calling, setCalling] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const [review, setReview] = useState<Review>();
 
   const show = useCallback(
     async (b: Booking) => {
       setBooking(b);
       setPro(b.providerId ? await bookings.getProvider(customer.id, b.providerId, b.addressId) : undefined);
+      setReview(b.reviewId ? await bookings.getReview(customer.id, b.id).catch(() => undefined) : undefined);
       const declined = b.status === 'reassignment_pending' && b.mode === 'chosen' ? b.declinedProviderIds.at(-1) : undefined;
       setLastDeclined(declined ? (await bookings.getProvider(customer.id, declined).catch(() => undefined))?.provider.firstName : undefined);
       setStatus('ready');
@@ -122,7 +127,6 @@ export default function Reserva() {
   const eta = etaMinutesLeft(booking, new Date(now));
   const extra = pendingExtra(booking);
   const approved = (booking.extras ?? []).filter((e) => e.status === 'approved');
-  const total = booking.finalPriceCents ?? finalPriceCents(booking);
   const hidePro = booking.status === 'awaiting_acceptance' && booking.mode === 'arku';
   const openProfile = () => pro && router.push({ pathname: '/profesional/[id]', params: { id: pro.provider.id, direccion: booking.addressId } });
 
@@ -179,14 +183,24 @@ export default function Reserva() {
       );
     }
     if (booking.status === 'completed' && pro) {
+      const rebook = () => {
+        setRebookProvider(pro.provider.id);
+        router.push('/cotizar');
+      };
       return (
-        <PrimaryButton
-          label={`Pedir de nuevo a ${pro.provider.firstName}`}
-          onPress={() => {
-            setRebookProvider(pro.provider.id);
-            router.push('/cotizar');
-          }}
-        />
+        <>
+          {booking.reviewId ? (
+            <PrimaryButton label={`Pedir de nuevo a ${pro.provider.firstName}`} onPress={rebook} />
+          ) : (
+            <>
+              <PrimaryButton label={`Calificar a ${pro.provider.firstName}`} onPress={() => router.push({ pathname: '/reserva/[id]/calificar', params: { id: booking.id } })} />
+              <SecondaryButton label={`Pedir de nuevo a ${pro.provider.firstName}`} onPress={rebook} />
+            </>
+          )}
+          {booking.issueReport?.status !== 'open' ? (
+            <SecondaryButton tipo="Texto" label="Reportar un problema" onPress={() => router.push({ pathname: '/reserva/[id]/problema', params: { id: booking.id } })} />
+          ) : null}
+        </>
       );
     }
     if (canCancel(booking)) return <SecondaryButton tipo="Texto" label="Cancelar reserva" disabled={!!busy} onPress={() => setAsking(true)} />;
@@ -210,6 +224,30 @@ export default function Reserva() {
       </View>
 
       {stage || booking.status === 'completed' ? <StatusTimeline current={stage ? STAGE_INDEX[stage] : 4} /> : null}
+
+      {booking.issueReport?.status === 'open' ? (
+        <StatusBanner
+          tipo="Info"
+          title="Reportaste un problema"
+          message={`${ISSUE_CATEGORIES[booking.issueReport.category]}. El equipo de Arku lo está revisando y te responderá por la app.`}
+        />
+      ) : null}
+
+      {booking.evidence ? <BeforeAfter before={booking.evidence.before} after={booking.evidence.after} /> : null}
+
+      {review ? (
+        <View style={styles.rated}>
+          <AppText variant="Title/20" tone="primary" accessibilityRole="header">
+            Tu calificación
+          </AppText>
+          <ReviewCard review={review} />
+          {booking.tipCents ? (
+            <AppText variant="Body/14" tone="secondary">
+              Dejaste {formatUSD(booking.tipCents)} de propina para {name}. ¡Gracias!
+            </AppText>
+          ) : null}
+        </View>
+      ) : null}
 
       {stage === 'en_route' && pro ? (
         <TrackingMap provider={pro.provider} progress={routeProgress(booking, new Date(now))} label={eta ? `Llega en ${eta} min` : 'Por llegar'} />
@@ -248,10 +286,11 @@ export default function Reserva() {
         {approved.map((e) => (
           <Detail key={e.id} icon="sparkle" title={`${e.description} · +${formatUSD(e.priceCents)}`} detail="Extra que aprobaste." />
         ))}
+        {booking.tipCents ? <Detail icon="star" title={`Propina · +${formatUSD(booking.tipCents)}`} detail={`100 % para ${name}.`} /> : null}
         <Detail
           icon="shield"
-          title={approved.length ? `${formatUSD(total)} · total` : `${formatUSD(booking.priceCents)} · precio garantizado`}
-          detail={`${approved.length ? `Precio garantizado ${formatUSD(booking.priceCents)} más extras aprobados. ` : ''}${
+          title={approved.length || booking.tipCents ? `${formatUSD(totalPaidCents(booking))} · total` : `${formatUSD(booking.priceCents)} · precio garantizado`}
+          detail={`${approved.length || booking.tipCents ? `Precio garantizado ${formatUSD(booking.priceCents)}${approved.length ? ' más extras aprobados' : ''}${booking.tipCents ? ' más propina' : ''}. ` : ''}${
             booking.isDemoPrice ? 'Precios de demostración. No se hizo ningún cobro.' : 'No se hizo ningún cobro todavía.'
           }`}
           last
@@ -283,7 +322,7 @@ export default function Reserva() {
           />
         </Demo>
       ) : stage === 'in_progress' ? (
-        <Demo text="En la app real el profesional propone extras y marca el trabajo como terminado.">
+        <Demo text="En la app real el profesional propone extras y termina subiendo fotos de antes y después.">
           {!extra && (booking.extras?.length ?? 0) < DEMO_EXTRAS.length ? (
             <SecondaryButton
               label={busy ? 'Simulando…' : 'Propone un extra'}
@@ -291,7 +330,7 @@ export default function Reserva() {
               onPress={() => run('propose', () => bookings.proposeExtra(booking.id, { ...DEMO_EXTRAS[booking.extras?.length ?? 0]!, isDemoPrice: true }))}
             />
           ) : null}
-          <SecondaryButton label={busy ? 'Simulando…' : 'Termina'} disabled={!!busy || !!extra} onPress={() => run('finish', () => bookings.finish(booking.id))} />
+          <SecondaryButton label={busy ? 'Simulando…' : 'Termina'} disabled={!!busy || !!extra} onPress={() => run('finish', () => bookings.finish(booking.id, DEMO_EVIDENCE))} />
         </Demo>
       ) : null}
 
@@ -367,4 +406,5 @@ const styles = StyleSheet.create({
   demo: { gap: space.sm, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderStyle: 'dashed', borderColor: color['border/accent'], backgroundColor: color['bg/accent-soft'] },
   demoActions: { flexDirection: 'row', gap: space.sm },
   contact: { flexDirection: 'row', gap: space.sm },
+  rated: { gap: space.sm },
 });
