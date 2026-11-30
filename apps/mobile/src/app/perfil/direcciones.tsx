@@ -1,3 +1,4 @@
+import { addressLabelText } from '@arku/domain';
 import type { Address } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -14,7 +15,7 @@ function AddressRow({ address, gardenCount, onPress }: { address: Address; garde
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${address.label}. ${address.line}. ${count}. Editar`}
+      accessibilityLabel={`${addressLabelText(address)}. ${address.line}. ${count}. Editar`}
       style={({ pressed }) => [styles.card, pressed && { backgroundColor: color['bg/subtle'] }]}
     >
       <View style={styles.icon}>
@@ -22,7 +23,7 @@ function AddressRow({ address, gardenCount, onPress }: { address: Address; garde
       </View>
       <View style={styles.texts}>
         <AppText variant="Body/16 Strong" tone="primary">
-          {address.label}
+          {addressLabelText(address)}
         </AppText>
         <AppText variant="Body/14" tone="secondary" numberOfLines={2}>
           {describeAddress(address)}

@@ -4,7 +4,12 @@
 
 // ../domain/src/types.ts
 var SIZE_BANDS = ["S", "M", "L", "XL"];
-var ADDRESS_LABELS = ["Casa", "Trabajo", "Familia", "Otra"];
+var ADDRESS_LABELS = ["Casa", "Apartamento", "Oficina", "Finca", "Otro"];
+var LEGACY_ADDRESS_LABELS = ["Trabajo", "Familia", "Otra"];
+var MAX_CUSTOM_LABEL = 30;
+function streetLine(mainStreet, crossStreet) {
+  return `${mainStreet.trim()} y ${crossStreet.trim()}`;
+}
 
 // ../domain/src/money.ts
 function assertCents(value) {
@@ -107,13 +112,13 @@ function respondToQuote(quote, answer, now) {
 
 // ../domain/src/pricing-demo.ts
 var DEMO_PRICING = {
-  version: "demo-2026-11-09",
-  arkuMinimumCents: 2500,
-  isDemo: true,
+  version: "bernardo-2026-11-30",
+  arkuMinimumCents: 4e3,
+  isDemo: false,
   tariffs: [
-    { sizeBand: "S", amountCents: 2500 },
-    { sizeBand: "M", amountCents: 3500 },
-    { sizeBand: "L", amountCents: 5e3 }
+    { sizeBand: "S", amountCents: 4e3 },
+    { sizeBand: "M", amountCents: 6e3 },
+    { sizeBand: "L", amountCents: 8e3 }
   ]
 };
 
@@ -213,12 +218,32 @@ var coordinatesSchema = z.object({
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180)
 });
-var addressInputSchema = z.object({
-  label: z.enum(ADDRESS_LABELS),
-  line: z.string().trim().min(5, "Escribe la direcci\xF3n."),
+var streetsSchema = z.object({
+  mainStreet: z.string().trim().min(3, "Escribe la calle principal.").max(80),
+  crossStreet: z.string().trim().min(3, "Escribe la calle secundaria.").max(80)
+});
+var customLabelSchema = z.string().trim().min(2, "Escribe c\xF3mo quieres llamar a esta direcci\xF3n.").max(MAX_CUSTOM_LABEL, `M\xE1ximo ${MAX_CUSTOM_LABEL} caracteres.`);
+var addressBaseSchema = z.object({
+  label: z.enum([...ADDRESS_LABELS, ...LEGACY_ADDRESS_LABELS]),
+  customLabel: z.string().trim().max(MAX_CUSTOM_LABEL).optional(),
+  mainStreet: streetsSchema.shape.mainStreet.optional(),
+  crossStreet: streetsSchema.shape.crossStreet.optional(),
+  /** Solo para direcciones sin calles (anteriores al 2026-11-30); con calles se arma sola. */
+  line: z.string().trim().default(""),
   reference: z.string().trim().max(200).optional(),
   arrivalInstructions: z.string().trim().max(MAX_ARRIVAL_INSTRUCTIONS).optional(),
   coordinates: coordinatesSchema
+});
+var addressInputSchema = addressBaseSchema.superRefine((a, ctx) => {
+  if (a.label === "Otro" && !customLabelSchema.safeParse(a.customLabel ?? "").success) {
+    ctx.addIssue({ code: "custom", path: ["customLabel"], message: "Escribe c\xF3mo quieres llamar a esta direcci\xF3n." });
+  }
+  if (!a.mainStreet && !a.crossStreet && a.line.length < 5) {
+    ctx.addIssue({ code: "custom", path: ["mainStreet"], message: "Escribe la calle principal." });
+  }
+  if (!!a.mainStreet !== !!a.crossStreet) {
+    ctx.addIssue({ code: "custom", path: [a.mainStreet ? "crossStreet" : "mainStreet"], message: "Escribe la calle principal y la secundaria." });
+  }
 });
 var gardenInputSchema = z.object({
   name: z.string().trim().min(2, "Ponle un nombre a tu jard\xEDn.").max(40),
@@ -289,7 +314,9 @@ var GardenService = class {
     if (!coverage.covered) throw new OutOfCoverageError();
     return {
       label: data.label,
-      line: data.line,
+      ...data.label === "Otro" && data.customLabel ? { customLabel: data.customLabel } : {},
+      ...data.mainStreet && data.crossStreet ? { mainStreet: data.mainStreet, crossStreet: data.crossStreet } : {},
+      line: data.mainStreet && data.crossStreet ? streetLine(data.mainStreet, data.crossStreet) : data.line,
       ...data.reference ? { reference: data.reference } : {},
       ...data.arrivalInstructions ? { arrivalInstructions: data.arrivalInstructions } : {},
       coordinates: data.coordinates,
@@ -566,6 +593,9 @@ var addressMapper = {
     id: a.id,
     customer_id: a.customerId,
     label: a.label,
+    custom_label: a.customLabel ?? null,
+    main_street: a.mainStreet ?? null,
+    cross_street: a.crossStreet ?? null,
     line: a.line,
     reference: a.reference ?? null,
     arrival_instructions: a.arrivalInstructions ?? null,
@@ -578,6 +608,9 @@ var addressMapper = {
     id: r2.id,
     customerId: r2.customer_id,
     label: r2.label,
+    ...optional("customLabel", r2.custom_label),
+    ...optional("mainStreet", r2.main_street),
+    ...optional("crossStreet", r2.cross_street),
     line: r2.line,
     ...optional("reference", r2.reference),
     ...optional("arrivalInstructions", r2.arrival_instructions),

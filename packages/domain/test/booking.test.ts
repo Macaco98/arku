@@ -103,7 +103,7 @@ describe('elegir profesional y reservar', () => {
       mode: 'chosen',
       providerId: 'demo-pro-rosa',
     });
-    expect(booking).toMatchObject({ status: 'awaiting_acceptance', providerId: 'demo-pro-rosa', priceCents: 3500, offerExpiresAt: '2026-11-30T15:00:00.000Z' });
+    expect(booking).toMatchObject({ status: 'awaiting_acceptance', providerId: 'demo-pro-rosa', priceCents: 6000, offerExpiresAt: '2026-11-30T15:00:00.000Z' });
 
     // Rosa ya no aparece libre en ese horario para otra reserva.
     const others = await bookings.listCandidates(customer.id, quote.id, TOMORROW, 'manana');
@@ -140,7 +140,7 @@ describe('elegir profesional y reservar', () => {
     const viaArku = await bookings.reassign(customer.id, chosen.id, { mode: 'arku' });
     expect(viaArku.status).toBe('awaiting_acceptance');
     expect(viaArku.providerId).not.toBe('demo-pro-jorge');
-    expect(viaArku.priceCents).toBe(3500);
+    expect(viaArku.priceCents).toBe(6000);
 
     const again = await bookings.respondToOffer(viaArku.id, 'decline');
     expect(again.status).toBe('awaiting_acceptance');
@@ -412,7 +412,7 @@ describe('Arku Pro · bloque P2', () => {
     const b = await bookings.createBooking(customer.id, { quoteId: quote.id, date: TOMORROW, window: 'manana', mode: 'chosen', providerId: carlos.id });
     expect(await bookings.unreadCount(carlos)).toBe(1);
     const job = await bookings.getJob(carlos.id, b.id);
-    expect(job.payCents).toBe(2800); // DEMO: 80 % de $35
+    expect(job.payCents).toBe(4800); // DEMO: 80 % de $60
     await bookings.respondAsProvider(carlos.id, b.id, 'accept');
     const [note] = await bookings.listNotifications({ kind: 'customer', id: customer.id });
     expect(note).toMatchObject({ kind: 'offer_accepted', title: '¡Reserva confirmada!' });

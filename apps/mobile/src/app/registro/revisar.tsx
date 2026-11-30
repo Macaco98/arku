@@ -1,4 +1,4 @@
-import { SIZE_BAND_LABELS } from '@arku/domain';
+import { addressLabelText, SIZE_BAND_LABELS } from '@arku/domain';
 import { color, radius, space, touchMin } from '@arku/ui';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
@@ -6,7 +6,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText, PrimaryButton, quoteHint, SIZE_NAMES, StatusBanner, StepLayout } from '@arku/app-ui';
 import { useCustomer, useServices } from '../../services';
-import { useRegistro, useRegistroExit } from '../../services/registro';
+import { addressInputFromDraft, useRegistro, useRegistroExit } from '../../services/registro';
 import { useGardenList } from '../../services/useGardenList';
 
 /** S06 · Confirmar jardín: resumen con "Editar" por sección y "Guardar jardín". */
@@ -36,13 +36,7 @@ export default function Revisar() {
       const garden = await service.registerGarden(customer.id, {
         address: draft.savedAddressId
           ? { addressId: draft.savedAddressId }
-          : {
-              label: n.label,
-              line: n.line,
-              reference: n.reference.trim() || undefined,
-              arrivalInstructions: n.arrivalInstructions.trim() || undefined,
-              coordinates: n.coordinates ?? { lat: NaN, lng: NaN },
-            },
+          : addressInputFromDraft(n),
         garden: { name: draft.name, sizeBand: size, accessNotes: draft.accessNotes },
         photoKeys: photos.map((p) => p.storageKey),
       });
@@ -80,7 +74,7 @@ export default function Revisar() {
         <Row label="Nombre" value={draft.name.trim()} onEdit={() => router.navigate(addressStep)} />
         <Row
           label="Dirección"
-          value={zone ? `${address.line}, ${zone}` : address.line}
+          value={`${addressLabelText(address)} · ${zone ? `${address.line}, ${zone}` : address.line}`}
           detail={[address.reference ? `Ref.: ${address.reference}` : '', address.arrivalInstructions ? `Al llegar: ${address.arrivalInstructions}` : '']
             .filter(Boolean)
             .join('\n')}

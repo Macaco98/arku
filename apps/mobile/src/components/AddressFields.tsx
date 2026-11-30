@@ -1,17 +1,17 @@
-import { ADDRESS_LABELS, addressInputSchema, MAX_ARRIVAL_INSTRUCTIONS, type Coordinates } from '@arku/domain';
+import { ADDRESS_LABELS, addressFieldErrors, MAX_ARRIVAL_INSTRUCTIONS, MAX_CUSTOM_LABEL, type Coordinates } from '@arku/domain';
 import { color, radius, space, touchMin } from '@arku/ui';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useServices } from '../services';
 import { canGeocode, DEV_SAMPLE_LOCATION, geocodeLine, locateMe } from '../services/location';
-import type { NewAddressDraft } from '../services/registro';
+import { draftLine, type NewAddressDraft } from '../services/registro';
 import { AppText, Chip, ChoiceChip, Icon, StatusBanner, TextField } from '@arku/app-ui';
 
 type Coverage =
   | { state: 'idle' }
   | { state: 'locating' }
   | { state: 'checking' }
-  | { state: 'covered'; zone: string }
+  | { state: 'covered'; zone: string; sample?: boolean }
   | { state: 'outside' }
   | { state: 'not-found' }
   | { state: 'denied' }
@@ -39,23 +39,24 @@ export function AddressFields({ address, onChange, showErrors = false, onBusyCha
   );
   /** De dónde salió el punto: el GPS es más preciso, así que editar el texto no lo borra. */
   const source = useRef<'gps' | 'typed' | undefined>(address.coordinates ? 'typed' : undefined);
-  const geocodedLine = useRef(address.coordinates ? address.line : '');
-  const [lineTouched, setLineTouched] = useState(false);
-
-  const line = addressInputSchema.shape.line.safeParse(address.line);
+  const geocodedLine = useRef(address.coordinates ? draftLine(address) : '');
+  const [touched, setTouched] = useState<{ main?: boolean; cross?: boolean; custom?: boolean }>({});
+  const errors = addressFieldErrors(address);
+  const streetsOk = !errors.mainStreet && !errors.crossStreet;
+  const typedLine = draftLine(address);
   const busy = coverage.state === 'locating' || coverage.state === 'checking';
 
   useEffect(() => {
     onBusyChange?.(busy);
   }, [busy, onBusyChange]);
 
-  const check = async (coordinates: Coordinates) => {
+  const check = async (coordinates: Coordinates, sample = false) => {
     setCoverage({ state: 'checking' });
     try {
       const result = await service.checkCoverage(coordinates);
       if (result.covered) {
         onChange({ coordinates, zoneName: result.zone.name });
-        setCoverage({ state: 'covered', zone: result.zone.name });
+        setCoverage({ state: 'covered', zone: result.zone.name, sample });
       } else {
         onChange({ coordinates, zoneName: undefined });
         setCoverage({ state: 'outside' });
@@ -71,21 +72,26 @@ export function AddressFields({ address, onChange, showErrors = false, onBusyCha
     if (result.status === 'denied') return setCoverage({ state: 'denied' });
     if (result.status === 'error') return setCoverage({ state: 'error', retry: locateWithGps });
     source.current = 'gps';
-    if (!address.line.trim() && result.line) {
-      onChange({ line: result.line });
+    if (!address.mainStreet.trim() && result.line) {
+      onChange({ mainStreet: result.line, line: result.line });
       geocodedLine.current = result.line;
     }
     await check(result.coordinates);
   };
 
   const locateTyped = async () => {
-    setLineTouched(true);
-    if (source.current === 'gps' || !line.success || address.line.trim() === geocodedLine.current) return;
-    if (!canGeocode) return setCoverage({ state: 'web-no-geocode' });
+    if (source.current === 'gps' || !streetsOk || typedLine === geocodedLine.current) return;
+    if (!canGeocode) {
+      // Vista previa web: el navegador no ubica direcciones escritas. Se usa un punto de ejemplo para no bloquear.
+      setCoverage({ state: 'web-no-geocode' });
+      geocodedLine.current = typedLine;
+      source.current = 'typed';
+      return check(DEV_SAMPLE_LOCATION.coordinates, true);
+    }
     setCoverage({ state: 'checking' });
     try {
-      const point = await geocodeLine(address.line);
-      geocodedLine.current = address.line.trim();
+      const point = await geocodeLine(`${typedLine}, Ecuador`);
+      geocodedLine.current = typedLine;
       if (!point) return setCoverage({ state: 'not-found' });
       source.current = 'typed';
       await check(point);
@@ -94,22 +100,24 @@ export function AddressFields({ address, onChange, showErrors = false, onBusyCha
     }
   };
 
-  const onLineChange = (value: string) => {
+  // Vista previa web: sin geocodificación, se ubica sola (punto de ejemplo) apenas las dos calles están escritas.
+  useEffect(() => {
+    if (canGeocode || !streetsOk || address.coordinates || source.current === 'gps') return;
+    const t = setTimeout(() => locateTyped(), 500);
+    return () => clearTimeout(t);
+  }, [streetsOk, typedLine, address.coordinates]);
+
+  const onStreetChange = (changes: Partial<Pick<NewAddressDraft, 'mainStreet' | 'crossStreet'>>) => {
+    const next = { ...address, ...changes };
+    const line = draftLine(next);
     if (source.current !== 'gps' && address.coordinates) {
       // El punto venía del texto anterior: hay que volver a ubicarlo.
-      onChange({ line: value, coordinates: undefined, zoneName: undefined });
+      onChange({ ...changes, line, coordinates: undefined, zoneName: undefined });
       source.current = undefined;
       setCoverage({ state: 'idle' });
     } else {
-      onChange({ line: value });
+      onChange({ ...changes, line });
     }
-  };
-
-  const useSample = async () => {
-    source.current = 'typed';
-    geocodedLine.current = address.line.trim() || DEV_SAMPLE_LOCATION.line;
-    if (!address.line.trim()) onChange({ line: DEV_SAMPLE_LOCATION.line });
-    await check(DEV_SAMPLE_LOCATION.coordinates);
   };
 
   return (
@@ -133,18 +141,38 @@ export function AddressFields({ address, onChange, showErrors = false, onBusyCha
         </Pressable>
 
         <TextField
-          label="Dirección"
-          placeholder="Calle, número y sector"
+          label="Calle principal"
+          placeholder="Av. Interoceánica"
           autoComplete="street-address"
-          value={address.line}
-          onChangeText={onLineChange}
-          onBlur={locateTyped}
+          value={address.mainStreet}
+          onChangeText={(v) => onStreetChange({ mainStreet: v })}
+          onBlur={() => {
+            setTouched((t) => ({ ...t, main: true }));
+            locateTyped();
+          }}
+          maxLength={80}
+          error={(touched.main || showErrors) && errors.mainStreet ? errors.mainStreet : undefined}
+          helper={source.current === 'gps' && address.coordinates ? 'Ubicación tomada de tu GPS. Revisa que las calles sean correctas.' : undefined}
+        />
+        <TextField
+          label="Calle secundaria"
+          placeholder="Pampite"
+          value={address.crossStreet}
+          onChangeText={(v) => onStreetChange({ crossStreet: v })}
+          onBlur={() => {
+            setTouched((t) => ({ ...t, cross: true }));
+            locateTyped();
+          }}
           onSubmitEditing={locateTyped}
           returnKeyType="search"
-          error={(lineTouched || showErrors) && !line.success ? line.error.issues[0]?.message : undefined}
-          helper={source.current === 'gps' && address.coordinates ? 'Ubicación tomada de tu GPS. Revisa que la dirección escrita sea correcta.' : undefined}
+          maxLength={80}
+          error={(touched.cross || showErrors) && errors.crossStreet ? errors.crossStreet : undefined}
+          helper="La calle que cruza más cerca de tu casa."
         />
-        <CoverageLine coverage={coverage} onSample={useSample} />
+        <CoverageLine coverage={coverage} />
+        {showErrors && streetsOk && !address.coordinates && coverage.state === 'idle' ? (
+          <StatusBanner tipo="Advertencia" title="Falta ubicar la dirección" message="Toca «Usar mi ubicación» o revisa las calles para verificar que estemos en tu zona." actionLabel="Verificar ahora" onAction={locateTyped} />
+        ) : null}
       </View>
 
       <View style={styles.group}>
@@ -156,6 +184,17 @@ export function AddressFields({ address, onChange, showErrors = false, onBusyCha
             <ChoiceChip key={l} label={l} selected={address.label === l} onPress={() => onChange({ label: l })} />
           ))}
         </View>
+        {address.label === 'Otro' ? (
+          <TextField
+            label="¿Cómo quieres llamarla?"
+            placeholder="Casa de mis papás"
+            value={address.customLabel}
+            onChangeText={(v) => onChange({ customLabel: v })}
+            onBlur={() => setTouched((t) => ({ ...t, custom: true }))}
+            maxLength={MAX_CUSTOM_LABEL}
+            error={(touched.custom || showErrors) && errors.customLabel ? errors.customLabel : undefined}
+          />
+        ) : null}
       </View>
 
       <TextField
@@ -178,7 +217,7 @@ export function AddressFields({ address, onChange, showErrors = false, onBusyCha
   );
 }
 
-function CoverageLine({ coverage, onSample }: { coverage: Coverage; onSample: () => void }) {
+function CoverageLine({ coverage }: { coverage: Coverage }) {
   switch (coverage.state) {
     case 'checking':
       return (
@@ -193,8 +232,9 @@ function CoverageLine({ coverage, onSample }: { coverage: Coverage; onSample: ()
       return (
         <View style={styles.covered} accessibilityLiveRegion="polite">
           <Icon name="check" size={14} color={color['text/brand']} />
-          <AppText variant="Caption/12" tone="brand">
+          <AppText variant="Caption/12" tone="brand" style={styles.flex}>
             Dentro de cobertura · {coverage.zone}
+            {coverage.sample ? ' · Vista previa: usamos un punto de ejemplo; en el teléfono se ubica tu dirección real.' : ''}
           </AppText>
         </View>
       );
@@ -235,20 +275,7 @@ function CoverageLine({ coverage, onSample }: { coverage: Coverage; onSample: ()
         />
       );
     case 'web-no-geocode':
-      return (
-        <View style={styles.group}>
-          <StatusBanner
-            tipo="Info"
-            title="Vista previa web"
-            message="El navegador no puede ubicar una dirección escrita. En el teléfono sí funciona."
-          />
-          <Pressable onPress={onSample} accessibilityRole="button" style={styles.sample}>
-            <AppText variant="Label/14" tone="brand">
-              Usar ubicación de ejemplo (Cumbayá)
-            </AppText>
-          </Pressable>
-        </View>
-      );
+      return null;
     default:
       return null;
   }
@@ -268,6 +295,7 @@ const styles = StyleSheet.create({
     backgroundColor: color['bg/surface'],
   },
   inline: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  flex: { flex: 1 },
   covered: {
     flexDirection: 'row',
     alignItems: 'center',

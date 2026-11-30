@@ -13,7 +13,7 @@ import {
   type GardenInput,
   type GardenUpdate,
 } from './schemas';
-import type { Address, AddressLabel, Coordinates, Customer, Garden, PricingRule, Quote, SizeBand } from './types';
+import { streetLine, type Address, type Coordinates, type Customer, type Garden, type PricingRule, type Quote, type SizeBand } from './types';
 
 export interface RegisterGardenInput {
   /** Dirección guardada o una nueva. */
@@ -103,8 +103,10 @@ export class GardenService {
     const coverage = await this.deps.coverage.check(data.coordinates);
     if (!coverage.covered) throw new OutOfCoverageError();
     return {
-      label: data.label as AddressLabel,
-      line: data.line,
+      label: data.label as Address['label'],
+      ...(data.label === 'Otro' && data.customLabel ? { customLabel: data.customLabel } : {}),
+      ...(data.mainStreet && data.crossStreet ? { mainStreet: data.mainStreet, crossStreet: data.crossStreet } : {}),
+      line: data.mainStreet && data.crossStreet ? streetLine(data.mainStreet, data.crossStreet) : data.line,
       ...(data.reference ? { reference: data.reference } : {}),
       ...(data.arrivalInstructions ? { arrivalInstructions: data.arrivalInstructions } : {}),
       coordinates: data.coordinates,

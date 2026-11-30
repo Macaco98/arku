@@ -1,4 +1,4 @@
-import { SIZE_BAND_LABELS, type Address, type Garden } from '@arku/domain';
+import { SIZE_BAND_LABELS, type Address, type Garden, addressLabelText } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -77,7 +77,7 @@ export default function SigueIgual() {
           </AppText>
         </View>
         <View style={styles.card}>
-          <Row icon="pin" label="Dirección" value={`${address.label} · ${address.line}`} />
+          <Row icon="pin" label="Dirección" value={`${addressLabelText(address)} · ${address.line}`} />
           <Row icon="ruler" label="Tamaño" value={`${garden.sizeBand} · ${SIZE_BAND_LABELS[garden.sizeBand]}`} />
           <Row
             icon="camera"

@@ -6,6 +6,7 @@ import {
   GardenService,
   MemoryStorage,
   OutOfCoverageError,
+  addressLabelText,
   type KeyValueStorage,
 } from '../src';
 
@@ -47,7 +48,7 @@ describe('flujo crear → guardar → reutilizar', () => {
 
     // Reutilizar sin volver a registrar.
     const quote = await later.requestQuote(customer.id, frontal.id);
-    expect(quote).toMatchObject({ status: 'automatic', price: { baseCents: 3500, isDemo: true } });
+    expect(quote).toMatchObject({ status: 'automatic', price: { baseCents: 6000, isDemo: false } });
   });
 
   it('rechaza la cédula inválida en el registro', async () => {
@@ -150,9 +151,9 @@ describe('edición de jardines', () => {
     const history = await service.listQuotes('c1', garden.id);
     const frozen = history.find((q) => q.id === before.id)!;
     expect(frozen.snapshot).toEqual({ gardenName: 'Casa Cumbayá', addressLine: 'Av. Interoceánica km 12', sizeBand: 'M', photoCount: 0, accessNotes: 'Timbre negro', arrivalInstructions: '' });
-    expect(frozen.price?.baseCents).toBe(3500);
+    expect(frozen.price?.baseCents).toBe(6000);
     expect(after.snapshot.sizeBand).toBe('S');
-    expect(after.price?.baseCents).toBe(2500);
+    expect(after.price?.baseCents).toBe(4000);
   });
 
   it('un cliente no puede leer ni editar jardines de otro', async () => {
@@ -201,7 +202,7 @@ describe('cotización (S07/S08)', () => {
     expect((await service.requestQuote('c1', garden.id)).status).toBe('pending_review');
     await service.addPhoto('c1', garden.id, 'jardines/k1.jpg');
     const again = await service.requestQuote('c1', garden.id);
-    expect(again).toMatchObject({ status: 'automatic', price: { baseCents: 5000 } });
+    expect(again).toMatchObject({ status: 'automatic', price: { baseCents: 8000 } });
     expect((await service.latestQuote('c1', garden.id))?.id).toBe(again.id);
   });
 
@@ -278,5 +279,20 @@ describe('perfil (P01)', () => {
     expect(updated).toMatchObject({ firstName: 'Ana María', idNumber: '1710034065', phone: '0991234567', createdAt: customer.createdAt });
     await expect(service.updateCustomerProfile(customer.id, { firstName: 'Ana', lastName: 'Pérez', idNumber: '1712345674' })).rejects.toThrow();
     expect((await service.getCustomer(customer.id))?.idNumber).toBe('1710034065');
+  });
+});
+
+describe('dirección con calles y etiquetas (Bernardo, 2026-11-30)', () => {
+  it('arma la dirección con calle principal y secundaria, y guarda la etiqueta propia de «Otro»', async () => {
+    const { service } = makeService(new MemoryStorage());
+    const c = await service.registerCustomer('0991234567', { firstName: 'Ana', lastName: 'Pérez', idNumber: '1712345675' });
+    const finca = await service.addAddress(c.id, { label: 'Finca', mainStreet: 'Av. Interoceánica', crossStreet: 'Pampite', coordinates: CUMBAYA });
+    expect(finca).toMatchObject({ label: 'Finca', mainStreet: 'Av. Interoceánica', crossStreet: 'Pampite', line: 'Av. Interoceánica y Pampite' });
+    expect(finca.customLabel).toBeUndefined();
+    await expect(service.addAddress(c.id, { label: 'Otro', mainStreet: 'Calle A', crossStreet: 'Calle B', coordinates: CUMBAYA })).rejects.toThrow('Escribe cómo quieres llamar');
+    await expect(service.addAddress(c.id, { label: 'Casa', mainStreet: 'Calle A', line: 'Calle A', coordinates: CUMBAYA })).rejects.toThrow('principal y la secundaria');
+    const otro = await service.addAddress(c.id, { label: 'Otro', customLabel: 'Casa de mis papás', mainStreet: 'Calle A', crossStreet: 'Calle B', coordinates: CUMBAYA });
+    expect(addressLabelText(otro)).toBe('Casa de mis papás');
+    expect(addressLabelText({ label: 'Familia' })).toBe('Familia');
   });
 });

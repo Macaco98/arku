@@ -9,7 +9,7 @@ Registro de decisiones tomadas por Bernardo. Complementa al documento maestro; s
 | 1 | Tipografía | Plus Jakarta Sans, final. Se maneja como token (`font/family`). |
 | 2 | Paleta | Paleta con identidad propia: marfil 60 %, bosque 25 %, salvia 10 %, naranja 5 %. Rampas tonales; `forest/950` = `#0F2D28`. |
 | 3 | Logo | Marcador de texto "arku" hasta tener el logo final (se trabaja en paralelo). |
-| 4 | Precios | Se mantienen los precios de demostración (S $25, M $35, L $50, mínimo $25) hasta definir profesionales y sus tarifas. |
+| 4 | Precios | Reemplazado el 2026-11-30: S $40, M $60, L $80 (mínimo $40). Antes, demostración S $25, M $35, L $50. |
 | 5 | Residuos | El jardinero se lleva los residuos vegetales (incluido siempre). |
 | 6 | Texto S08 | "La verás en Mis jardines cuando esté lista." |
 | 7 | Registro | Además del celular con SMS: nombre, apellido y cédula ecuatoriana validada (10 dígitos, provincia, tercer dígito y verificador módulo 10). |
@@ -98,3 +98,10 @@ Registro de decisiones tomadas por Bernardo. Complementa al documento maestro; s
 - Solo se proponen horarios de los próximos 7 días en que ese profesional está libre. Mientras se negocia, la reserva sigue en su horario original; se puede negociar hasta que el profesional sale («Salí»).
 - Al aceptar cambia solo el día y la franja: mismo profesional, mismo precio y mismo código de llegada. Cada propuesta y respuesta llega como notificación.
 - Pendiente de Bernardo: si hay un límite de propuestas o un plazo para responder.
+
+### Dirección y precios (Bernardo, 2026-11-30)
+
+- Etiquetas de dirección: Casa, Apartamento, Oficina, Finca u Otro; con Otro, el cliente escribe la suya (hasta 30 caracteres). Las etiquetas anteriores (Trabajo, Familia, Otra) siguen válidas en direcciones ya guardadas.
+- La dirección se escribe con calle principal y calle secundaria; se muestra como «Principal y Secundaria». Las direcciones anteriores conservan su texto y piden la secundaria al editarlas.
+- Precios al cliente «de momento»: S $40, M $60, L $80 (mínimo $40). Reemplazan a los de demostración. XL: precio acordado entre profesional y cliente.
+- Vista previa web: como el navegador no ubica direcciones escritas, se usa un punto de ejemplo en Cumbayá y se avisa. En el teléfono se ubica la dirección real.
