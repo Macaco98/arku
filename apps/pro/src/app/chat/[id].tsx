@@ -5,7 +5,7 @@ import { ChatThread, EmptyState } from '@arku/app-ui';
 import { usePro, useProvider } from '../../services';
 import { usePolling } from '../../services/usePolling';
 
-/** P18 · Chat con el cliente dentro de Arku: nadie ve el teléfono del otro. */
+/** Chat con el cliente dentro de Arku: nadie ve el teléfono del otro. */
 export default function Chat() {
   const provider = useProvider();
   const { bookings } = usePro();

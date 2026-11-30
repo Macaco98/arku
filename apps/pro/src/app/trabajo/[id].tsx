@@ -33,7 +33,7 @@ import { usePolling } from '../../services/usePolling';
 const ETA_OPTIONS = [10, 20, 30, 45];
 const STAGE_INDEX = { scheduled: 0, en_route: 1, arrived: 2, in_progress: 3 } as const;
 
-/** P07 · Trabajo aceptado y P14–P18 · Día del servicio: salir, llegar, código, precio XL, extras y terminar. */
+/** P07 · Trabajo aceptado y P16–P19 · Día del servicio: salir, llegar, código, precio XL, extras y terminar. */
 export default function Trabajo() {
   const router = useRouter();
   const provider = useProvider();
@@ -185,7 +185,7 @@ export default function Trabajo() {
         </RescheduleCard>
       ) : null}
 
-      {/* P14 · Antes de salir: cuánto tarda en llegar. */}
+      {/* P16 · Antes de salir: cuánto tarda en llegar. */}
       {stage === 'scheduled' && !proposal ? (
         <View style={styles.step}>
           <AppText variant="Body/16 Strong" tone="primary">
@@ -205,7 +205,7 @@ export default function Trabajo() {
         <StatusBanner tipo="Info" title={`${customer} sabe que vas en camino`} message="Marca «Llegué» cuando estés en la dirección. Si te retrasas, escríbele por el chat." />
       ) : null}
 
-      {/* P16 · Jardín XL: el precio se acuerda al verlo, antes de empezar. */}
+      {/* P18 · Jardín XL: el precio se acuerda al verlo, antes de empezar. */}
       {stage === 'arrived' && xlPending ? (
         agreement?.status === 'proposed' ? (
           <PriceProposalCard agreement={agreement} title={`Esperando que ${customer} acepte`} message="Le enviamos tu precio. Cuando lo acepte, pídele el código de llegada para empezar." />
@@ -225,7 +225,7 @@ export default function Trabajo() {
         )
       ) : null}
 
-      {/* P15 · Llegó: el cliente le da el código de 4 dígitos. */}
+      {/* P17 · Llegó: el cliente le da el código de 4 dígitos. */}
       {stage === 'arrived' && !xlPending ? (
         <View style={styles.step}>
           <AppText variant="Body/16 Strong" tone="primary">
@@ -238,7 +238,7 @@ export default function Trabajo() {
         </View>
       ) : null}
 
-      {/* P17 · Trabajando: extras y fotos. */}
+      {/* P19 · Trabajando: extras y fotos. */}
       {stage === 'in_progress' && extra ? (
         <StatusBanner tipo="Advertencia" title={`Esperando que ${customer} responda el extra`} message={`${extra.description} · +${formatUSD(extra.priceCents)}. No lo hagas hasta que lo apruebe. Podrás terminar cuando responda.`} />
       ) : null}

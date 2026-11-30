@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { AppText, FooterLayout, PrimaryButton, StatusBanner, TextField } from '@arku/app-ui';
 import { usePro, useProvider } from '../../services';
 
-/** P17 · Proponer un extra: el cliente lo aprueba o lo rechaza; sin aprobación no se hace ni se cobra. */
+/** P19 · Proponer un extra: el cliente lo aprueba o lo rechaza; sin aprobación no se hace ni se cobra. */
 export default function ProponerExtra() {
   const router = useRouter();
   const provider = useProvider();

@@ -8,7 +8,7 @@ import { usePro, useProvider } from '../../services';
 
 type Side = 'before' | 'after';
 
-/** P19 · Terminar el trabajo con fotos de antes y después (al menos una de después). El cliente no confirma. */
+/** P20 · Terminar el trabajo con fotos de antes y después (al menos una de después). El cliente no confirma. */
 export default function Terminar() {
   const router = useRouter();
   const provider = useProvider();
