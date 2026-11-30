@@ -24,8 +24,9 @@ const STAGE_STATUS: Record<NonNullable<Booking['stage']>, string> = {
 };
 
 /** Estado para mostrar; una reserva confirmada muestra la etapa de la visita. */
-export function bookingStatus(b: Pick<Booking, 'status' | 'stage'>) {
+export function bookingStatus(b: Pick<Booking, 'status' | 'stage' | 'reschedule'>) {
   const base = BOOKING_STATUS[b.status];
+  if (b.status === 'confirmed' && b.reschedule && (!b.stage || b.stage === 'scheduled')) return { label: 'Cambio de horario', tone: 'acento' as const };
   if (b.status !== 'confirmed' || !b.stage) return base;
   return { label: STAGE_STATUS[b.stage], tone: b.stage === 'scheduled' ? base.tone : ('acento' as const) };
 }

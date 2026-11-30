@@ -1,9 +1,9 @@
-import { type ProviderJob } from '@arku/domain';
+import { canReschedule, type ProviderJob } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { AppText, bookingStatus, Chip, ConfirmDialog, DetailRow, PayBox, SecondaryButton, EmptyState, FooterLayout, LoadingSkeleton, PrimaryButton, SIZE_NAMES, StatusBanner, whenLabel } from '@arku/app-ui';
+import { AppText, bookingStatus, Chip, ConfirmDialog, DetailRow, PayBox, SecondaryButton, EmptyState, FooterLayout, LoadingSkeleton, PrimaryButton, RescheduleCard, SIZE_NAMES, StatusBanner, whenLabel } from '@arku/app-ui';
 import { usePro, useProvider } from '../../services';
 import { usePolling } from '../../services/usePolling';
 
@@ -28,6 +28,20 @@ export default function Trabajo() {
     }
   }, [bookings, provider.id, id]);
   usePolling(load, !busy);
+
+  const acceptNewTime = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await bookings.acceptReschedule({ kind: 'provider', id: provider.id }, id);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error && e.message ? e.message : 'No se pudo aceptar. Inténtalo de nuevo.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const proposeTime = () => router.push({ pathname: '/horario/[id]', params: { id } });
 
   const cancelJob = async () => {
     setAsking(false);
@@ -58,6 +72,8 @@ export default function Trabajo() {
   const status = bookingStatus(booking);
   const cancelled = booking.status === 'cancelled';
   const canCancelJob = booking.status === 'confirmed' && (booking.stage === 'scheduled' || booking.stage === 'en_route');
+  const proposal = booking.reschedule;
+  const canPropose = canReschedule(booking) && !proposal;
   const howToArrive = [address.reference && `Referencia: ${address.reference}`, address.arrivalInstructions].filter(Boolean).join('\n');
 
   return (
@@ -65,6 +81,7 @@ export default function Trabajo() {
       footer={
         <View style={styles.actions}>
           <PrimaryButton label="Volver a Inicio" onPress={() => router.navigate('/inicio')} />
+          {canPropose ? <SecondaryButton label="Proponer otro horario" disabled={busy} onPress={proposeTime} /> : null}
           {canCancelJob ? <SecondaryButton tipo="Texto" label={busy ? 'Cancelando…' : 'No puedo ir, cancelar trabajo'} disabled={busy} onPress={() => setAsking(true)} /> : null}
         </View>
       }
@@ -77,7 +94,18 @@ export default function Trabajo() {
         <AppText tone="secondary">{whenLabel(booking)}</AppText>
       </View>
 
-      {error ? <StatusBanner tipo="Error" title="No se pudo cancelar" message={error} /> : null}
+      {error ? <StatusBanner tipo="Error" title="No se pudo completar" message={error} /> : null}
+      {proposal?.by === 'provider' ? (
+        <RescheduleCard booking={booking} proposal={proposal} title={`Esperando respuesta de ${job.customerName}`} message="Le propusiste otro horario. Te avisaremos cuando responda; mientras tanto sigue el horario actual.">
+          <SecondaryButton tipo="Texto" label="Cambiar mi propuesta" disabled={busy} onPress={proposeTime} />
+        </RescheduleCard>
+      ) : null}
+      {proposal?.by === 'customer' ? (
+        <RescheduleCard booking={booking} proposal={proposal} title={`${job.customerName} propone otro horario`} message="Acéptalo si puedes ir, o propón otro que te sirva.">
+          <PrimaryButton label="Aceptar nuevo horario" loading={busy} disabled={busy} onPress={acceptNewTime} />
+          <SecondaryButton label="Proponer otro horario" disabled={busy} onPress={proposeTime} />
+        </RescheduleCard>
+      ) : null}
       {!cancelled ? <PayBox job={job} /> : null}
       {cancelled ? <StatusBanner tipo="Advertencia" title="El cliente canceló esta reserva" message="Ya no tienes que ir. Quedó libre ese horario en tu agenda." /> : null}
 
@@ -93,7 +121,7 @@ export default function Trabajo() {
       <ConfirmDialog
         visible={asking}
         title="¿Cancelar este trabajo?"
-        message={`Le avisaremos a ${job.customerName} para que elija a otro profesional. Cancelar seguido puede hacer que recibas menos ofertas.`}
+        message={`Le avisaremos a ${job.customerName} para que elija a otro profesional. Si puedes ir otro día, mejor propón otro horario. Cancelar seguido puede hacer que recibas menos ofertas.`}
         confirmLabel="Mantener el trabajo"
         onConfirm={() => setAsking(false)}
         destructiveLabel="Sí, cancelar"

@@ -478,3 +478,66 @@ describe('Arku Pro · bloque P2', () => {
     await expect(bookings.blockTime(carlos.id, { date: TOMORROW, window: 'tarde' })).rejects.toThrow('Cancélalo');
   });
 });
+
+describe('Cambio de horario negociado', () => {
+  const carlos = { kind: 'provider' as const, id: 'demo-pro-carlos' };
+
+  async function confirmed() {
+    const ctx = await setup();
+    const b = await ctx.bookings.createBooking(ctx.customer.id, { quoteId: ctx.quote.id, date: TOMORROW, window: 'manana', mode: 'chosen', providerId: carlos.id });
+    await ctx.bookings.respondAsProvider(carlos.id, b.id, 'accept');
+    return { ...ctx, b, me: { kind: 'customer' as const, id: ctx.customer.id } };
+  }
+
+  it('el profesional propone otro horario y el cliente lo acepta: mismo profesional, precio y código', async () => {
+    const { bookings, b, me } = await confirmed();
+    const before = await bookings.getBooking(me.id, b.id);
+    const options = await bookings.rescheduleOptions(carlos, b.id);
+    const today = options.find((d) => d.date === TOMORROW)!;
+    expect(today.windows.find((w) => w.window === 'manana')!.available).toBe(false); // su horario actual
+    expect(today.windows.find((w) => w.window === 'tarde')!.available).toBe(true);
+    await expect(bookings.proposeReschedule(carlos, b.id, { date: TOMORROW, window: 'manana' })).rejects.toThrow('ya es el horario');
+    const proposed = await bookings.proposeReschedule(carlos, b.id, { date: TOMORROW, window: 'tarde' });
+    expect(proposed).toMatchObject({ status: 'confirmed', window: 'manana', reschedule: { by: 'provider', window: 'tarde' } });
+    const [note] = await bookings.listNotifications(me);
+    expect(note).toMatchObject({ kind: 'reschedule_proposed', title: 'Carlos propone otro horario' });
+    await expect(bookings.acceptReschedule(carlos, b.id)).rejects.toThrow('No hay una propuesta');
+    const moved = await bookings.acceptReschedule(me, b.id);
+    expect(moved).toMatchObject({ status: 'confirmed', providerId: carlos.id, window: 'tarde', reschedule: undefined, arrivalCode: before.arrivalCode, priceCents: before.priceCents });
+    expect((await bookings.listNotifications(carlos))[0]).toMatchObject({ kind: 'reschedule_accepted' });
+  });
+
+  it('el cliente contrapropone y el profesional acepta; solo horarios libres del profesional', async () => {
+    const { bookings, b, me } = await confirmed();
+    await bookings.proposeReschedule(carlos, b.id, { date: TOMORROW, window: 'tarde' });
+    await bookings.blockTime(carlos.id, { date: '2026-12-02' });
+    await expect(bookings.proposeReschedule(me, b.id, { date: '2026-12-02', window: 'manana' })).rejects.toThrow('Carlos no está libre');
+    await expect(bookings.proposeReschedule(me, b.id, { date: '2026-12-20', window: 'manana' })).rejects.toThrow('próximos 7 días');
+    const slot = { date: '2026-12-03', window: 'manana' as const };
+    const mine = await bookings.proposeReschedule(me, b.id, slot);
+    expect(mine.reschedule).toMatchObject({ by: 'customer', ...slot });
+    expect((await bookings.listNotifications(carlos))[0]).toMatchObject({ kind: 'reschedule_proposed' });
+    const moved = await bookings.acceptReschedule(carlos, b.id);
+    expect(moved).toMatchObject({ date: slot.date, window: slot.window, reschedule: undefined });
+  });
+
+  it('el cliente rechaza el nuevo horario y elige a otro para su horario original', async () => {
+    const { bookings, b, me } = await confirmed();
+    await expect(bookings.declineReschedule(me.id, b.id)).rejects.toThrow('No hay una propuesta');
+    await bookings.proposeReschedule(carlos, b.id, { date: TOMORROW, window: 'tarde' });
+    const open = await bookings.declineReschedule(me.id, b.id);
+    expect(open).toMatchObject({ status: 'reassignment_pending', lastIssue: 'reschedule_declined', lastProviderId: carlos.id, window: 'manana', reschedule: undefined });
+    expect((await bookings.listNotifications(carlos))[0]).toMatchObject({ kind: 'reschedule_declined' });
+    const next = await bookings.reassign(me.id, b.id, { mode: 'arku' });
+    expect(next.providerId).not.toBe(carlos.id);
+  });
+
+  it('no se negocia cuando el profesional ya salió, ni por alguien ajeno a la reserva', async () => {
+    const { bookings, b } = await confirmed();
+    await expect(bookings.proposeReschedule({ kind: 'provider', id: 'demo-pro-rosa' }, b.id, { date: TOMORROW, window: 'tarde' })).rejects.toThrow();
+    await bookings.proposeReschedule(carlos, b.id, { date: TOMORROW, window: 'tarde' });
+    const left = await bookings.startRoute(b.id, 10);
+    expect(left.reschedule).toBeUndefined();
+    await expect(bookings.proposeReschedule(carlos, b.id, { date: TOMORROW, window: 'tarde' })).rejects.toThrow('ya salió');
+  });
+});

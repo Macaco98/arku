@@ -125,7 +125,7 @@ export interface Booking {
   /** Profesionales que rechazaron o no respondieron; no se les vuelve a ofrecer. */
   declinedProviderIds: string[];
   /** Por qué el último profesional no aceptó. */
-  lastIssue?: 'declined' | 'timeout' | 'no_providers' | 'provider_cancelled';
+  lastIssue?: 'declined' | 'timeout' | 'no_providers' | 'provider_cancelled' | 'reschedule_declined';
   /** Profesional que no respondió o canceló, para «volver a ofrecérsela». */
   lastProviderId?: string;
   status: BookingStatus;
@@ -156,6 +156,25 @@ export interface Booking {
   ratingDismissedAt?: ISODate;
   /** Problema reportado por el cliente; lo revisa Arku. */
   issueReport?: IssueReport;
+  /** Cambio de horario propuesto que espera respuesta del otro lado. */
+  reschedule?: RescheduleProposal;
+}
+
+/**
+ * Cambio de horario negociado (Bernardo, 2026-11-30): antes de cancelar, el profesional propone otro
+ * horario; el cliente lo acepta o propone otro día, y así hasta que uno acepte. Mientras tanto la
+ * reserva sigue con su horario original.
+ */
+export interface RescheduleProposal {
+  by: 'customer' | 'provider';
+  date: string;
+  window: ServiceWindow;
+  createdAt: ISODate;
+}
+
+/** Se puede negociar el horario de una reserva confirmada mientras el profesional no sale. */
+export function canReschedule(b: Booking) {
+  return b.status === 'confirmed' && (b.stage === undefined || b.stage === 'scheduled');
 }
 
 export type IssueCategory = 'quality' | 'scope' | 'damage' | 'behavior' | 'other';
@@ -404,7 +423,10 @@ export type NotificationKind =
   | 'extra_proposed'
   | 'extra_decided'
   | 'finished'
-  | 'rated';
+  | 'rated'
+  | 'reschedule_proposed'
+  | 'reschedule_accepted'
+  | 'reschedule_declined';
 
 export interface Recipient {
   kind: 'customer' | 'provider';

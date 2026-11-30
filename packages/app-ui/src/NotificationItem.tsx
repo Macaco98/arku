@@ -19,6 +19,9 @@ const ICONS: Record<NotificationKind, { icon: IconName; tone: 'marca' | 'acento'
   extra_decided: { icon: 'check', tone: 'marca' },
   finished: { icon: 'leaf', tone: 'marca' },
   rated: { icon: 'star', tone: 'acento' },
+  reschedule_proposed: { icon: 'calendar', tone: 'acento' },
+  reschedule_accepted: { icon: 'calendar', tone: 'marca' },
+  reschedule_declined: { icon: 'close', tone: 'peligro' },
 };
 
 const TONES = {

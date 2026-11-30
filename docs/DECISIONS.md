@@ -91,3 +91,10 @@ Registro de decisiones tomadas por Bernardo. Complementa al documento maestro; s
 - Vigencia real de una cotización.
 - Polígonos oficiales de cobertura.
 - Límite de volumen de residuos.
+
+### Cambio de horario negociado (Bernardo, 2026-11-30)
+
+- Antes de cancelar, el profesional puede proponer otro horario. El cliente lo acepta, propone otro día o prefiere a otro profesional (vuelve a C33 con su horario original). Las propuestas se alternan hasta que uno acepta.
+- Solo se proponen horarios de los próximos 7 días en que ese profesional está libre. Mientras se negocia, la reserva sigue en su horario original; se puede negociar hasta que el profesional sale («Salí»).
+- Al aceptar cambia solo el día y la franja: mismo profesional, mismo precio y mismo código de llegada. Cada propuesta y respuesta llega como notificación.
+- Pendiente de Bernardo: si hay un límite de propuestas o un plazo para responder.
