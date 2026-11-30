@@ -1,4 +1,5 @@
 import { color } from '@arku/ui';
+import { useUnread } from '../../services/useUnread';
 import { Redirect, Tabs, useRouter } from 'expo-router';
 import { AppHeader, BottomNavigation, type TabItem } from '@arku/app-ui';
 import { initialsOf, useServices } from '../../services';
@@ -13,6 +14,7 @@ const TABS: TabItem[] = [
 export default function TabsLayout() {
   const router = useRouter();
   const { customer, sessionStatus } = useServices();
+  const unread = useUnread();
   if (sessionStatus === 'loading') return null;
   if (!customer) return <Redirect href="/" />;
 
@@ -20,7 +22,7 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         sceneStyle: { backgroundColor: color['bg/canvas'] },
-        header: () => <AppHeader initials={initialsOf(customer)} onAvatarPress={() => router.navigate('/perfil')} />,
+        header: () => <AppHeader initials={initialsOf(customer)} onAvatarPress={() => router.navigate('/perfil')} unread={unread} onBellPress={() => router.push('/notificaciones')} />,
       }}
       tabBar={({ state, navigateToTab }) => (
         <BottomNavigation

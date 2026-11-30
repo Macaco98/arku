@@ -3,7 +3,7 @@ import { color, radius, space } from '@arku/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { AppText, Chip, ConfirmDialog, countdown, DetailRow, EmptyState, FooterLayout, LoadingSkeleton, PrimaryButton, SecondaryButton, SIZE_NAMES, StatusBanner, whenLabel } from '@arku/app-ui';
+import { AppText, Chip, ConfirmDialog, PayBox, countdown, DetailRow, EmptyState, FooterLayout, LoadingSkeleton, PrimaryButton, SecondaryButton, SIZE_NAMES, StatusBanner, whenLabel } from '@arku/app-ui';
 import { usePro, useProvider } from '../../services';
 import { usePolling } from '../../services/usePolling';
 import { zoneName } from '../../services/zones';
@@ -93,6 +93,7 @@ export default function Oferta() {
         </AppText>
       </View>
 
+      <PayBox job={job} />
       {booking.mode === 'chosen' ? <Chip label="El cliente te eligió" tone="marca" icon="star" /> : <Chip label="Arku te la asignó" tone="salvia" icon="sparkle" />}
       {error ? <StatusBanner tipo="Error" title="No pudimos responder" message={error} /> : null}
 

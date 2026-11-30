@@ -18,8 +18,8 @@ export const WINDOW_INFO: Record<ServiceWindow, { label: string; hours: string; 
 export const SAME_DAY_CUTOFF_HOURS = 2;
 /** Días que se muestran para reservar, contando hoy. */
 export const BOOKING_DAYS_AHEAD = 7;
-/** La oferta a un profesional vence a los 10 minutos sin respuesta (doc maestro §8). */
-export const OFFER_TIMEOUT_MINUTES = 10;
+/** El profesional tiene 1 hora para responder una oferta (Bernardo, 2026-11-30; antes 10 minutos). */
+export const OFFER_TIMEOUT_MINUTES = 60;
 /** Las estrellas se muestran desde 3 reseñas; antes, «Nuevo en Arku» (Bernardo, 2026-11-30). */
 export const MIN_REVIEWS_FOR_RATING = 3;
 /** Cancelar es gratis en el prototipo y en el MVP (Bernardo, 2026-11-30). */
@@ -66,6 +66,18 @@ export interface Provider {
   isDemo?: boolean;
   /** Celular con el que entra a Arku Pro. Nunca se muestra al cliente. */
   phone?: string;
+  /** Días o franjas puntuales en que no puede trabajar. Sin `window`, todo el día. */
+  blocked?: TimeBlock[];
+}
+
+/** Un día (o una franja de ese día) que el profesional bloqueó en Arku Pro. */
+export interface TimeBlock {
+  date: string;
+  window?: ServiceWindow;
+}
+
+export function isBlocked(provider: Pick<Provider, 'blocked'>, date: string, window: ServiceWindow) {
+  return (provider.blocked ?? []).some((b) => b.date === date && (!b.window || b.window === window));
 }
 
 export type Rating = 1 | 2 | 3 | 4 | 5;
@@ -83,7 +95,7 @@ export interface Review {
 }
 
 export type BookingStatus =
-  | 'awaiting_acceptance' // se ofreció a un profesional; tiene 10 minutos para aceptar
+  | 'awaiting_acceptance' // se ofreció a un profesional; tiene 1 hora para aceptar
   | 'reassignment_pending' // el profesional elegido no aceptó: el cliente decide qué hacer
   | 'confirmed' // un profesional aceptó
   | 'completed'
@@ -113,7 +125,9 @@ export interface Booking {
   /** Profesionales que rechazaron o no respondieron; no se les vuelve a ofrecer. */
   declinedProviderIds: string[];
   /** Por qué el último profesional no aceptó. */
-  lastIssue?: 'declined' | 'timeout' | 'no_providers';
+  lastIssue?: 'declined' | 'timeout' | 'no_providers' | 'provider_cancelled';
+  /** Profesional que no respondió o canceló, para «volver a ofrecérsela». */
+  lastProviderId?: string;
   status: BookingStatus;
   createdAt: ISODate;
   confirmedAt?: ISODate;
@@ -242,6 +256,7 @@ export function isProviderFree(provider: Provider, slot: Slot, bookings: Booking
     provider.coverageZoneIds.includes(slot.coverageZoneId) &&
     provider.workDays.includes(weekdayOf(slot.date)) &&
     provider.windows.includes(slot.window) &&
+    !isBlocked(provider, slot.date, slot.window) &&
     !bookings.some((b) => b.providerId === provider.id && b.date === slot.date && b.window === slot.window && isActiveBooking(b))
   );
 }
@@ -359,3 +374,54 @@ export function totalPaidCents(b: Pick<Booking, 'priceCents' | 'extras' | 'final
 export function needsRating(b: Booking) {
   return b.status === 'completed' && !b.reviewId && !b.ratingDismissedAt;
 }
+
+// ── Pago al profesional (Bernardo, 2026-11-30: el profesional ve cuánto gana por trabajo) ──
+
+/**
+ * DEMO: parte del profesional sobre el precio al cliente, según el ejemplo de Bernardo
+ * ($40 de $50). Las tarifas reales por tamaño están pendientes.
+ */
+export const DEMO_PROVIDER_SHARE_PERCENT = 80;
+
+/** Lo que gana el profesional por el trabajo: su parte del precio y de los extras aprobados, más la propina completa. */
+export function providerPayCents(b: Pick<Booking, 'priceCents' | 'extras' | 'finalPriceCents' | 'tipCents'>): Cents {
+  const work = b.finalPriceCents ?? finalPriceCents(b);
+  return Math.round((work * DEMO_PROVIDER_SHARE_PERCENT) / 100) + (b.tipCents ?? 0);
+}
+
+// ── Notificaciones dentro de la app (Arku y Arku Pro) ──
+
+export type NotificationKind =
+  | 'offer_new'
+  | 'offer_accepted'
+  | 'offer_declined'
+  | 'offer_timeout'
+  | 'no_providers'
+  | 'cancelled_by_customer'
+  | 'cancelled_by_provider'
+  | 'en_route'
+  | 'arrived'
+  | 'extra_proposed'
+  | 'extra_decided'
+  | 'finished'
+  | 'rated';
+
+export interface Recipient {
+  kind: 'customer' | 'provider';
+  id: string;
+}
+
+export interface AppNotification {
+  id: string;
+  recipientKind: Recipient['kind'];
+  recipientId: string;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  bookingId?: string;
+  createdAt: ISODate;
+  readAt?: ISODate;
+}
+
+/** Bloquear días: hasta 60 días hacia adelante. */
+export const MAX_BLOCK_DAYS_AHEAD = 60;

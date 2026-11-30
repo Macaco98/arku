@@ -71,11 +71,23 @@ Registro de decisiones tomadas por Bernardo. Complementa al documento maestro; s
 - Propina opcional al calificar: sugeridas $1, $2, $3 y $5, tope de $50, 100 % para el profesional.
 - Reportar un problema: solo con el servicio terminado (antes, por el chat). Categorías: el trabajo no quedó bien, faltó algo de lo incluido, daño o pérdida, trato del profesional, otro. Lo revisa el equipo de Arku.
 
+### Arku Pro (Bernardo, 2026-11-30)
+
+- Dos apps en el mismo repositorio: «Arku» para clientes y «Arku Pro» para profesionales. Solo entran los profesionales que Arku verificó y activó.
+- **Tiempo para responder una oferta: 1 hora** (antes 10 minutos). Si no responde, Arku le avisa al cliente, que elige volver a solicitarle, otro profesional o que Arku elija. Esto vale también cuando Arku había elegido.
+- La oferta muestra el sector, no la dirección ni el nombre del cliente, hasta que el profesional acepta.
+- **El profesional ve cuánto gana por cada trabajo.** Los precios son estándar para S, M y L. En el prototipo se muestra el 80 % del precio al cliente, más la propina, como DEMO (según el ejemplo de $40 sobre $50); faltan las tarifas reales.
+- **Jardín XL:** el profesional y el cliente acuerdan el precio antes de empezar el servicio (lo construye el bloque P3).
+- **Días y horarios:** el profesional cambia su semana de trabajo y bloquea días o franjas puntuales. No puede dejar fuera ni bloquear un horario donde ya tiene un trabajo o una oferta.
+- **El profesional puede cancelar** un trabajo aceptado hasta que llega a la casa. El cliente recibe un aviso y elige a otro profesional o que Arku elija, al mismo precio.
+- **Notificaciones** dentro de las dos apps (campana con avisos sin leer). Los avisos push al teléfono llegan con el backend real.
+
 ## Pendientes (no decididos)
 
 - Plazo para calificar o reportar un problema después del servicio.
 - Quién fija el precio de los extras (lista de Arku o el profesional dentro de un rango).
-- Margen de Arku sobre el pago al profesional, tarifas reales y umbrales de tamaño.
+- Tarifas reales del profesional por tamaño (S, M, L) y margen de Arku. El prototipo usa 80 % como DEMO.
+- Umbrales de tamaño.
 - Vigencia real de una cotización.
 - Polígonos oficiales de cobertura.
 - Límite de volumen de residuos.

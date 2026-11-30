@@ -118,7 +118,7 @@ export default function Resumen() {
 
           <View style={styles.policies}>
             <Policy icon="check" text="Cancelar es gratis." />
-            <Policy icon="clock" text="El profesional tiene 10 minutos para aceptar. Si no puede, te ayudamos a elegir a otro, al mismo precio." />
+            <Policy icon="clock" text="El profesional tiene 1 hora para aceptar. Si no responde o no puede, te avisamos para que elijas a otro, al mismo precio." />
             <Policy icon="shield" text="Hablarás con el profesional solo dentro de Arku. Nadie ve tu número." />
           </View>
 

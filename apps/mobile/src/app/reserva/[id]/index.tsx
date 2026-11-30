@@ -45,7 +45,7 @@ export default function Reserva() {
       setBooking(b);
       setPro(b.providerId ? await bookings.getProvider(customer.id, b.providerId, b.addressId) : undefined);
       setReview(b.reviewId ? await bookings.getReview(customer.id, b.id).catch(() => undefined) : undefined);
-      const declined = b.status === 'reassignment_pending' && b.mode === 'chosen' ? b.declinedProviderIds.at(-1) : undefined;
+      const declined = b.status === 'reassignment_pending' ? (b.lastProviderId ?? (b.mode === 'chosen' ? b.declinedProviderIds.at(-1) : undefined)) : undefined;
       setLastDeclined(declined ? (await bookings.getProvider(customer.id, declined).catch(() => undefined))?.provider.firstName : undefined);
       setStatus('ready');
     },
@@ -133,11 +133,15 @@ export default function Reserva() {
               ? 'No encontramos a nadie libre'
               : booking.lastIssue === 'timeout'
                 ? `${lastDeclined ?? 'El profesional'} no respondió a tiempo`
-                : `${lastDeclined ?? 'El profesional'} no puede ir en ese horario`,
+                : booking.lastIssue === 'provider_cancelled'
+                  ? `${lastDeclined ?? 'El profesional'} canceló tu reserva`
+                  : `${lastDeclined ?? 'El profesional'} no puede ir en ese horario`,
           text:
             booking.lastIssue === 'no_providers'
               ? 'Nadie más está libre en ese horario. Puedes cancelar sin costo y reservar otro día.'
-              : 'Elige a otro profesional o deja que Arku elija. El precio no cambia.',
+              : booking.lastIssue === 'timeout'
+                ? 'Pasó 1 hora sin respuesta. Puedes volver a solicitarle, elegir a otro profesional o dejar que Arku elija. El precio no cambia.'
+                : 'Elige a otro profesional o deja que Arku elija. El precio no cambia.',
         };
       case 'confirmed':
         switch (stage) {
@@ -161,6 +165,9 @@ export default function Reserva() {
     if (booking.status === 'reassignment_pending') {
       return (
         <>
+          {booking.lastIssue === 'timeout' && booking.lastProviderId ? (
+            <SecondaryButton label={`Volver a solicitar a ${lastDeclined ?? 'este profesional'}`} disabled={!!busy} onPress={() => run('retry', () => bookings.retrySameProvider(customer.id, booking.id))} />
+          ) : null}
           {booking.lastIssue !== 'no_providers' ? (
             <PrimaryButton label="Que Arku elija" loading={busy === 'arku'} disabled={!!busy} onPress={() => run('arku', () => bookings.reassign(customer.id, booking.id, { mode: 'arku' }))} />
           ) : null}

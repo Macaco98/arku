@@ -19,7 +19,7 @@ export function createBookings(gardens: GardenApi): { bookings: BookingService; 
         return typeof value === 'function' ? async (...args: unknown[]) => (await ready, value.apply(target, args)) : value;
       },
     });
-  const repos = { providers: waitFor(bookingRepos.providers), reviews: waitFor(bookingRepos.reviews), bookings: waitFor(bookingRepos.bookings), messages: waitFor(bookingRepos.messages) };
+  const repos = { providers: waitFor(bookingRepos.providers), reviews: waitFor(bookingRepos.reviews), bookings: waitFor(bookingRepos.bookings), messages: waitFor(bookingRepos.messages), notifications: waitFor(bookingRepos.notifications) };
   const bookings = new BookingService({
     repos,
     gardens,

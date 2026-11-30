@@ -15,6 +15,8 @@ interface Props {
   place: string;
   /** Solo ofertas: tiempo que queda para responder, p. ej. "9:05". */
   timeLeft?: string;
+  /** Lo que gana el profesional, p. ej. "$28,00". */
+  pay?: string;
   onPress: () => void;
 }
 
@@ -30,7 +32,7 @@ function Line({ icon, label }: { icon: IconName; label: string }) {
 }
 
 /** Componente JobCard de Arku Pro: una oferta por responder o un trabajo de la agenda. */
-export function JobCard({ job, tipo, place, timeLeft, onPress }: Props) {
+export function JobCard({ job, tipo, place, timeLeft, pay, onPress }: Props) {
   const { booking } = job;
   const size = SIZE_NAMES[booking.snapshot.sizeBand];
   const status = bookingStatus(booking);
@@ -46,9 +48,16 @@ export function JobCard({ job, tipo, place, timeLeft, onPress }: Props) {
         {tipo === 'Oferta' ? <Chip label={`Responde en ${timeLeft}`} tone="acento" icon="clock" /> : <Chip label={status.label} tone={status.tone} />}
         <Icon name="chevron-right" size={20} color={color['text/secondary']} />
       </View>
-      <AppText variant="Body/16 Strong" tone="primary">
-        {title}
-      </AppText>
+      <View style={styles.titleRow}>
+        <AppText variant="Body/16 Strong" tone="primary" style={styles.flex}>
+          {title}
+        </AppText>
+        {pay ? (
+          <AppText variant="Body/16 Strong" tone="brand" accessibilityLabel={`Ganas ${pay}`}>
+            {pay}
+          </AppText>
+        ) : null}
+      </View>
       <Line icon="calendar" label={whenLabel(booking)} />
       <Line icon="pin" label={place} />
       {tipo === 'Trabajo' ? <Line icon="leaf" label={`${booking.snapshot.gardenName} · ${size}`} /> : null}
@@ -69,6 +78,7 @@ const styles = StyleSheet.create({
   },
   offer: { borderColor: color['border/accent'], borderWidth: 2 },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  titleRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm },
   line: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   flex: { flex: 1 },
 });

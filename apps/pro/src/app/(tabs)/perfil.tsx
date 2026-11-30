@@ -22,6 +22,7 @@ export default function Perfil() {
     setMe(await bookings.getMe(provider.id).catch(() => undefined));
   }, [bookings, provider.id]);
   usePolling(load, false);
+  const blocks = me?.provider.blocked?.length ?? 0;
 
   const p = me?.provider ?? provider;
   const workDays = [1, 2, 3, 4, 5, 6, 0].filter((d) => p.workDays.includes(d)).map((d) => DAY_NAMES[d]);
@@ -58,9 +59,15 @@ export default function Perfil() {
         <AppText variant="Body/14" tone="secondary">
           {p.windows.map((w) => `${WINDOW_INFO[w].label}, ${WINDOW_INFO[w].hours}`).join(' · ')}
         </AppText>
+        {blocks ? (
+          <AppText variant="Body/14" tone="secondary">
+            {blocks} {blocks === 1 ? 'día u horario bloqueado' : 'días u horarios bloqueados'}
+          </AppText>
+        ) : null}
       </View>
+      <SecondaryButton label="Cambiar días y horarios" onPress={() => router.push('/disponibilidad')} />
       <AppText variant="Caption/12" tone="secondary">
-        Para cambiar tus zonas, días u horarios, escríbele a Arku. Tu celular nunca se muestra a los clientes.
+        Para cambiar tus zonas, escríbele a Arku. Tu celular nunca se muestra a los clientes.
       </AppText>
 
       <SecondaryButton label="Cerrar sesión" onPress={() => setLeaving(true)} />

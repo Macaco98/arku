@@ -42,6 +42,8 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="oferta/[id]" options={{ title: 'Nueva oferta' }} />
           <Stack.Screen name="trabajo/[id]" options={{ title: 'Trabajo' }} />
+          <Stack.Screen name="notificaciones" options={{ title: 'Notificaciones' }} />
+          <Stack.Screen name="disponibilidad" options={{ title: 'Días y horarios' }} />
         </Stack>
       </ProServicesProvider>
     </SafeAreaProvider>

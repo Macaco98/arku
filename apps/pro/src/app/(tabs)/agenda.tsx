@@ -6,7 +6,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { AppText, EmptyState, JobCard, LoadingSkeleton, serviceDay } from '@arku/app-ui';
 import { usePro, useProvider } from '../../services';
 import { usePolling } from '../../services/usePolling';
-import { jobPlace } from '../../services/zones';
+import { jobPay, jobPlace } from '../../services/zones';
 
 /** P05 · Agenda: trabajos aceptados desde hoy, agrupados por día. */
 export default function Agenda() {
@@ -51,7 +51,7 @@ export default function Agenda() {
               {jobs
                 .filter((j) => j.booking.date === day)
                 .map((job) => (
-                  <JobCard key={job.booking.id} job={job} tipo="Trabajo" place={jobPlace(job)} onPress={() => router.push({ pathname: '/trabajo/[id]', params: { id: job.booking.id } })} />
+                  <JobCard key={job.booking.id} job={job} tipo="Trabajo" place={jobPlace(job)} pay={jobPay(job)} onPress={() => router.push({ pathname: '/trabajo/[id]', params: { id: job.booking.id } })} />
                 ))}
             </View>
           );

@@ -58,6 +58,7 @@ export default function RootLayout() {
           <Stack.Screen name="reserva/[id]/problema" options={{ title: 'Reportar un problema' }} />
           <Stack.Screen name="profesional/[id]" options={{ title: 'Profesional' }} />
           <Stack.Screen name="reservas" options={{ title: 'Mis reservas' }} />
+          <Stack.Screen name="notificaciones" options={{ title: 'Notificaciones' }} />
           <Stack.Screen name="proximamente" options={{ title: 'Próximamente', presentation: 'modal' }} />
         </Stack>
       </ServicesProvider>
