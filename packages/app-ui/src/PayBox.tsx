@@ -1,10 +1,9 @@
-import { DEMO_PROVIDER_SHARE_PERCENT, formatUSD, type ProviderJob } from '@arku/domain';
+import { formatUSD, type ProviderJob } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import { StyleSheet, View } from 'react-native';
 import { AppText } from './AppText';
-import { Chip } from './Chip';
 
-/** Componente PayBox de Arku Pro: lo que gana el profesional por el trabajo. DEMO: parte fija del precio hasta tener tarifas reales. */
+/** Componente PayBox de Arku Pro: lo que gana el profesional por el trabajo. Muestra solo su parte (80 %), nunca el precio al cliente. */
 export function PayBox({ job }: { job: ProviderJob }) {
   const tip = job.booking.tipCents ?? 0;
   return (
@@ -21,7 +20,6 @@ export function PayBox({ job }: { job: ProviderJob }) {
         <AppText variant="Heading/24" tone="on-brand">
           {formatUSD(job.payCents)}
         </AppText>
-        <Chip label={`DEMO · ${DEMO_PROVIDER_SHARE_PERCENT} %`} tone="demo" />
       </View>
     </View>
   );

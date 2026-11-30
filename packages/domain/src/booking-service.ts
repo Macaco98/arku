@@ -145,7 +145,7 @@ export interface ProviderJob {
   customerName: string;
   address: { line: string; reference?: string; arrivalInstructions?: string };
   garden: { name: string; accessNotes: string; photoCount: number };
-  /** Lo que gana el profesional por este trabajo (DEMO: 80 % del precio, más la propina). */
+  /** Lo que gana el profesional por este trabajo (80 % del precio al cliente, más la propina). Nunca ve el precio al cliente.. */
   payCents: number;
 }
 

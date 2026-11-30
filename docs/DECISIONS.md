@@ -76,7 +76,7 @@ Registro de decisiones tomadas por Bernardo. Complementa al documento maestro; s
 - Dos apps en el mismo repositorio: «Arku» para clientes y «Arku Pro» para profesionales. Solo entran los profesionales que Arku verificó y activó.
 - **Tiempo para responder una oferta: 1 hora** (antes 10 minutos). Si no responde, Arku le avisa al cliente, que elige volver a solicitarle, otro profesional o que Arku elija. Esto vale también cuando Arku había elegido.
 - La oferta muestra el sector, no la dirección ni el nombre del cliente, hasta que el profesional acepta.
-- **El profesional ve cuánto gana por cada trabajo.** Los precios son estándar para S, M y L. En el prototipo se muestra el 80 % del precio al cliente, más la propina, como DEMO (según el ejemplo de $40 sobre $50); faltan las tarifas reales.
+- **El profesional ve cuánto gana por cada trabajo.** Los precios son estándar para S, M y L. **El cliente ve el 100 % del precio y el profesional solo su 80 %** (Bernardo, 2026-11-30): S $32, M $48, L $64, más la propina completa. La app del profesional nunca muestra el precio al cliente.
 - **Jardín XL:** el profesional y el cliente acuerdan el precio antes de empezar el servicio (lo construye el bloque P3).
 - **Días y horarios:** el profesional cambia su semana de trabajo y bloquea días o franjas puntuales. No puede dejar fuera ni bloquear un horario donde ya tiene un trabajo o una oferta.
 - **El profesional puede cancelar** un trabajo aceptado hasta que llega a la casa. El cliente recibe un aviso y elige a otro profesional o que Arku elija, al mismo precio.
@@ -86,7 +86,6 @@ Registro de decisiones tomadas por Bernardo. Complementa al documento maestro; s
 
 - Plazo para calificar o reportar un problema después del servicio.
 - Quién fija el precio de los extras (lista de Arku o el profesional dentro de un rango).
-- Tarifas reales del profesional por tamaño (S, M, L) y margen de Arku. El prototipo usa 80 % como DEMO.
 - Umbrales de tamaño.
 - Vigencia real de una cotización.
 - Polígonos oficiales de cobertura.

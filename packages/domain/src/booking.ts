@@ -397,15 +397,15 @@ export function needsRating(b: Booking) {
 // ── Pago al profesional (Bernardo, 2026-11-30: el profesional ve cuánto gana por trabajo) ──
 
 /**
- * DEMO: parte del profesional sobre el precio al cliente, según el ejemplo de Bernardo
- * ($40 de $50). Las tarifas reales por tamaño están pendientes.
+ * Parte del profesional sobre el precio al cliente (Bernardo, 2026-11-30): el cliente ve el 100 %
+ * y el profesional solo su 80 %. Con S $40, M $60, L $80 gana $32, $48 y $64.
  */
-export const DEMO_PROVIDER_SHARE_PERCENT = 80;
+export const PROVIDER_SHARE_PERCENT = 80;
 
 /** Lo que gana el profesional por el trabajo: su parte del precio y de los extras aprobados, más la propina completa. */
 export function providerPayCents(b: Pick<Booking, 'priceCents' | 'extras' | 'finalPriceCents' | 'tipCents'>): Cents {
   const work = b.finalPriceCents ?? finalPriceCents(b);
-  return Math.round((work * DEMO_PROVIDER_SHARE_PERCENT) / 100) + (b.tipCents ?? 0);
+  return Math.round((work * PROVIDER_SHARE_PERCENT) / 100) + (b.tipCents ?? 0);
 }
 
 // ── Notificaciones dentro de la app (Arku y Arku Pro) ──

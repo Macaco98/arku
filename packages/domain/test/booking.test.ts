@@ -412,7 +412,7 @@ describe('Arku Pro · bloque P2', () => {
     const b = await bookings.createBooking(customer.id, { quoteId: quote.id, date: TOMORROW, window: 'manana', mode: 'chosen', providerId: carlos.id });
     expect(await bookings.unreadCount(carlos)).toBe(1);
     const job = await bookings.getJob(carlos.id, b.id);
-    expect(job.payCents).toBe(4800); // DEMO: 80 % de $60
+    expect(job.payCents).toBe(4800); // 80 % de $60
     await bookings.respondAsProvider(carlos.id, b.id, 'accept');
     const [note] = await bookings.listNotifications({ kind: 'customer', id: customer.id });
     expect(note).toMatchObject({ kind: 'offer_accepted', title: '¡Reserva confirmada!' });
