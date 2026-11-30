@@ -50,6 +50,8 @@ Registro de decisiones tomadas por Bernardo. Complementa al documento maestro; s
 - **Cancelación:** gratis en el prototipo y en el MVP. Más adelante se analiza cobrar.
 - **Contacto:** chat y llamada solo dentro de Arku. Nadie ve el número del otro.
 - Una reserva solo se confirma cuando un profesional la acepta.
+- **Fin del servicio:** lo marca el profesional. El cliente no confirma nada: se le pide calificar al profesional o reportar un problema.
+- La cotización muestra solo el precio garantizado, sin desglose de tarifa del profesional y mínimo de Arku.
 - **Mapa en vivo:** se muestra en el prototipo. Para el piloto real se empieza con estados y hora estimada; el GPS en vivo sigue fuera del MVP (doc maestro §4).
 - Prototipo con datos de ejemplo y botones «Simular» hasta que existan la app del profesional y el panel de Arku. Las reservas viven en el dispositivo por ahora, también con Supabase.
 

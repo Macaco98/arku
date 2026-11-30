@@ -6,7 +6,7 @@ import { Chip } from './Chip';
 
 /**
  * Componente PriceSummary de Figma: Automática y Lista.
- * precio = máx(tarifa del profesional, mínimo de Arku), calculado en el dominio.
+ * Solo el precio garantizado, sin desglose (Bernardo, 2026-11-30): es el mismo con cualquier profesional.
  */
 export function PriceSummary({ quote }: { quote: Quote }) {
   const price = quote.price;
@@ -29,28 +29,11 @@ export function PriceSummary({ quote }: { quote: Quote }) {
           {range.slice(1)})
         </AppText>
       </View>
-      <View style={styles.divider} />
-      <Line label={`Tarifa del profesional · ${size}${price.isDemo ? ' (simulada)' : ''}`} value={formatUSD(price.tariffCents)} />
-      <Line label="Mínimo por visita de Arku" value={formatUSD(price.minimumCents)} />
-      <Line label="Precio garantizado (el mayor)" value={formatUSD(price.baseCents)} strong />
       {price.isDemo ? (
         <AppText variant="Caption/12" tone="on-brand" style={styles.note}>
-          Precios de demostración, no son tarifas reales. El precio se mantiene para el alcance descrito.
+          Precio de demostración. Es el mismo con cualquier profesional y se mantiene para el alcance descrito.
         </AppText>
       ) : null}
-    </View>
-  );
-}
-
-function Line({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
-  return (
-    <View style={styles.line}>
-      <AppText variant="Body/14" tone="on-brand" style={[styles.soft, styles.flex]}>
-        {label}
-      </AppText>
-      <AppText variant={strong ? 'Label/14' : 'Body/14'} tone="on-brand">
-        {value}
-      </AppText>
     </View>
   );
 }
@@ -60,8 +43,5 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   amount: { gap: 2 },
   soft: { opacity: 0.85 },
-  divider: { height: 1, backgroundColor: color['text/on-brand'], opacity: 0.18 },
-  line: { flexDirection: 'row', gap: space.md, alignItems: 'flex-start' },
-  flex: { flex: 1 },
   note: { opacity: 0.7 },
 });
