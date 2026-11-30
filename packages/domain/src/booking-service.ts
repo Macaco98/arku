@@ -41,6 +41,8 @@ import {
   weekdayOf,
   MAX_BLOCK_DAYS_AHEAD,
   providerPayCents,
+  providerPayBreakdown,
+  ecuadorMonth,
   SERVICE_WINDOWS,
   WINDOW_INFO,
   type AppNotification,
@@ -51,7 +53,7 @@ import {
 import { NotFoundError } from './garden-service';
 import { assertCents, formatUSD } from './money';
 import { StorageRepository, type KeyValueStorage, type Repository } from './repositories';
-import type { Address, Customer, Garden, Quote } from './types';
+import type { Address, Cents, Customer, Garden, Quote } from './types';
 
 export interface BookingRepositories {
   providers: Repository<Provider>;
@@ -147,8 +149,27 @@ export interface ProviderJob {
   customerName: string;
   address: { line: string; reference?: string; arrivalInstructions?: string };
   garden: { name: string; accessNotes: string; photoCount: number };
-  /** Lo que gana el profesional por este trabajo (80 % del precio al cliente, más la propina). Nunca ve el precio al cliente.. */
+  /** Lo que gana el profesional por este trabajo (80 % del precio al cliente, más la propina). Nunca ve el precio al cliente. */
   payCents: number;
+  /** Calificación del cliente, cuando el trabajo terminó y calificó. */
+  review?: Review;
+}
+
+/** P21 · Ganancias de un mes: lo que Arku le paga por los trabajos terminados ese mes (hora de Ecuador). */
+export interface ProviderEarnings {
+  /** "2026-11" */
+  month: string;
+  /** Meses con trabajos terminados, más el actual; el más reciente primero. */
+  months: string[];
+  totalCents: Cents;
+  /** Su parte del precio de los jardines. */
+  workCents: Cents;
+  /** Su parte de los extras aprobados. */
+  extrasCents: Cents;
+  /** Propinas: 100 % para el profesional. */
+  tipsCents: Cents;
+  /** Trabajos terminados ese mes, el más reciente primero. */
+  jobs: ProviderJob[];
 }
 
 export class ProviderUnavailableError extends Error {
@@ -382,6 +403,26 @@ export class BookingService {
   async providerHistory(providerId: string): Promise<ProviderJob[]> {
     const done = (await this.deps.repos.bookings.list()).filter((b) => b.providerId === providerId).filter((b) => b.status === 'completed');
     return Promise.all(done.sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? '')).map((b) => this.toJob(b)));
+  }
+
+  /** P21 · Ganancias del mes (por defecto, el actual) e historial de trabajos terminados. */
+  async earnings(providerId: string, month?: string): Promise<ProviderEarnings> {
+    await this.activeProvider(providerId);
+    const current = ecuadorMonth(this.deps.now().toISOString());
+    const target = month ?? current;
+    if (!/^\d{4}-\d{2}$/.test(target)) throw new Error('Mes inválido.');
+    const done = (await this.deps.repos.bookings.list()).filter((b) => b.providerId === providerId && b.status === 'completed' && b.completedAt);
+    const months = [...new Set([current, ...done.map((b) => ecuadorMonth(b.completedAt!))])].sort().reverse();
+    const inMonth = done.filter((b) => ecuadorMonth(b.completedAt!) === target).sort((a, b) => b.completedAt!.localeCompare(a.completedAt!));
+    const sum = { workCents: 0, extrasCents: 0, tipsCents: 0, totalCents: 0 };
+    for (const b of inMonth) {
+      const p = providerPayBreakdown(b);
+      sum.workCents += p.workCents;
+      sum.extrasCents += p.extrasCents;
+      sum.tipsCents += p.tipCents;
+      sum.totalCents += p.totalCents;
+    }
+    return { month: target, months, ...sum, jobs: await Promise.all(inMonth.map((b) => this.toJob(b))) };
   }
 
   /** P06 · Detalle de una oferta o trabajo; solo del profesional al que se le ofreció. */
@@ -676,6 +717,7 @@ export class BookingService {
         : { line: booking.snapshot.addressLine },
       garden: { name: booking.snapshot.gardenName, accessNotes: place?.garden.accessNotes ?? '', photoCount: place?.garden.photos.length ?? 0 },
       payCents: providerPayCents(booking),
+      review: booking.reviewId ? await this.deps.repos.reviews.get(booking.reviewId) : undefined,
     };
   }
 

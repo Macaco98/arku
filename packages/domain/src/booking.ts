@@ -433,6 +433,19 @@ export function providerPayCents(b: Pick<Booking, 'priceCents' | 'extras' | 'fin
   return Math.round((work * PROVIDER_SHARE_PERCENT) / 100) + (b.tipCents ?? 0);
 }
 
+/** De dónde sale lo que gana el profesional en un trabajo; `totalCents` es igual a `providerPayCents`. */
+export function providerPayBreakdown(b: Pick<Booking, 'priceCents' | 'extras' | 'finalPriceCents' | 'tipCents'>) {
+  const work = Math.round(((b.finalPriceCents ?? finalPriceCents(b)) * PROVIDER_SHARE_PERCENT) / 100);
+  const base = Math.min(work, Math.round((b.priceCents * PROVIDER_SHARE_PERCENT) / 100));
+  const tip = b.tipCents ?? 0;
+  return { workCents: base, extrasCents: work - base, tipCents: tip, totalCents: work + tip };
+}
+
+/** Mes en Ecuador ("2026-11") de una fecha ISO. */
+export function ecuadorMonth(iso: string): string {
+  return ecuadorClock(new Date(iso)).date.slice(0, 7);
+}
+
 // ── Notificaciones dentro de la app (Arku y Arku Pro) ──
 
 export type NotificationKind =

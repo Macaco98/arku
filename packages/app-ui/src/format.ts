@@ -60,3 +60,10 @@ export function timeAgo(iso: string, now: number) {
   if (minutes < 48 * 60) return 'Ayer';
   return shortDate(iso);
 }
+
+/** "2026-11" → "Noviembre 2026". */
+export function monthLabel(month: string) {
+  const [y, m] = month.split('-').map(Number);
+  const name = MONTHS_LONG[(m ?? 1) - 1] ?? '';
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${y}`;
+}

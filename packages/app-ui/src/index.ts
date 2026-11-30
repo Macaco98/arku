@@ -16,6 +16,7 @@ export { DEMO_EVIDENCE_KEYS, DemoGardenPhoto, isDemoEvidence } from './DemoGarde
 export { DetailRow } from './DetailRow';
 export { ChatThread } from './ChatThread';
 export { PriceProposalCard } from './PriceProposalCard';
+export { EarningsCard } from './EarningsCard';
 export { EmptyState } from './EmptyState';
 export { ExtraCard } from './ExtraCard';
 export { FooterLayout } from './FooterLayout';
@@ -50,4 +51,4 @@ export { REGISTRO_STEPS, StepLayout } from './StepLayout';
 export { TextField } from './TextField';
 export { Toast } from './Toast';
 export { TrackingMap } from './TrackingMap';
-export { shortDate, serviceDay, dayChip, dayMonth, countdown, timeAgo } from './format';
+export { shortDate, serviceDay, dayChip, dayMonth, countdown, timeAgo, monthLabel } from './format';

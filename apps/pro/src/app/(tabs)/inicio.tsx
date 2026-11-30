@@ -1,9 +1,9 @@
-import { ecuadorClock, type ProviderJob } from '@arku/domain';
-import { space } from '@arku/ui';
+import { ecuadorClock, formatUSD, type ProviderEarnings, type ProviderJob } from '@arku/domain';
+import { color, radius, space } from '@arku/ui';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { AppText, countdown, EmptyState, JobCard, LoadingSkeleton, SecondaryButton } from '@arku/app-ui';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText, countdown, EmptyState, Icon, JobCard, LoadingSkeleton, SecondaryButton } from '@arku/app-ui';
 import { usePro, useProvider } from '../../services';
 import { usePolling } from '../../services/usePolling';
 import { jobPay, jobPlace } from '../../services/zones';
@@ -15,14 +15,16 @@ export default function Inicio() {
   const { bookings } = usePro();
   const [offers, setOffers] = useState<ProviderJob[]>();
   const [agenda, setAgenda] = useState<ProviderJob[]>([]);
+  const [earnings, setEarnings] = useState<ProviderEarnings>();
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(Date.now());
 
   const load = useCallback(async () => {
     try {
-      const [o, a] = await Promise.all([bookings.listOffers(provider.id), bookings.agenda(provider.id)]);
+      const [o, a, e] = await Promise.all([bookings.listOffers(provider.id), bookings.agenda(provider.id), bookings.earnings(provider.id)]);
       setOffers(o);
       setAgenda(a);
+      setEarnings(e);
       setFailed(false);
     } catch {
       setFailed(true);
@@ -90,6 +92,28 @@ export default function Inicio() {
             )}
             {later ? <SecondaryButton label="Ver mi agenda" onPress={() => router.navigate('/agenda')} /> : null}
           </View>
+
+          {earnings ? (
+            <Pressable
+              onPress={() => router.push('/ganancias')}
+              accessibilityRole="button"
+              accessibilityLabel={`Este mes ganaste ${formatUSD(earnings.totalCents)}. Ver ganancias e historial`}
+              style={({ pressed }) => [styles.month, pressed && { opacity: 0.85 }]}
+            >
+              <View style={styles.flex}>
+                <AppText variant="Label/14" tone="secondary">
+                  Este mes ganaste
+                </AppText>
+                <AppText variant="Heading/24" tone="primary">
+                  {formatUSD(earnings.totalCents)}
+                </AppText>
+                <AppText variant="Caption/12" tone="secondary">
+                  {earnings.jobs.length} {earnings.jobs.length === 1 ? 'jardín terminado' : 'jardines terminados'} · Ver ganancias e historial
+                </AppText>
+              </View>
+              <Icon name="chevron-right" size={20} color={color['text/secondary']} />
+            </Pressable>
+          ) : null}
         </>
       )}
     </ScrollView>
@@ -100,4 +124,6 @@ const styles = StyleSheet.create({
   content: { padding: space.lg, paddingTop: space.sm, gap: space.xl },
   heading: { gap: space.xs },
   section: { gap: space.md },
+  flex: { flex: 1 },
+  month: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: radius.lg, backgroundColor: color['bg/surface'], borderWidth: 1, borderColor: color['border/default'] },
 });
