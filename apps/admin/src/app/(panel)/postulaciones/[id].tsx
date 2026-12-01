@@ -154,7 +154,7 @@ export default function Postulacion() {
                   )}
                 </View>
                 <AppText variant="Label/14" tone="primary">
-                  {APPLICATION_DOCUMENTS[d].label}
+                  {APPLICATION_DOCUMENTS[d].teamLabel ?? APPLICATION_DOCUMENTS[d].label}
                 </AppText>
               </View>
             );

@@ -2,8 +2,9 @@ import { space } from '@arku/ui';
 import { useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { EmptyState, LoadingSkeleton, TextField } from '@arku/app-ui';
-import { Card, ListRow, Page, when } from '../../../components/ui';
+import { EmptyState, LoadingSkeleton, serviceDay, TextField } from '@arku/app-ui';
+import { ecuadorClock } from '@arku/domain';
+import { Card, ListRow, Page } from '../../../components/ui';
 import { useAdmin, useLive } from '../../../services';
 
 /** A07 · Clientes: quiénes usan Arku, con sus jardines y reservas. */
@@ -32,7 +33,7 @@ export default function Clientes() {
             <ListRow
               key={r.customer.id}
               title={`${r.customer.firstName} ${r.customer.lastName}`}
-              detail={`${r.gardens} ${r.gardens === 1 ? 'jardín' : 'jardines'} · ${r.bookings} ${r.bookings === 1 ? 'reserva' : 'reservas'}${r.lastBookingDate ? ` · última: ${when({ date: r.lastBookingDate, window: 'manana' }).split(' · ')[0]}` : ''}`}
+              detail={`${r.gardens} ${r.gardens === 1 ? 'jardín' : 'jardines'} · ${r.bookings} ${r.bookings === 1 ? 'reserva' : 'reservas'}${r.lastBookingDate ? ` · última: ${serviceDay(r.lastBookingDate, ecuadorClock(new Date()).date)}` : ''}`}
               last={i === rows.length - 1}
               onPress={() => router.push(`/clientes/${r.customer.id}`)}
             />

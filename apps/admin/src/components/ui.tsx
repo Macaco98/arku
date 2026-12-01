@@ -13,8 +13,10 @@ export function adminStatus(b: Booking): { label: string; tone: 'marca' | 'neutr
   return bookingStatus(b);
 }
 
-export function when(b: Pick<Booking, 'date' | 'window'>) {
-  return `${serviceDay(b.date, ecuadorClock(new Date()).date)} · ${WINDOW_INFO[b.window].label.toLowerCase()}`;
+/** «Mañana por la mañana», «Jueves 3 de diciembre por la tarde». `inline`: en minúscula, para la mitad de una frase. */
+export function when(b: Pick<Booking, 'date' | 'window'>, inline = false) {
+  const text = `${serviceDay(b.date, ecuadorClock(new Date()).date)} por la ${WINDOW_INFO[b.window].label.toLowerCase()}`;
+  return inline ? text.replace(/^./, (c) => c.toLowerCase()) : text;
 }
 
 /** Página del panel: título, descripción, acción y contenido con ancho cómodo de leer. */
@@ -204,7 +206,7 @@ const styles = StyleSheet.create({
   cardHalf: { flexGrow: 1, flexBasis: 320 },
   card: { gap: space.md, padding: space.lg, borderRadius: radius.lg, backgroundColor: color['bg/surface'], borderWidth: 1, borderColor: color['border/default'] },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  stat: { flexGrow: 1, flexBasis: 200, gap: space.xs, padding: space.lg, borderRadius: radius.lg, backgroundColor: color['bg/surface'], borderWidth: 1, borderColor: color['border/default'] },
+  stat: { flexGrow: 1, flexBasis: 300, gap: space.xs, padding: space.lg, borderRadius: radius.lg, backgroundColor: color['bg/surface'], borderWidth: 1, borderColor: color['border/default'] },
   statHover: { borderColor: color['border/strong'] },
   statIcon: { width: 40, height: 40, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', marginBottom: space.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: touchMin + 16, paddingVertical: space.sm, paddingHorizontal: space.sm, borderRadius: radius.sm },

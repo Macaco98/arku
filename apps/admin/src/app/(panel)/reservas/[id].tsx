@@ -131,7 +131,7 @@ export default function Reserva() {
             free.length ? (
               <View>
                 <AppText variant="Label/14" tone="secondary">
-                  Libres en {row.zoneName}, {when(b)}:
+                  Libres en {row.zoneName}, {when(b, true)}:
                 </AppText>
                 {free.map((p, i) => (
                   <ListRow
@@ -167,7 +167,7 @@ export default function Reserva() {
             redoFree.length ? (
               <View>
                 <AppText variant="Label/14" tone="secondary">
-                  Libres en {row.zoneName}, {when(issue.redo)}:
+                  Libres en {row.zoneName}, {when(issue.redo, true)}:
                 </AppText>
                 {[...redoFree]
                   .sort((x, y) => redoRank(x, b.providerId, issue.redo!.preference) - redoRank(y, b.providerId, issue.redo!.preference))

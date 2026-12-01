@@ -45,10 +45,11 @@ export const APPLICATION_STATUS: Record<ApplicationStatus, string> = {
 /** Fotos que sube quien postula. Se guardan como claves privadas, nunca como URLs públicas. */
 export type ApplicationDocument = 'cedulaFront' | 'cedulaBack' | 'selfie' | 'background';
 export const DOCUMENT_ORDER: ApplicationDocument[] = ['cedulaFront', 'cedulaBack', 'selfie', 'background'];
-export const APPLICATION_DOCUMENTS: Record<ApplicationDocument, { label: string; hint: string }> = {
+/** `teamLabel`: cómo lo nombra el equipo de Arku en el panel, si cambia. */
+export const APPLICATION_DOCUMENTS: Record<ApplicationDocument, { label: string; teamLabel?: string; hint: string }> = {
   cedulaFront: { label: 'Cédula: frente', hint: 'Que se lean tu nombre y tu número.' },
   cedulaBack: { label: 'Cédula: reverso', hint: 'Toda la parte de atrás, sin reflejos.' },
-  selfie: { label: 'Foto de tu cara', hint: 'De frente y con buena luz, sin gorra ni lentes oscuros.' },
+  selfie: { label: 'Foto de tu cara', teamLabel: 'Foto de su cara', hint: 'De frente y con buena luz, sin gorra ni lentes oscuros.' },
   background: {
     label: 'Certificado de antecedentes penales',
     hint: 'Lo descargas gratis en la página del Ministerio del Interior. Sube una foto o captura de las dos páginas en una.',
