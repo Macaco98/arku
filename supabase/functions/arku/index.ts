@@ -233,6 +233,10 @@ function polygonArea(polygon) {
 function zoneAt(point, zones) {
   return zones.filter((z2) => pointInPolygon(point, z2.polygon)).sort((a, b) => polygonArea(a.polygon) - polygonArea(b.polygon))[0];
 }
+function zoneNames(zones = FIXTURE_COVERAGE_ZONES) {
+  const names = zones.map((z2) => z2.name);
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}` : names[0] ?? "";
+}
 var FixtureCoverageService = class {
   constructor(zones = FIXTURE_COVERAGE_ZONES) {
     this.zones = zones;
@@ -303,7 +307,7 @@ var gardenUpdateSchema = gardenInputSchema.partial();
 // ../domain/src/garden-service.ts
 var OutOfCoverageError = class extends Error {
   constructor() {
-    super("Por ahora atendemos solo en Cumbay\xE1 y Tumbaco.");
+    super(`Por ahora atendemos solo en ${zoneNames()}.`);
     this.name = "OutOfCoverageError";
   }
 };

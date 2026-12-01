@@ -127,7 +127,8 @@ export function ListRow({ title, detail, right, onPress, last }: { title: string
           </AppText>
         ) : null}
       </View>
-      {right}
+      {/* Centrado: un Chip se alinea arriba por su cuenta. */}
+      {right ? <View style={styles.rowRight}>{right}</View> : null}
       {onPress ? <Icon name="chevron-right" size={20} color={color['text/secondary']} /> : null}
     </>
   );
@@ -200,6 +201,7 @@ export function Tabs<T extends string>({ value, options, onChange }: { value: T;
 export const money = formatUSD;
 
 const styles = StyleSheet.create({
+  rowRight: { justifyContent: 'center' },
   page: { padding: space.xl, gap: space.lg, width: '100%', maxWidth: 1120, alignSelf: 'center' },
   head: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md, flexWrap: 'wrap' },
   flex: { flex: 1, minWidth: 220, gap: space.xs },

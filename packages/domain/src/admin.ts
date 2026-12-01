@@ -20,6 +20,7 @@ import { approvalBlockers, INTERVIEW_PLACES, isOpenApplication, MAX_APPLICATION_
 import { assertCan, PermissionError, emailError, memberName, normalizeEmail, TEAM_ROLES, type TeamAuthService, type TeamMember, type TeamRole } from './team';
 import { FIXTURE_COVERAGE_ZONES } from './coverage';
 import { clientPriceFromProvider } from './booking';
+import { providerQuality, weeklyReport } from './reports';
 import { FIXED_SIZE_BANDS, loadSettings, providerTariffErrors, zonesWithStatus, type FixedSizeBand, type ServiceSettings } from './settings';
 import { filterActivity, MAX_ACTIVITY_DETAIL, type ActivityArea, type ActivityEntry, type ActivityFilter, type ActivityTargetKind } from './activity';
 import { formatUSD } from './money';
@@ -84,6 +85,8 @@ export interface AdminOverview {
   newApplications: number;
   /** Profesionales con dinero acreditado que falta transferirles. */
   payoutsDue: number;
+  /** Profesionales activos con alguna alerta de calidad. */
+  qualityAlerts: number;
   month: AdminMonth;
 }
 
@@ -344,7 +347,7 @@ export class AdminService {
 
   async overview(): Promise<AdminOverview> {
     const today = ecuadorClock(this.deps.now()).date;
-    const [rows, applications, charges] = await Promise.all([this.listBookings(), this.deps.bookingRepos.applications.list(), this.deps.bookingRepos.charges.list()]);
+    const [rows, applications, charges, reviews, providers] = await Promise.all([this.listBookings(), this.deps.bookingRepos.applications.list(), this.deps.bookingRepos.charges.list(), this.deps.bookingRepos.reviews.list(), this.deps.bookingRepos.providers.list()]);
     const open = rows.filter((r) => isOpenBooking(r.booking));
     return {
       today,
@@ -354,6 +357,7 @@ export class AdminService {
       openIssues: rows.filter((r) => r.booking.issueReport?.status === 'open').length,
       newApplications: applications.filter((a) => a.status === 'received').length,
       payoutsDue: new Set(charges.filter((c) => chargeStatus(c) === 'settled').map((c) => c.providerId)).size,
+      qualityAlerts: providerQuality(providers.filter((p) => p.active), rows.map((r) => r.booking), reviews, this.deps.now()).filter((q) => q.alerts.length).length,
       month: this.monthNumbers(rows.map((r) => r.booking), ecuadorMonth(this.deps.now().toISOString())),
     };
   }
@@ -370,6 +374,14 @@ export class AdminService {
       tipsCents += pay.tipCents;
     }
     return { month, completed: done.length, clientCents, providerCents, arkuCents: clientCents - providerCents, tipsCents };
+  }
+
+  /** A17 · Reportes y calidad: números de las últimas semanas y alertas de profesionales. */
+  async qualityReport(weeks = 8) {
+    const [bookings, reviews, providers] = await Promise.all([this.deps.bookings.listAllBookings(), this.deps.bookingRepos.reviews.list(), this.deps.bookingRepos.providers.list()]);
+    const now = this.deps.now();
+    const quality = providerQuality(providers.filter((p) => p.active), bookings, reviews, now);
+    return { weeks: weeklyReport(bookings, reviews, now, weeks), providers: quality, alerts: quality.filter((q) => q.alerts.length).length };
   }
 
   /** Todas las reservas con nombres, las más recientes primero. */

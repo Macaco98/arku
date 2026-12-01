@@ -204,6 +204,20 @@ export interface Booking {
   reminder?: MaintenanceReminder;
   /** Tarjeta con que paga el cliente (solo marca y últimos 4 dígitos). En esta versión no se cobra. */
   payment?: BookingPayment;
+  /** A quién se le ofreció y qué hizo: para los reportes de calidad de Arku Admin. */
+  offerLog?: OfferEvent[];
+}
+
+/** Qué pasó con una oferta: se ofreció, la aceptó, la rechazó, no respondió en 1 hora o canceló después de aceptar. */
+export type OfferEventKind = 'offered' | 'accepted' | 'declined' | 'timeout' | 'cancelled';
+export interface OfferEvent {
+  providerId: string;
+  kind: OfferEventKind;
+  at: ISODate;
+}
+
+export function withOfferEvent<B extends Pick<Booking, 'offerLog'>>(b: B, kind: OfferEventKind, providerId: string | undefined, at: Date): B {
+  return providerId ? { ...b, offerLog: [...(b.offerLog ?? []), { providerId, kind, at: at.toISOString() }] } : b;
 }
 
 /**
