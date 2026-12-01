@@ -24,5 +24,17 @@ export function useProviderProfile(providerId: string | undefined, addressId?: s
     load();
   }, [load]);
 
-  return { profile, status, retry: load };
+  /** Agrega o quita de favoritos; la pantalla se actualiza al instante. */
+  const toggleFavorite = useCallback(async () => {
+    if (!profile) return;
+    const next = !profile.favorite;
+    setProfile({ ...profile, favorite: next });
+    try {
+      await bookings.setFavorite(customer.id, profile.provider.id, next);
+    } catch {
+      setProfile({ ...profile, favorite: !next });
+    }
+  }, [bookings, customer.id, profile]);
+
+  return { profile, status, retry: load, toggleFavorite };
 }

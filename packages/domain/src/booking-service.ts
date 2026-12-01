@@ -51,6 +51,16 @@ import {
   type NotificationKind,
   type Recipient,
   type TimeBlock,
+  GUARANTEE_DAYS,
+  isUnderGuarantee,
+  isFullyVerified,
+  isVisitPassValid,
+  MAX_PROVIDER_NOTE_LENGTH,
+  REDO_CATEGORIES,
+  REMINDER_WEEKS,
+  type GardenLogEntry,
+  type RedoPreference,
+  type VisitPass,
 } from './booking';
 import { NotFoundError } from './garden-service';
 import { providerPriceForQuote } from './pricing-demo';
@@ -67,6 +77,16 @@ export interface BookingRepositories {
   notifications: Repository<AppNotification>;
   /** MOCK hasta elegir procesador: tarjetas tokenizadas (sin número completo ni CVV). */
   paymentCards: Repository<PaymentCard>;
+  /** Profesionales favoritos de cada cliente. */
+  favorites: Repository<FavoriteProvider>;
+}
+
+/** El cliente marcó a un profesional como favorito. `id` = `${customerId}:${providerId}`. */
+export interface FavoriteProvider {
+  id: string;
+  customerId: string;
+  providerId: string;
+  createdAt: string;
 }
 
 const PREFIX = 'arku.dev.v1';
@@ -80,6 +100,7 @@ export function createDevBookingRepositories(storage: KeyValueStorage): BookingR
     messages: new StorageRepository<BookingMessage>(storage, `${PREFIX}.messages`),
     notifications: new StorageRepository<AppNotification>(storage, `${PREFIX}.notifications`),
     paymentCards: new StorageRepository<PaymentCard>(storage, `${PREFIX}.paymentCards`),
+    favorites: new StorageRepository<FavoriteProvider>(storage, `${PREFIX}.favorites`),
   };
 }
 
@@ -99,6 +120,8 @@ export interface BookingDeps {
   newArrivalCode?: () => string;
   /** App del cliente: tarjetas para reservar. Con él, reservar exige una tarjeta vigente. */
   payments?: PaymentService;
+  /** Código del enlace para quien abre la puerta; aleatorio y difícil de adivinar si no se indica. */
+  newShareToken?: () => string;
 }
 
 /** Tarjeta de profesional para listas y perfil. */
@@ -107,6 +130,8 @@ export interface ProviderCard {
   rating: RatingSummary;
   /** Ya hizo un servicio en la dirección de este jardín. */
   servedHere: boolean;
+  /** El cliente lo marcó como favorito. */
+  favorite?: boolean;
   /** Fecha de su última visita terminada para este cliente. */
   lastVisitDate?: string;
 }
@@ -214,6 +239,7 @@ export class BookingService {
     const cards = await this.freeCards(customerId, address, { date, window, coverageZoneId: address.coverageZoneId }, exclude);
     return cards.sort(
       (a, b) =>
+        Number(!!b.favorite) - Number(!!a.favorite) ||
         Number(b.servedHere) - Number(a.servedHere) ||
         (b.rating.showStars ? b.rating.average : 0) - (a.rating.showStars ? a.rating.average : 0) ||
         b.provider.jobsCompleted - a.provider.jobsCompleted,
@@ -224,10 +250,15 @@ export class BookingService {
   async getProvider(customerId: string, providerId: string, addressId?: string): Promise<ProviderProfile> {
     const provider = await this.deps.repos.providers.get(providerId);
     if (!provider || !provider.active) throw new NotFoundError('Profesional');
-    const [reviews, mine] = await Promise.all([this.deps.repos.reviews.list({ providerId }), this.customerBookings(customerId)]);
+    const [reviews, mine, favorite] = await Promise.all([
+      this.deps.repos.reviews.list({ providerId }),
+      this.customerBookings(customerId),
+      this.deps.repos.favorites.get(favoriteId(customerId, providerId)),
+    ]);
     const visits = mine.filter((b) => b.status === 'completed' && b.providerId === providerId);
     return {
       provider,
+      favorite: !!favorite,
       rating: ratingSummary(reviews),
       reviews: reviews.sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       servedHere: !!addressId && visits.some((b) => b.addressId === addressId),
@@ -235,15 +266,25 @@ export class BookingService {
     };
   }
 
-  /** «Tus profesionales»: quienes ya hicieron un servicio para el cliente, el más reciente primero. */
+  /** «Tus profesionales»: favoritos y quienes ya hicieron un servicio para el cliente; favoritos primero, luego el más reciente. */
   async myProviders(customerId: string): Promise<ProviderCard[]> {
     const visits = (await this.customerBookings(customerId)).filter((b) => b.status === 'completed' && b.providerId);
-    const ids = [...new Set(visits.map((b) => b.providerId!))];
+    const favorites = await this.deps.repos.favorites.list({ customerId });
+    const ids = [...new Set([...favorites.map((f) => f.providerId), ...visits.map((b) => b.providerId!)])];
     const cards = await Promise.all(ids.map((id) => this.getProvider(customerId, id).catch(() => undefined)));
     return cards
       .filter((c): c is ProviderProfile => !!c)
       .map(({ reviews: _reviews, ...card }) => card)
-      .sort((a, b) => (b.lastVisitDate ?? '').localeCompare(a.lastVisitDate ?? ''));
+      .sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite) || (b.lastVisitDate ?? '').localeCompare(a.lastVisitDate ?? ''));
+  }
+
+  /** Marca o quita a un profesional de los favoritos del cliente. */
+  async setFavorite(customerId: string, providerId: string, favorite: boolean): Promise<void> {
+    const id = favoriteId(customerId, providerId);
+    if (!favorite) return this.deps.repos.favorites.remove(id);
+    const provider = await this.deps.repos.providers.get(providerId);
+    if (!provider || !provider.active) throw new NotFoundError('Profesional');
+    await this.deps.repos.favorites.save({ id, customerId, providerId, createdAt: this.deps.now().toISOString() });
   }
 
   /** C13 → C14: crea la reserva y ofrece el trabajo a un profesional. No cobra nada. */
@@ -522,18 +563,22 @@ export class BookingService {
    * Propone otro horario. El profesional lo hace antes de cancelar; el cliente, para contraproponer.
    * Una nueva propuesta reemplaza la anterior. La reserva sigue con su horario hasta que el otro acepte.
    */
-  async proposeReschedule(as: Recipient, bookingId: string, slot: { date: string; window: ServiceWindow }): Promise<Booking> {
+  async proposeReschedule(as: Recipient, bookingId: string, slot: { date: string; window: ServiceWindow; reason?: 'rain' }): Promise<Booking> {
     const booking = await this.negotiable(as, bookingId);
     if (slot.date === booking.date && slot.window === booking.window) throw new Error('Ese ya es el horario de la reserva. Elige otro.');
     await this.assertProviderFreeFor(booking, slot, as);
-    const saved = await this.deps.repos.bookings.save({ ...booking, reschedule: { by: as.kind, date: slot.date, window: slot.window, createdAt: this.deps.now().toISOString() } });
+    const rain = slot.reason === 'rain';
+    const saved = await this.deps.repos.bookings.save({
+      ...booking,
+      reschedule: { by: as.kind, date: slot.date, window: slot.window, reason: rain ? 'rain' : undefined, createdAt: this.deps.now().toISOString() },
+    });
     if (as.kind === 'provider') {
       const name = await this.providerFirstName(as.id);
       await this.notify(
         { kind: 'customer', id: saved.customerId },
         'reschedule_proposed',
-        `${name} propone otro horario`,
-        `No puede ir ${whenText(booking)}. Propone ir ${whenText(slot)}. Acéptalo o propón otro día.`,
+        rain ? `${name} propone otro horario por lluvia` : `${name} propone otro horario`,
+        `${rain ? 'Por la lluvia no puede' : 'No puede'} ir ${whenText(booking)}. Propone ir ${whenText(slot)}. Acéptalo o propón otro día.`,
         saved.id,
       );
     } else {
@@ -542,7 +587,7 @@ export class BookingService {
       await this.notify(
         { kind: 'provider', id: saved.providerId! },
         'reschedule_proposed',
-        `${who} propone otro horario`,
+        rain ? `${who} propone otro horario por lluvia` : `${who} propone otro horario`,
         `Para ${saved.snapshot.gardenName}: ${whenText(slot)}. Acéptalo, propón otro o cancela el trabajo.`,
         saved.id,
       );
@@ -675,8 +720,10 @@ export class BookingService {
 
   async listNotifications(to: Recipient): Promise<AppNotification[]> {
     // Antes de mostrar avisos, las ofertas vencidas pasan a «sin respuesta» (y generan su aviso).
-    if (to.kind === 'customer') await this.listBookings(to.id);
-    else await this.listOffers(to.id);
+    if (to.kind === 'customer') {
+      await this.listBookings(to.id);
+      await this.deliverDueReminders(to.id);
+    } else await this.listOffers(to.id);
     const mine = await this.deps.repos.notifications.list({ recipientKind: to.kind, recipientId: to.id });
     return mine.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
   }
@@ -781,6 +828,7 @@ export class BookingService {
   /** C18 · El profesional propone un extra. No se hace ni se cobra sin la aprobación del cliente. */
   async proposeExtra(providerId: string, bookingId: string, input: { description: string; providerPriceCents: number; isDemoPrice: boolean }): Promise<Booking> {
     const booking = await this.visit(providerId, bookingId, 'in_progress', 'Los extras se proponen durante el trabajo.');
+    if (booking.redoOf) throw new Error('En una visita de garantía no se proponen extras.');
     if (pendingExtra(booking)) throw new Error('Ya hay un extra esperando la respuesta del cliente.');
     const description = input.description.trim();
     if (description.length < 3 || description.length > 120) throw new Error('Describe el extra en 3 a 120 caracteres.');
@@ -819,14 +867,18 @@ export class BookingService {
    * C19 · El profesional marca el trabajo como terminado con fotos de antes y después;
    * el cliente no confirma (Bernardo, 2026-11-30).
    */
-  async finish(providerId: string, bookingId: string, evidence: { before: string[]; after: string[] }): Promise<Booking> {
+  async finish(providerId: string, bookingId: string, evidence: { before: string[]; after: string[] }, note = ''): Promise<Booking> {
     const booking = await this.visit(providerId, bookingId, 'in_progress', 'El trabajo todavía no ha empezado.');
     if (pendingExtra(booking)) throw new Error('Espera a que el cliente responda el extra antes de terminar.');
     if (!evidence.after.length) throw new Error('Sube al menos una foto de cómo quedó el jardín.');
     if (evidence.before.length > MAX_EVIDENCE_PHOTOS || evidence.after.length > MAX_EVIDENCE_PHOTOS) throw new Error(`Hasta ${MAX_EVIDENCE_PHOTOS} fotos de antes y ${MAX_EVIDENCE_PHOTOS} de después.`);
     if ([...evidence.before, ...evidence.after].some((k) => /^https?:/i.test(k) || !k.trim())) throw new Error('Las fotos se guardan como archivos privados, no como enlaces.');
+    const providerNote = maskContactInfo(note.trim()).text;
+    if (providerNote.length > MAX_PROVIDER_NOTE_LENGTH) throw new Error(`La nota puede tener hasta ${MAX_PROVIDER_NOTE_LENGTH} caracteres.`);
     const saved = await this.deps.repos.bookings.save({
       ...booking,
+      providerNote: providerNote || undefined,
+      shareToken: undefined,
       status: 'completed',
       completedAt: this.deps.now().toISOString(),
       finalPriceCents: finalPriceCents(booking),
@@ -882,17 +934,140 @@ export class BookingService {
   }
 
   /** C22 · El cliente reporta un problema con un servicio terminado; lo revisa el equipo de Arku. */
-  async reportIssue(customerId: string, bookingId: string, input: { category: IssueCategory; detail: string }): Promise<Booking> {
+  /**
+   * C22 · El cliente reporta un problema hasta 5 días después de la visita; lo revisa el equipo de Arku.
+   * Garantía (Bernardo, 2026-12-01): si el trabajo no quedó bien o faltó algo, puede pedir que se vuelva
+   * a hacer sin costo, con el mismo profesional o con otro que elija Arku, en el día y la franja que prefiera.
+   */
+  async reportIssue(
+    customerId: string,
+    bookingId: string,
+    input: { category: IssueCategory; detail: string; redo?: { preference: RedoPreference; date: string; window: ServiceWindow } },
+  ): Promise<Booking> {
     const booking = await this.getBooking(customerId, bookingId);
     if (booking.status !== 'completed') throw new Error('Puedes reportar un problema cuando el servicio termina. Antes, escríbele al profesional por el chat.');
-    if (booking.issueReport?.status === 'open') throw new Error('Ya reportaste un problema con este servicio. Arku lo está revisando.');
+    if (booking.issueReport) throw new Error(booking.issueReport.status === 'open' ? 'Ya reportaste un problema con este servicio. Arku lo está revisando.' : 'Ya reportaste un problema con este servicio y Arku lo resolvió.');
+    const now = this.deps.now();
+    if (!isUnderGuarantee(booking, now)) throw new Error(`Los problemas se reportan hasta ${GUARANTEE_DAYS} días después de la visita. Escríbenos desde Ayuda.`);
     const detail = input.detail.trim();
     if (detail.length < 10) throw new Error('Cuéntanos qué pasó en al menos 10 caracteres.');
     if (detail.length > MAX_COMMENT_LENGTH) throw new Error(`El detalle puede tener hasta ${MAX_COMMENT_LENGTH} caracteres.`);
+    if (input.redo) {
+      if (!REDO_CATEGORIES.includes(input.category)) throw new Error('La garantía cubre trabajos que no quedaron bien o a los que les faltó algo.');
+      if (input.redo.preference !== 'same' && input.redo.preference !== 'other') throw new Error('Elige quién vuelve a hacer el trabajo.');
+      if (!isBookableSlot(now, input.redo.date, input.redo.window)) throw new Error('Elige un día de los próximos 7 al que todavía se alcance a llegar.');
+    }
     return this.deps.repos.bookings.save({
       ...booking,
-      issueReport: { category: input.category, detail: maskContactInfo(detail).text, createdAt: this.deps.now().toISOString(), status: 'open' },
+      issueReport: {
+        category: input.category,
+        detail: maskContactInfo(detail).text,
+        createdAt: now.toISOString(),
+        status: 'open',
+        redo: input.redo ? { preference: input.redo.preference, date: input.redo.date, window: input.redo.window } : undefined,
+      },
     });
+  }
+
+  /** Días y franjas para la visita de garantía: los próximos 7 días con algún profesional libre en esa zona. */
+  async redoAvailability(customerId: string, bookingId: string): Promise<DayAvailability[]> {
+    const booking = await this.getBooking(customerId, bookingId);
+    const [providers, bookings] = await Promise.all([this.deps.repos.providers.list(), this.deps.repos.bookings.list()]);
+    return bookableDays(this.deps.now()).map((day) => ({
+      date: day.date,
+      windows: day.windows.map((window) => ({
+        window,
+        available: providers.some((p) => isProviderFree(p, { date: day.date, window, coverageZoneId: booking.coverageZoneId }, bookings)),
+      })),
+    }));
+  }
+
+  // ── Bitácora del jardín y recordatorio (Bernardo, 2026-12-01) ──
+
+  /** Visitas terminadas de un jardín, la más reciente primero, con la nota del profesional. */
+  async gardenLog(customerId: string, gardenId: string): Promise<GardenLogEntry[]> {
+    const visits = (await this.customerBookings(customerId)).filter((b) => b.gardenId === gardenId && b.status === 'completed');
+    const providers = new Map((await this.deps.repos.providers.list()).map((p) => [p.id, p]));
+    return visits
+      .sort((a, b) => (b.completedAt ?? b.date).localeCompare(a.completedAt ?? a.date))
+      .map((b) => {
+        const p = b.providerId ? providers.get(b.providerId) : undefined;
+        return {
+          bookingId: b.id,
+          date: b.date,
+          providerName: p ? reviewerName(p.firstName, p.lastName) : 'Profesional de Arku',
+          note: b.providerNote,
+          afterPhotos: b.evidence?.after ?? [],
+          isRedo: !!b.redoOf,
+        };
+      });
+  }
+
+  /** «Recuérdame en N semanas»: Arku avisa en la app cuando toca el próximo mantenimiento. */
+  async remindMe(customerId: string, bookingId: string, weeks: number): Promise<Booking> {
+    const booking = await this.getBooking(customerId, bookingId);
+    if (booking.status !== 'completed') throw new Error('El recordatorio se programa cuando el servicio termina.');
+    if (!REMINDER_WEEKS.includes(weeks)) throw new Error(`Elige ${REMINDER_WEEKS.join(', ')} semanas.`);
+    const remindAt = new Date(this.deps.now().getTime() + weeks * 7 * 86_400_000).toISOString();
+    return this.deps.repos.bookings.save({ ...booking, reminder: { weeks, remindAt } });
+  }
+
+  /** Quita el recordatorio programado. */
+  async cancelReminder(customerId: string, bookingId: string): Promise<Booking> {
+    const booking = await this.getBooking(customerId, bookingId);
+    return this.deps.repos.bookings.save({ ...booking, reminder: undefined });
+  }
+
+  /** Convierte en aviso los recordatorios que ya vencieron. Sin servidor, se revisa al leer los avisos. */
+  private async deliverDueReminders(customerId: string) {
+    const now = this.deps.now();
+    const due = (await this.customerBookings(customerId)).filter((b) => b.reminder && !b.reminder.sentAt && new Date(b.reminder.remindAt) <= now);
+    for (const b of due) {
+      await this.deps.repos.bookings.save({ ...b, reminder: { ...b.reminder!, sentAt: now.toISOString() } });
+      await this.notify(
+        { kind: 'customer', id: customerId },
+        'maintenance_reminder',
+        `Toca cuidar ${b.snapshot.gardenName}`,
+        `Pasaron ${b.reminder!.weeks} semanas desde la última visita. Reserva cuando quieras, con el mismo precio garantizado.`,
+        b.id,
+      );
+    }
+  }
+
+  // ── Enlace para quien abre la puerta (Bernardo, 2026-12-01) ──
+
+  /**
+   * Crea (o devuelve) el enlace de la visita para el guardia o quien esté en casa. Se abre en la web,
+   * sin la app, y deja de funcionar cuando la visita termina o se cancela.
+   */
+  async shareVisit(customerId: string, bookingId: string): Promise<string> {
+    const booking = await this.getBooking(customerId, bookingId);
+    if (booking.status !== 'confirmed') throw new Error('El enlace se comparte cuando un profesional confirmó la visita.');
+    if (booking.shareToken) return booking.shareToken;
+    const token = this.deps.newShareToken?.() ?? randomToken();
+    if (!/^[A-Za-z0-9_-]{16,}$/.test(token)) throw new Error('Código de enlace inválido.');
+    await this.deps.repos.bookings.save({ ...booking, shareToken: token });
+    return token;
+  }
+
+  /** Página pública del enlace: solo lo mínimo para reconocer al profesional. Sin teléfonos, dirección ni precio. */
+  async visitPass(token: string): Promise<VisitPass> {
+    if (!/^[A-Za-z0-9_-]{16,}$/.test(token)) throw new NotFoundError('Enlace');
+    const found = (await this.deps.repos.bookings.list()).find((b) => b.shareToken === token);
+    if (!found || !isVisitPassValid(found)) throw new NotFoundError('Enlace');
+    const booking = await this.withVisit(found);
+    const provider = booking.providerId ? await this.deps.repos.providers.get(booking.providerId) : undefined;
+    if (!provider) throw new NotFoundError('Enlace');
+    return {
+      providerName: reviewerName(provider.firstName, provider.lastName),
+      idLast4: provider.idLast4,
+      vehicle: provider.vehicle,
+      verified: !!provider.verifiedAt && isFullyVerified(provider),
+      date: booking.date,
+      window: booking.window,
+      stage: booking.stage ?? 'scheduled',
+      arrivalCode: booking.arrivalCode,
+    };
   }
 
   // ── Chat dentro de Arku ──
@@ -1056,10 +1231,11 @@ export class BookingService {
   }
 
   private async freeCards(customerId: string, address: Address, slot: Slot, exclude: string[], ignoreBookingId?: string): Promise<ProviderCard[]> {
-    const [providers, all, reviews] = await Promise.all([
+    const [providers, all, reviews, favorites] = await Promise.all([
       this.deps.repos.providers.list(),
       this.deps.repos.bookings.list(),
       this.deps.repos.reviews.list(),
+      this.deps.repos.favorites.list({ customerId }),
     ]);
     const bookings = all.filter((b) => b.id !== ignoreBookingId);
     const visits = bookings.filter((b) => b.customerId === customerId && b.status === 'completed');
@@ -1071,6 +1247,7 @@ export class BookingService {
           provider,
           rating: ratingSummary(reviews.filter((r) => r.providerId === provider.id)),
           servedHere: theirs.some((b) => b.addressId === address.id),
+          favorite: favorites.some((f) => f.providerId === provider.id),
           lastVisitDate: lastDate(theirs),
         };
       });
@@ -1165,9 +1342,83 @@ export class BookingService {
     return saved;
   }
 
+  /** Profesionales que pueden hacer la visita de garantía en ese día y franja. */
+  async freeProvidersForRedo(bookingId: string, slot: { date: string; window: ServiceWindow }): Promise<Provider[]> {
+    const booking = await this.getAnyBooking(bookingId);
+    const bookings = await this.deps.repos.bookings.list();
+    return (await this.deps.repos.providers.list()).filter((p) => p.verifiedAt && isProviderFree(p, { ...slot, coverageZoneId: booking.coverageZoneId }, bookings));
+  }
+
+  /**
+   * Garantía: Arku asigna quién vuelve a hacer el trabajo. Crea una visita confirmada sin costo para el
+   * cliente, cierra el reporte y avisa al cliente y al profesional. El profesional no recibe pago por
+   * esta visita (pendiente de confirmar con Bernardo).
+   */
+  async assignRedo(bookingId: string, input: { providerId: string; date: string; window: ServiceWindow }): Promise<Booking> {
+    const original = await this.getAnyBooking(bookingId);
+    const report = original.issueReport;
+    if (report?.status !== 'open' || !report.redo) throw new Error('Este reporte no pide volver a hacer el trabajo.');
+    if (!isBookableSlot(this.deps.now(), input.date, input.window)) throw new Error('Elige un horario de los próximos 7 días al que todavía se alcance a llegar.');
+    if (!(await this.freeProvidersForRedo(bookingId, input)).some((p) => p.id === input.providerId)) throw new Error('Ese profesional no cubre la zona o no está libre en ese horario.');
+    const now = this.deps.now().toISOString();
+    const redo = await this.deps.repos.bookings.save({
+      id: this.deps.newId(),
+      customerId: original.customerId,
+      quoteId: original.quoteId,
+      gardenId: original.gardenId,
+      addressId: original.addressId,
+      coverageZoneId: original.coverageZoneId,
+      snapshot: original.snapshot,
+      priceCents: 0,
+      providerPriceCents: 0,
+      isDemoPrice: original.isDemoPrice,
+      date: input.date,
+      window: input.window,
+      mode: 'arku',
+      providerId: input.providerId,
+      declinedProviderIds: [],
+      status: 'confirmed',
+      createdAt: now,
+      confirmedAt: now,
+      stage: 'scheduled',
+      arrivalCode: this.newArrivalCode(),
+      extras: [],
+      redoOf: original.id,
+    });
+    const name = await this.providerFirstName(input.providerId);
+    const resolution = `${name} vuelve ${whenText(redo)} a arreglar lo que no quedó bien. No tiene costo.`;
+    await this.deps.repos.bookings.save({
+      ...original,
+      issueReport: { ...report, status: 'resolved', resolution, resolvedAt: now, redo: { ...report.redo, bookingId: redo.id } },
+    });
+    await this.notify({ kind: 'customer', id: redo.customerId }, 'redo_assigned', 'Arku asignó tu visita de garantía', resolution, redo.id);
+    await this.notify(
+      { kind: 'provider', id: input.providerId },
+      'redo_assigned',
+      'Visita de garantía',
+      `Arreglar lo que no quedó bien en ${redo.snapshot.gardenName}, ${whenText(redo)}. El cliente no paga esta visita.`,
+      redo.id,
+    );
+    return redo;
+  }
+
   private customerBookings(customerId: string) {
     return this.deps.repos.bookings.list({ customerId });
   }
+}
+
+function favoriteId(customerId: string, providerId: string) {
+  return `${customerId}:${providerId}`;
+}
+
+/** 22 caracteres aleatorios (unos 130 bits). En el piloto, el servidor genera el código. */
+function randomToken(): string {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  const bytes = new Uint8Array(22);
+  const cryptoApi = (globalThis as { crypto?: { getRandomValues?: (a: Uint8Array) => Uint8Array } }).crypto;
+  if (cryptoApi?.getRandomValues) cryptoApi.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  return Array.from(bytes, (b) => alphabet[b % 64]).join('');
 }
 
 function lastDate(bookings: Booking[]): string | undefined {

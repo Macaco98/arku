@@ -29,6 +29,10 @@ export default function ElegirProfesional() {
       setQuote(q);
       // Si el profesional elegido ya no está libre en este horario, vuelve a «Arku elige».
       if (draft.mode === 'chosen' && !list.some((c) => c.provider.id === draft.providerId)) update({ mode: 'arku', providerId: undefined });
+      // Tu profesional de confianza (favorito o quien ya vino) queda elegido la primera vez, si está libre.
+      const trusted = list.find((c) => c.favorite || c.servedHere);
+      if (!draft.trustedApplied && draft.mode === 'arku' && trusted) update({ mode: 'chosen', providerId: trusted.provider.id, trustedApplied: true });
+      else if (!draft.trustedApplied) update({ trustedApplied: true });
     } catch {
       setError(true);
     }
@@ -39,8 +43,8 @@ export default function ElegirProfesional() {
     load();
   }, [load]);
 
-  const served = cards?.filter((c) => c.servedHere) ?? [];
-  const others = cards?.filter((c) => !c.servedHere) ?? [];
+  const served = cards?.filter((c) => c.favorite || c.servedHere) ?? [];
+  const others = cards?.filter((c) => !c.favorite && !c.servedHere) ?? [];
   const choose = (id: string) => update({ mode: 'chosen', providerId: id });
   const openProfile = (id: string) => router.push({ pathname: '/reservar/perfil', params: { id } });
   const canContinue = draft.mode === 'arku' ? !!cards?.length : !!draft.providerId;
@@ -83,7 +87,7 @@ export default function ElegirProfesional() {
           {served.length ? (
             <View style={styles.group}>
               <AppText variant="Title/20" tone="primary" accessibilityRole="header">
-                Ya vinieron a tu casa
+                Tus profesionales de confianza
               </AppText>
               {served.map(renderCard)}
             </View>

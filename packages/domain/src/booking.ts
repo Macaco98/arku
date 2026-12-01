@@ -69,6 +69,31 @@ export interface Provider {
   phone?: string;
   /** Días o franjas puntuales en que no puede trabajar. Sin `window`, todo el día. */
   blocked?: TimeBlock[];
+  /** Lo que Arku ya comprobó en la verificación presencial (Bernardo, 2026-12-01). */
+  verification?: VerificationCheck[];
+  /** Últimos 4 dígitos de la cédula, para quien abre la puerta. La cédula completa no se guarda aquí. */
+  idLast4?: string;
+  /** Vehículo con que llega, por ejemplo «Camioneta blanca · PBX-1234». */
+  vehicle?: string;
+}
+
+/** Lo que Arku verifica antes de activar a un profesional (Bernardo, 2026-12-01). */
+export type VerificationCheck = 'identity' | 'background' | 'references' | 'tools' | 'vehicle' | 'skills';
+
+export const VERIFICATION_CHECKS: Record<VerificationCheck, string> = {
+  identity: 'Identidad',
+  background: 'Antecedentes',
+  references: 'Referencias',
+  tools: 'Herramientas',
+  vehicle: 'Vehículo',
+  skills: 'Habilidades',
+};
+
+export const VERIFICATION_ORDER = Object.keys(VERIFICATION_CHECKS) as VerificationCheck[];
+
+/** «Verificado por Arku» solo con las seis comprobaciones hechas (doc maestro §3). */
+export function isFullyVerified(p: Pick<Provider, 'verification'>) {
+  return VERIFICATION_ORDER.every((c) => p.verification?.includes(c));
 }
 
 /** Un día (o una franja de ese día) que el profesional bloqueó en Arku Pro. */
@@ -167,6 +192,14 @@ export interface Booking {
   reschedule?: RescheduleProposal;
   /** Jardín XL: precio que propone el profesional y que el cliente acepta antes de empezar. */
   priceAgreement?: PriceAgreement;
+  /** Visita de garantía: id de la reserva original que se vuelve a hacer, sin costo. */
+  redoOf?: string;
+  /** Nota del profesional al terminar; queda en la bitácora del jardín. */
+  providerNote?: string;
+  /** Código del enlace público para el guardia o quien abra la puerta. */
+  shareToken?: string;
+  /** «Recuérdame en N semanas» para el próximo mantenimiento. */
+  reminder?: MaintenanceReminder;
   /** Tarjeta con que paga el cliente (solo marca y últimos 4 dígitos). En esta versión no se cobra. */
   payment?: BookingPayment;
 }
@@ -190,8 +223,8 @@ export interface PriceAgreement {
 }
 
 /** Las reservas de jardín XL necesitan un precio acordado antes de empezar el trabajo. */
-export function needsPriceAgreement(b: Pick<Booking, 'snapshot' | 'priceAgreement'>) {
-  return b.snapshot.sizeBand === 'XL' && b.priceAgreement?.status !== 'accepted';
+export function needsPriceAgreement(b: Pick<Booking, 'snapshot' | 'priceAgreement' | 'redoOf'>) {
+  return b.snapshot.sizeBand === 'XL' && !b.redoOf && b.priceAgreement?.status !== 'accepted';
 }
 
 /** Precio máximo que se puede proponer para un jardín XL: evita errores de tipeo ($1.000,00). */
@@ -206,6 +239,8 @@ export interface RescheduleProposal {
   by: 'customer' | 'provider';
   date: string;
   window: ServiceWindow;
+  /** «Lluvia»: el cambio se pide por el clima. Cambiar de horario nunca cuesta nada. */
+  reason?: 'rain';
   createdAt: ISODate;
 }
 
@@ -232,6 +267,87 @@ export interface IssueReport {
   /** Qué hizo Arku; se le muestra al cliente. */
   resolution?: string;
   resolvedAt?: ISODate;
+  /** Garantía: el cliente pidió que se vuelva a hacer el trabajo. */
+  redo?: RedoRequest;
+}
+
+// ── Garantía «Bien hecho o lo volvemos a hacer» (Bernardo, 2026-12-01) ──
+
+/** Días después de la visita para pedir la garantía. */
+export const GUARANTEE_DAYS = 5;
+
+/** Problemas que cubre la garantía: el trabajo no quedó bien o faltó algo. */
+export const REDO_CATEGORIES: readonly IssueCategory[] = ['quality', 'scope'];
+
+/** «same» = que vuelva el mismo profesional; «other» = que Arku elija a otro. */
+export type RedoPreference = 'same' | 'other';
+
+export const REDO_PREFERENCES: Record<RedoPreference, string> = {
+  same: 'Que vuelva el mismo profesional',
+  other: 'Que Arku envíe a otro profesional',
+};
+
+export interface RedoRequest {
+  preference: RedoPreference;
+  /** Día y franja que prefiere el cliente. */
+  date: string;
+  window: ServiceWindow;
+  /** Visita de garantía que creó Arku al asignar un profesional. */
+  bookingId?: string;
+}
+
+/** Último momento para reportar un problema: 5 días después de terminar. */
+export function guaranteeEndsAt(b: Pick<Booking, 'completedAt'>): Date | undefined {
+  return b.completedAt ? new Date(new Date(b.completedAt).getTime() + GUARANTEE_DAYS * 86_400_000) : undefined;
+}
+
+export function isUnderGuarantee(b: Pick<Booking, 'status' | 'completedAt'>, now: Date) {
+  const end = guaranteeEndsAt(b);
+  return b.status === 'completed' && !!end && now < end;
+}
+
+// ── Bitácora, recordatorio y enlace para quien abre la puerta (Bernardo, 2026-12-01) ──
+
+export const MAX_PROVIDER_NOTE_LENGTH = 300;
+
+/** Semanas que el cliente puede elegir para el recordatorio. */
+export const REMINDER_WEEKS: readonly number[] = [2, 3, 4];
+
+export interface MaintenanceReminder {
+  weeks: number;
+  remindAt: ISODate;
+  sentAt?: ISODate;
+}
+
+/** Una visita terminada en la bitácora del jardín. */
+export interface GardenLogEntry {
+  bookingId: string;
+  date: string;
+  providerName: string;
+  note?: string;
+  /** Claves privadas de las fotos de después. */
+  afterPhotos: string[];
+  isRedo: boolean;
+}
+
+/**
+ * Lo que ve el guardia o quien abre la puerta en el enlace público. Solo lo mínimo:
+ * sin teléfonos, sin dirección completa y sin precio.
+ */
+export interface VisitPass {
+  providerName: string;
+  idLast4?: string;
+  vehicle?: string;
+  verified: boolean;
+  date: string;
+  window: ServiceWindow;
+  stage: VisitStage;
+  arrivalCode?: string;
+}
+
+/** El enlace funciona mientras la visita está confirmada y no ha terminado. */
+export function isVisitPassValid(b: Pick<Booking, 'status' | 'shareToken'>) {
+  return b.status === 'confirmed' && !!b.shareToken;
 }
 
 /** Hasta 3 fotos de antes y 3 de después; al menos una de después para terminar. */
@@ -348,16 +464,19 @@ export interface RankInput {
   rating: RatingSummary;
   /** Ya hizo un servicio en esta dirección. */
   servedHere: boolean;
+  /** El cliente lo marcó como favorito. */
+  favorite?: boolean;
 }
 
 /**
- * «Arku elige por mí»: primero quien ya vino a esa casa, luego la mejor calificación
+ * «Arku elige por mí»: primero los favoritos del cliente, luego quien ya vino a esa casa, luego la mejor calificación
  * (los nuevos cuentan sin estrellas) y luego más trabajos terminados.
  */
 export function rankForArku<T extends RankInput>(candidates: T[]): T[] {
   const score = (c: RankInput) => (c.rating.showStars ? c.rating.average : 0);
   return [...candidates].sort(
     (a, b) =>
+      Number(!!b.favorite) - Number(!!a.favorite) ||
       Number(b.servedHere) - Number(a.servedHere) ||
       score(b) - score(a) ||
       b.provider.jobsCompleted - a.provider.jobsCompleted ||
@@ -505,7 +624,9 @@ export type NotificationKind =
   | 'price_decided'
   | 'cancelled_by_arku'
   | 'assigned_by_arku'
-  | 'issue_resolved';
+  | 'issue_resolved'
+  | 'redo_assigned'
+  | 'maintenance_reminder';
 
 export interface Recipient {
   kind: 'customer' | 'provider';

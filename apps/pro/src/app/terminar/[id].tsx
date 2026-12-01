@@ -1,9 +1,9 @@
-import { type ProviderJob } from '@arku/domain';
+import { MAX_PROVIDER_NOTE_LENGTH, type ProviderJob } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { AppText, DEMO_EVIDENCE_KEYS, DemoGardenPhoto, FooterLayout, Icon, PrimaryButton, StatusBanner } from '@arku/app-ui';
+import { AppText, DEMO_EVIDENCE_KEYS, DemoGardenPhoto, FooterLayout, Icon, PrimaryButton, StatusBanner, TextField } from '@arku/app-ui';
 import { usePro, useProvider } from '../../services';
 
 type Side = 'before' | 'after';
@@ -18,6 +18,7 @@ export default function Terminar() {
   const [photos, setPhotos] = useState<Record<Side, string[]>>({ before: [], after: [] });
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
 
   useEffect(() => {
     bookings.getJob(provider.id, id).then(setJob, () => undefined);
@@ -31,7 +32,7 @@ export default function Terminar() {
     setBusy(true);
     setError(undefined);
     try {
-      await bookings.finish(provider.id, id, photos);
+      await bookings.finish(provider.id, id, photos, note);
       router.back();
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : 'No se pudo terminar. Inténtalo de nuevo.');
@@ -51,6 +52,15 @@ export default function Terminar() {
       {error ? <StatusBanner tipo="Error" title="No se pudo terminar" message={error} /> : null}
       <PhotoRow title="Antes (opcional)" keys={photos.before} max={DEMO_EVIDENCE_KEYS.before.length} onAdd={() => add('before')} onRemove={(k) => remove('before', k)} />
       <PhotoRow title="Después" keys={photos.after} max={DEMO_EVIDENCE_KEYS.after.length} onAdd={() => add('after')} onRemove={(k) => remove('after', k)} />
+      <TextField
+        label="Nota para el cliente (opcional)"
+        value={note}
+        onChangeText={setNote}
+        placeholder="Por ejemplo: el limonero necesita abono el próximo mes."
+        multiline
+        maxLength={MAX_PROVIDER_NOTE_LENGTH}
+        helper="Queda en el historial del jardín. No escribas números de teléfono."
+      />
     </FooterLayout>
   );
 }

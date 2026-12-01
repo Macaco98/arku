@@ -1,6 +1,6 @@
-import type { ProviderProfile } from '@arku/domain';
+import { isFullyVerified, VERIFICATION_CHECKS, VERIFICATION_ORDER, type ProviderProfile } from '@arku/domain';
 import { color, elevation, radius, space } from '@arku/ui';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { dayMonth, shortDate } from './format';
 import { AppText } from './AppText';
 import { Chip } from './Chip';
@@ -10,9 +10,16 @@ import { providerName } from './ProviderCard';
 import { RatingStars } from './RatingStars';
 import { ReviewCard } from './ReviewCard';
 
+interface Props {
+  profile: ProviderProfile;
+  /** Con esto aparece el botón de favorito. */
+  onToggleFavorite?: () => void;
+}
+
 /** C12 · Perfil del profesional: verificación, experiencia, presentación y reseñas. */
-export function ProviderProfileView({ profile }: { profile: ProviderProfile }) {
-  const { provider, rating, reviews, servedHere, lastVisitDate } = profile;
+export function ProviderProfileView({ profile, onToggleFavorite }: Props) {
+  const { provider, rating, reviews, servedHere, lastVisitDate, favorite } = profile;
+  const verified = !!provider.verifiedAt && isFullyVerified(provider);
   return (
     <View style={styles.wrap}>
       <View style={styles.header}>
@@ -21,13 +28,28 @@ export function ProviderProfileView({ profile }: { profile: ProviderProfile }) {
           {providerName(provider)}
         </AppText>
         <RatingStars rating={rating} large />
-        {provider.verifiedAt ? (
+        {verified ? (
           <View style={styles.verified}>
             <Icon name="shield" size={16} color={color['text/brand']} />
             <AppText variant="Caption/12" tone="brand">
-              Identidad verificada por Arku · {shortDate(provider.verifiedAt)}
+              Verificado por Arku · {shortDate(provider.verifiedAt!)}
             </AppText>
           </View>
+        ) : null}
+        {onToggleFavorite ? (
+          <Pressable
+            onPress={onToggleFavorite}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: !!favorite }}
+            accessibilityLabel="Favorito"
+            hitSlop={8}
+            style={[styles.favorite, favorite && styles.favoriteOn]}
+          >
+            <Icon name="heart" size={18} color={color[favorite ? 'text/on-brand' : 'text/brand']} filled={favorite} />
+            <AppText variant="Label/14" tone={favorite ? 'on-brand' : 'brand'}>
+              {favorite ? 'En tus favoritos' : 'Agregar a favoritos'}
+            </AppText>
+          </Pressable>
         ) : null}
       </View>
 
@@ -53,6 +75,27 @@ export function ProviderProfileView({ profile }: { profile: ProviderProfile }) {
         />
         <Stat value={String(rating.count)} label={rating.count === 1 ? 'reseña' : 'reseñas'} />
       </View>
+
+      {verified ? (
+        <View style={styles.section}>
+          <AppText variant="Title/20" tone="primary" accessibilityRole="header">
+            Lo que verificó Arku
+          </AppText>
+          <View style={styles.checks}>
+            {VERIFICATION_ORDER.map((c) => (
+              <View key={c} style={styles.check}>
+                <Icon name="check" size={16} color={color['text/brand']} />
+                <AppText variant="Body/14" tone="primary">
+                  {VERIFICATION_CHECKS[c]}
+                </AppText>
+              </View>
+            ))}
+          </View>
+          <AppText variant="Caption/12" tone="secondary">
+            Arku entrevista en persona a cada profesional antes de activarlo.
+          </AppText>
+        </View>
+      ) : null}
 
       <View style={styles.section}>
         <AppText variant="Title/20" tone="primary" accessibilityRole="header">
@@ -106,6 +149,19 @@ const styles = StyleSheet.create({
   center: { textAlign: 'center' },
   header: { alignItems: 'center', gap: space.sm, paddingTop: space.md },
   verified: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  favorite: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    minHeight: 44,
+    paddingHorizontal: space.md,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: color['action/primary'],
+  },
+  favoriteOn: { backgroundColor: color['action/primary'] },
+  checks: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.sm },
+  check: { flexDirection: 'row', alignItems: 'center', gap: space.xs, width: '50%' },
   visited: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.md, backgroundColor: color['bg/brand-soft'] },
   stats: {
     flexDirection: 'row',

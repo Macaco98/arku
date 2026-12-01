@@ -1,4 +1,4 @@
-import type { Provider, Rating, Review } from './booking';
+import { VERIFICATION_ORDER, type Provider, type Rating, type Review } from './booking';
 import type { BookingRepositories } from './booking-service';
 
 /**
@@ -6,10 +6,14 @@ import type { BookingRepositories } from './booking-service';
  * verificaciones reales: Arku crea los perfiles después de la verificación presencial.
  */
 const ALL_WEEK = [1, 2, 3, 4, 5, 6];
+const ALL_CHECKS = [...VERIFICATION_ORDER];
 
 export const DEMO_PROVIDERS: Provider[] = [
   {
     id: 'demo-pro-carlos',
+    idLast4: '4521',
+    vehicle: 'Camioneta blanca · PBX-1234',
+    verification: ALL_CHECKS,
     firstName: 'Carlos',
     phone: '0990000001',
     lastName: 'Mendoza',
@@ -26,6 +30,9 @@ export const DEMO_PROVIDERS: Provider[] = [
   },
   {
     id: 'demo-pro-rosa',
+    idLast4: '7730',
+    vehicle: 'Moto roja · IB-482C',
+    verification: ALL_CHECKS,
     firstName: 'Rosa',
     phone: '0990000002',
     lastName: 'Quishpe',
@@ -42,6 +49,9 @@ export const DEMO_PROVIDERS: Provider[] = [
   },
   {
     id: 'demo-pro-luis',
+    idLast4: '1964',
+    vehicle: 'Camión pequeño azul · PCC-5521',
+    verification: ALL_CHECKS,
     firstName: 'Luis',
     phone: '0990000003',
     lastName: 'Guamán',
@@ -58,6 +68,9 @@ export const DEMO_PROVIDERS: Provider[] = [
   },
   {
     id: 'demo-pro-jorge',
+    idLast4: '3307',
+    vehicle: 'Camioneta gris · PDA-0912',
+    verification: ALL_CHECKS,
     firstName: 'Jorge',
     phone: '0990000004',
     lastName: 'Andrade',
@@ -74,6 +87,9 @@ export const DEMO_PROVIDERS: Provider[] = [
   },
   {
     id: 'demo-pro-diego',
+    idLast4: '8845',
+    vehicle: 'Auto plateado · PBT-7740',
+    verification: ALL_CHECKS,
     firstName: 'Diego',
     phone: '0990000005',
     lastName: 'Sánchez',
@@ -125,8 +141,10 @@ export async function seedDemoProviders(repos: BookingRepositories) {
   const existing = new Set((await repos.providers.list()).map((p) => p.id));
   const saved = new Map((await repos.providers.list()).map((p) => [p.id, p]));
   for (const p of DEMO_PROVIDERS) {
-    // Los datos guardados antes de Arku Pro no tenían celular.
-    if (!existing.has(p.id) || !saved.get(p.id)?.phone) await repos.providers.save({ ...saved.get(p.id), ...p });
+    // Los datos guardados antes no tenían celular, verificación ni vehículo.
+    const old = saved.get(p.id);
+    if (!existing.has(p.id) || !old?.phone) await repos.providers.save({ ...old, ...p });
+    else if (!old.verification) await repos.providers.save({ ...old, verification: p.verification, idLast4: p.idLast4, vehicle: p.vehicle });
   }
   const reviews = new Set((await repos.reviews.list()).map((x) => x.id));
   for (const x of DEMO_REVIEWS) if (!reviews.has(x.id)) await repos.reviews.save(x);

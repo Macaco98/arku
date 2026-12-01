@@ -1,11 +1,12 @@
-import { determineQuoteRoute, formatUSD, SIZE_BAND_LABELS, type Address, type Garden, type Quote } from '@arku/domain';
+import { determineQuoteRoute, formatUSD, SIZE_BAND_LABELS, type Address, type Garden, type GardenLogEntry, type Quote } from '@arku/domain';
 import { color, radius, space, touchMin } from '@arku/ui';
 import { Image } from 'expo-image';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText, Chip, EmptyState, GardenPhoto, Icon, type IconName, LoadingSkeleton, PrimaryButton, SecondaryButton, SIZE_NAMES, Toast } from '@arku/app-ui';
+import { AppText, Chip, dayMonth, EmptyState, GardenPhoto, Icon, type IconName, LoadingSkeleton, PrimaryButton, SecondaryButton, SIZE_NAMES, Toast } from '@arku/app-ui';
+import { EvidencePhoto } from '../../../components/EvidencePhoto';
 import { photoCountLabel } from '../../../components/GardenCard';
 import { useCustomer, useServices } from '../../../services';
 import { takeFlash } from '../../../services/flash';
@@ -16,6 +17,8 @@ interface Loaded {
   garden: Garden;
   address: Address;
   quote?: Quote;
+  /** Bitácora: visitas terminadas, la más reciente primero. */
+  log: GardenLogEntry[];
 }
 
 function quoteSummary(q: Quote) {
@@ -40,7 +43,7 @@ export default function DetalleJardin() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const customer = useCustomer();
-  const { gardens: service } = useServices();
+  const { gardens: service, bookings } = useServices();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [data, setData] = useState<Loaded>();
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -50,13 +53,13 @@ export default function DetalleJardin() {
   const load = useCallback(async () => {
     try {
       const { garden, address } = await service.getGarden(customer.id, id);
-      const quote = await service.latestQuote(customer.id, id);
-      setData({ garden, address, quote });
+      const [quote, log] = await Promise.all([service.latestQuote(customer.id, id), bookings.gardenLog(customer.id, id).catch(() => [])]);
+      setData({ garden, address, quote, log });
       setStatus('ready');
     } catch {
       setStatus('error');
     }
-  }, [service, customer.id, id]);
+  }, [service, bookings, customer.id, id]);
 
   useFocusEffect(
     useCallback(() => {
@@ -168,6 +171,43 @@ export default function DetalleJardin() {
             />
           ) : null}
         </View>
+
+        <View style={styles.log}>
+          <AppText variant="Title/20" tone="primary" accessibilityRole="header">
+            Historial de visitas
+          </AppText>
+          {data.log.length ? (
+            data.log.map((v) => (
+              <Pressable
+                key={v.bookingId}
+                onPress={() => router.push({ pathname: '/reserva/[id]', params: { id: v.bookingId } })}
+                accessibilityRole="button"
+                accessibilityLabel={`Visita del ${dayMonth(v.date)} con ${v.providerName}${v.isRedo ? ', garantía' : ''}`}
+                style={({ pressed }) => [styles.visit, pressed && { backgroundColor: color['bg/subtle'] }]}
+              >
+                {v.afterPhotos[0] ? (
+                  <View style={styles.thumb}>
+                    <EvidencePhoto storageKey={v.afterPhotos[0]} height={64} />
+                  </View>
+                ) : null}
+                <View style={styles.flex}>
+                  <AppText variant="Label/14" tone="primary">
+                    {dayMonth(v.date)} · {v.providerName}
+                  </AppText>
+                  {v.isRedo ? <Chip label="Garantía" tone="marca" icon="shield" /> : null}
+                  <AppText variant="Body/14" tone={v.note ? 'body' : 'secondary'}>
+                    {v.note ?? 'Sin nota del profesional.'}
+                  </AppText>
+                </View>
+                <Icon name="chevron-right" size={20} color={color['text/secondary']} />
+              </Pressable>
+            ))
+          ) : (
+            <AppText variant="Body/14" tone="secondary">
+              Aquí verás la fecha, las fotos y las notas del profesional de cada visita.
+            </AppText>
+          )}
+        </View>
       </ScrollView>
       {toast ? <Toast icon="check" message={toast} bottom={170} /> : null}
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, space.lg) }]}>
@@ -223,6 +263,18 @@ function Row({
 }
 
 const styles = StyleSheet.create({
+  log: { gap: space.sm },
+  visit: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    padding: space.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: color['border/default'],
+    backgroundColor: color['bg/surface'],
+  },
+  thumb: { width: 64 },
   flex: { flex: 1 },
   content: { padding: space.xl, paddingTop: space.sm, gap: space.lg },
   headerAction: { minHeight: touchMin, justifyContent: 'center', paddingHorizontal: space.sm },

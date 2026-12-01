@@ -7,7 +7,7 @@ import { setRebookProvider } from '../../services/reserva';
 export default function Profesional() {
   const router = useRouter();
   const { id, direccion } = useLocalSearchParams<{ id: string; direccion?: string }>();
-  const { profile, status, retry } = useProviderProfile(id, direccion);
+  const { profile, status, retry, toggleFavorite } = useProviderProfile(id, direccion);
 
   if (status === 'error') {
     return (
@@ -37,7 +37,7 @@ export default function Profesional() {
         ) : undefined
       }
     >
-      <ProviderProfileView profile={profile} />
+      <ProviderProfileView profile={profile} onToggleFavorite={toggleFavorite} />
     </FooterLayout>
   );
 }

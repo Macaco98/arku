@@ -28,7 +28,7 @@ interface Props {
 
 /** Componente ProviderCard: profesional con calificación, verificación y «Ya vino a tu casa». */
 export function ProviderCard({ card, selected, onPress, onProfile }: Props) {
-  const { provider, rating, servedHere, lastVisitDate } = card;
+  const { provider, rating, servedHere, lastVisitDate, favorite } = card;
   const selectable = selected !== undefined;
   return (
     <View
@@ -41,7 +41,7 @@ export function ProviderCard({ card, selected, onPress, onProfile }: Props) {
         onPress={onPress}
         accessibilityRole={selectable ? 'radio' : 'button'}
         accessibilityState={selectable ? { selected, checked: selected } : undefined}
-        accessibilityLabel={`${providerName(provider)}. ${servedHere ? 'Ya vino a tu casa. ' : ''}${experienceLabel(provider)}`}
+        accessibilityLabel={`${providerName(provider)}. ${favorite ? 'Favorito. ' : ''}${servedHere ? 'Ya vino a tu casa. ' : ''}${experienceLabel(provider)}`}
         style={styles.main}
       >
         <ProviderAvatar provider={provider} />
@@ -54,6 +54,7 @@ export function ProviderCard({ card, selected, onPress, onProfile }: Props) {
             {experienceLabel(provider)}
           </AppText>
           <View style={styles.chips}>
+            {favorite ? <Chip label="Favorito" tone="marca" icon="heart" /> : null}
             {servedHere ? <Chip label={lastVisitDate ? `Ya vino a tu casa · ${dayMonth(lastVisitDate)}` : 'Ya vino a tu casa'} tone="marca" icon="home" /> : null}
             {provider.verifiedAt ? <Chip label="Verificado por Arku" icon="shield" /> : null}
           </View>

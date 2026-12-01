@@ -1,7 +1,7 @@
 import { type Booking, type DayAvailability, type ServiceWindow } from '@arku/domain';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { AppText, EmptyState, FooterLayout, LoadingSkeleton, PrimaryButton, SlotPicker, StatusBanner, whenLabel } from '@arku/app-ui';
+import { AppText, ChoiceChip, EmptyState, FooterLayout, LoadingSkeleton, PrimaryButton, SlotPicker, StatusBanner, whenLabel } from '@arku/app-ui';
 import { useCustomer, useServices } from '../../../services';
 
 /** C41 · Proponer otro día al profesional, como respuesta a su propuesta de horario. */
@@ -16,6 +16,7 @@ export default function ProponerDia() {
   const [days, setDays] = useState<DayAvailability[]>();
   const [date, setDate] = useState<string>();
   const [window, setWindow] = useState<ServiceWindow>();
+  const [rain, setRain] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [failed, setFailed] = useState(false);
@@ -42,7 +43,7 @@ export default function ProponerDia() {
     setBusy(true);
     setError(undefined);
     try {
-      await bookings.proposeReschedule(me, id, { date, window });
+      await bookings.proposeReschedule(me, id, { date, window, reason: rain ? 'rain' : undefined });
       router.back();
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : 'No se pudo enviar. Inténtalo de nuevo.');
@@ -69,15 +70,18 @@ export default function ProponerDia() {
       ) : !days.some((d) => d.windows.some((w) => w.available)) ? (
         <EmptyState icon="calendar" title={`${name} no tiene otros horarios libres`} message="Vuelve y elige a otro profesional para tu horario original." actionLabel="Volver" onAction={() => router.back()} />
       ) : (
-        <SlotPicker
-          days={days}
-          date={date}
-          window={window}
-          onChange={(d, w) => {
-            setDate(d);
-            setWindow(w);
-          }}
-        />
+        <>
+          <ChoiceChip label="Es por lluvia" selected={rain} onPress={() => setRain(!rain)} />
+          <SlotPicker
+            days={days}
+            date={date}
+            window={window}
+            onChange={(d, w) => {
+              setDate(d);
+              setWindow(w);
+            }}
+          />
+        </>
       )}
     </FooterLayout>
   );

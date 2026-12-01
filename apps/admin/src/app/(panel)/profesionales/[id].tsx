@@ -1,4 +1,4 @@
-import { WINDOW_INFO, type ServiceWindow } from '@arku/domain';
+import { VERIFICATION_CHECKS, VERIFICATION_ORDER, WINDOW_INFO, type ServiceWindow, type VerificationCheck } from '@arku/domain';
 import { space } from '@arku/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -21,9 +21,12 @@ interface Form {
   windows: ServiceWindow[];
   verified: boolean;
   active: boolean;
+  checks: VerificationCheck[];
+  idLast4: string;
+  vehicle: string;
 }
 
-const EMPTY: Form = { firstName: '', lastName: '', phone: '', bio: '', years: '', zones: [], days: [1, 2, 3, 4, 5], windows: ['manana', 'tarde'], verified: false, active: false };
+const EMPTY: Form = { firstName: '', lastName: '', phone: '', bio: '', years: '', zones: [], days: [1, 2, 3, 4, 5], windows: ['manana', 'tarde'], verified: false, active: false, checks: [], idLast4: '', vehicle: '' };
 
 /** A06 · Alta o edición de un profesional. */
 export default function Profesional() {
@@ -42,7 +45,7 @@ export default function Profesional() {
     if (isNew) return;
     admin.getProvider(id).then(
       ({ provider: p, rating, monthJobs, monthPayCents, upcomingJobs }) => {
-        setForm({ firstName: p.firstName, lastName: p.lastName, phone: p.phone ?? '', bio: p.bio, years: String(p.yearsExperience), zones: p.coverageZoneIds, days: p.workDays, windows: p.windows, verified: !!p.verifiedAt, active: p.active });
+        setForm({ firstName: p.firstName, lastName: p.lastName, phone: p.phone ?? '', bio: p.bio, years: String(p.yearsExperience), zones: p.coverageZoneIds, days: p.workDays, windows: p.windows, verified: !!p.verifiedAt, active: p.active, checks: p.verification ?? [], idLast4: p.idLast4 ?? '', vehicle: p.vehicle ?? '' });
         setStats(`${rating.count ? `${rating.average.toFixed(1).replace('.', ',')} ★ en ${rating.count} reseñas` : 'Sin reseñas todavía'} · ${upcomingJobs} por hacer · este mes ${monthJobs} ${monthJobs === 1 ? 'jardín' : 'jardines'}, recibe ${money(monthPayCents)}`);
       },
       () => setError('No encontramos a este profesional.'),
@@ -75,6 +78,9 @@ export default function Profesional() {
         windows: form.windows,
         verified: form.verified,
         active: form.active && form.verified,
+        verification: form.checks,
+        idLast4: form.idLast4,
+        vehicle: form.vehicle,
       });
       if (isNew) router.replace(`/profesionales/${saved.id}`);
       setToast(isNew ? `Agregamos a ${saved.firstName}.` : 'Cambios guardados.');
@@ -105,6 +111,12 @@ export default function Profesional() {
           </View>
           <View style={styles.cell}>
             <TextField label="Años de experiencia" keyboardType="number-pad" value={form.years} onChangeText={(v) => set('years', v.replace(/\D/g, '').slice(0, 2))} />
+          </View>
+          <View style={styles.cell}>
+            <TextField label="Cédula: últimos 4 dígitos" keyboardType="number-pad" value={form.idLast4} onChangeText={(v) => set('idLast4', v.replace(/\D/g, '').slice(0, 4))} helper="Los ve quien abre la puerta, para reconocerlo." />
+          </View>
+          <View style={styles.cell}>
+            <TextField label="Vehículo" placeholder="Ej.: Camioneta blanca · PBX-1234" value={form.vehicle} onChangeText={(v) => set('vehicle', v.slice(0, 60))} helper="Opcional. Ayuda al guardia a reconocerlo." />
           </View>
         </View>
         <TextField label="Presentación (la ve el cliente)" placeholder="Ej.: Jardinero en Cumbayá desde 2016, especialista en poda." value={form.bio} onChangeText={(v) => set('bio', v)} multiline maxLength={300} />
@@ -140,9 +152,38 @@ export default function Profesional() {
         </AppText>
       </Card>
 
+      <Card title="Verificación presencial">
+        <View style={styles.chips}>
+          {VERIFICATION_ORDER.map((c) => (
+            <ChoiceChip
+              key={c}
+              label={VERIFICATION_CHECKS[c]}
+              selected={form.checks.includes(c)}
+              onPress={() => {
+                const checks = toggle(form.checks, c);
+                // Si falta una comprobación, deja de estar verificado y activo.
+                const complete = VERIFICATION_ORDER.every((x) => checks.includes(x));
+                setForm({ ...form, checks, verified: complete && form.verified, active: complete && form.active });
+              }}
+            />
+          ))}
+        </View>
+        <AppText variant="Caption/12" tone="secondary">
+          Marca lo que ya revisaste en persona. El cliente ve esta lista en el perfil. Con las seis, puedes marcarlo como verificado.
+        </AppText>
+      </Card>
+
       <Card title="Acceso a Arku Pro">
         <View style={styles.chips}>
-          <ChoiceChip label="Verificado por Arku" selected={form.verified} onPress={() => setForm({ ...form, verified: !form.verified, active: form.verified ? false : form.active })} />
+          <ChoiceChip
+            label="Verificado por Arku"
+            selected={form.verified}
+            onPress={() =>
+              !form.verified && !VERIFICATION_ORDER.every((c) => form.checks.includes(c))
+                ? setError('Completa las seis comprobaciones de la verificación presencial antes de marcarlo como verificado.')
+                : setForm({ ...form, verified: !form.verified, active: form.verified ? false : form.active })
+            }
+          />
           <ChoiceChip label="Activo" selected={form.active && form.verified} onPress={() => (!form.verified ? setError('Primero márcalo como verificado: hiciste la visita y revisaste sus documentos.') : form.active && !isNew ? setConfirmOff(true) : set('active', !form.active))} />
         </View>
         <AppText variant="Caption/12" tone="secondary">
