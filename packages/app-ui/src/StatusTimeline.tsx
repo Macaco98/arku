@@ -3,9 +3,9 @@ import { StyleSheet, View } from 'react-native';
 import { AppText } from './AppText';
 import { Icon } from './Icon';
 
-const STEPS = ['Confirmada', 'En camino', 'Llegó', 'Trabajando', 'Terminado'] as const;
+const STEPS = ['Confirmada', 'En ruta', 'Llegó', 'Trabajando', 'Terminado'] as const;
 
-/** Componente StatusTimeline de Figma: Confirmada → En camino → Llegó → Trabajando → Terminado. */
+/** Componente StatusTimeline de Figma: Confirmada → En ruta → Llegó → Trabajando → Terminado. */
 export function StatusTimeline({ current }: { current: number }) {
   return (
     <View style={styles.timeline} accessibilityLabel={`Estado: ${STEPS[current]}`}>

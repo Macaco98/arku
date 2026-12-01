@@ -10,7 +10,7 @@ export function PayBox({ job }: { job: ProviderJob }) {
     <View style={styles.box} accessibilityLabel={`Ganas ${formatUSD(job.payCents)} por este trabajo`}>
       <View style={styles.flex}>
         <AppText variant="Label/14" tone="on-brand">
-          Ganas por este trabajo
+          Tu pago
         </AppText>
         <AppText variant="Caption/12" tone="on-brand" style={styles.soft}>
           {tip ? `Incluye ${formatUSD(tip)} de propina. ` : ''}Arku te paga después de que terminas el trabajo.
