@@ -39,6 +39,17 @@ export const FIXTURE_COVERAGE_ZONES: CoverageZone[] = [
     ],
   },
   {
+    // Barrio de Cumbayá, en la ladera hacia Lumbisí. Dentro del rectángulo de Cumbayá: gana por ser más pequeño.
+    id: 'zone-miravalle',
+    name: 'Miravalle',
+    polygon: [
+      [-78.45, -0.225],
+      [-78.435, -0.225],
+      [-78.435, -0.205],
+      [-78.45, -0.205],
+    ],
+  },
+  {
     id: 'zone-tumbaco',
     name: 'Tumbaco',
     polygon: [
@@ -48,13 +59,41 @@ export const FIXTURE_COVERAGE_ZONES: CoverageZone[] = [
       [-78.415, -0.19],
     ],
   },
+  {
+    id: 'zone-puembo',
+    name: 'Puembo',
+    polygon: [
+      [-78.37, -0.21],
+      [-78.33, -0.21],
+      [-78.33, -0.15],
+      [-78.37, -0.15],
+    ],
+  },
 ];
+
+/** Área aproximada del polígono, para que un barrio dentro de una parroquia (Miravalle en Cumbayá) gane. */
+function polygonArea(polygon: [number, number][]) {
+  let sum = 0;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) sum += (polygon[j]![0] + polygon[i]![0]) * (polygon[j]![1] - polygon[i]![1]);
+  return Math.abs(sum / 2);
+}
+
+/** La zona que contiene el punto, la más pequeña si hay varias. */
+export function zoneAt(point: Coordinates, zones: CoverageZone[]): CoverageZone | undefined {
+  return zones.filter((z) => pointInPolygon(point, z.polygon)).sort((a, b) => polygonArea(a.polygon) - polygonArea(b.polygon))[0];
+}
+
+/** «Cumbayá, Miravalle, Tumbaco y Puembo». */
+export function zoneNames(zones: CoverageZone[] = FIXTURE_COVERAGE_ZONES) {
+  const names = zones.map((z) => z.name);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}` : (names[0] ?? '');
+}
 
 export class FixtureCoverageService implements CoverageService {
   constructor(private readonly zones: CoverageZone[] = FIXTURE_COVERAGE_ZONES) {}
 
   async check(point: Coordinates): Promise<CoverageResult> {
-    const zone = this.zones.find((z) => pointInPolygon(point, z.polygon));
+    const zone = zoneAt(point, this.zones);
     return zone ? { covered: true, zone } : { covered: false };
   }
 }

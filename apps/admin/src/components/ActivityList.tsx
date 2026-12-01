@@ -19,6 +19,7 @@ const HREF: Record<ActivityTargetKind, (id: string) => Href> = {
   application: (id) => `/postulaciones/${id}`,
   team: () => '/equipo',
   payouts: () => '/pagos',
+  settings: () => '/precios',
 };
 
 /**

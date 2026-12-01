@@ -1,4 +1,4 @@
-import { addressFieldErrors, gardenInputSchema } from '@arku/domain';
+import { addressFieldErrors, gardenInputSchema, zoneNames } from '@arku/domain';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { AddressFields } from '../../components/AddressFields';
@@ -30,7 +30,7 @@ export function DireccionForm() {
       step={1}
       stepLabel="Dirección"
       title="¿Dónde está tu jardín?"
-      subtitle="Por ahora atendemos Cumbayá y Tumbaco."
+      subtitle={`Por ahora atendemos ${zoneNames()}.`}
       footer={<PrimaryButton label="Continuar" onPress={onContinue} disabled={busy} />}
     >
       <TextField

@@ -102,6 +102,8 @@ export interface PricingRule {
   tariffs: ProviderTariff[];
   /** true mientras los precios sean de demostración. */
   isDemo: boolean;
+  /** Lo que recibe el profesional por tamaño, del que sale la tarifa al cliente. */
+  providerTariffs?: Partial<Record<SizeBand, Cents>>;
 }
 
 export type QuoteStatus =
@@ -126,6 +128,8 @@ export interface QuotePrice {
   tariffCents: Cents;
   minimumCents: Cents;
   baseCents: Cents;
+  /** Lo que recibe el profesional con las tarifas vigentes al cotizar. Sin esto se calcula desde el precio. */
+  providerCents?: Cents;
   pricingVersion: string;
   isDemo: boolean;
 }

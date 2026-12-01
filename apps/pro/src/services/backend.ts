@@ -2,8 +2,7 @@ import {
   BookingService,
   createDevBookingRepositories,
   createDevRepositories,
-  DEMO_PRICING,
-  FixtureCoverageService,
+  settingsSources,
   GardenService,
   seedDemoProviders,
 } from '@arku/domain';
@@ -19,14 +18,13 @@ export function createProBookings(): BookingService {
   let seq = 0;
   const newId = () => `${Date.now().toString(36)}-p${(seq++).toString(36)}`;
   const now = () => new Date();
+  const repos = createDevBookingRepositories(AsyncStorage);
   const gardens = new GardenService({
     repos: createDevRepositories(AsyncStorage),
-    coverage: new FixtureCoverageService(),
-    pricing: DEMO_PRICING,
+    ...settingsSources(repos.settings),
     newId,
     now,
   });
-  const repos = createDevBookingRepositories(AsyncStorage);
   const ready = seedDemoProviders(repos);
   // Cada lectura espera a que los profesionales de ejemplo estén cargados.
   const waitFor = <T extends object>(repo: T): T =>

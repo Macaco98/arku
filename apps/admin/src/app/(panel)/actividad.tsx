@@ -8,7 +8,7 @@ import { Card, Page, Tabs } from '../../components/ui';
 import { useAdmin, useLive } from '../../services';
 
 type AreaFilter = ActivityArea | 'all';
-const AREAS: AreaFilter[] = ['all', 'bookings', 'providers', 'applications', 'payouts', 'access'];
+const AREAS: AreaFilter[] = ['all', 'bookings', 'providers', 'applications', 'payouts', 'settings', 'access'];
 
 /** A15 · Actividad: qué hizo cada persona del equipo y cuándo. Nadie lo puede editar ni borrar. */
 export default function Actividad() {

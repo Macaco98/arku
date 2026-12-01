@@ -15,6 +15,7 @@ export const DEMO_PRICING: PricingRule = {
   arkuMinimumCents: 4500,
   isDemo: false,
   tariffs: (['S', 'M', 'L', 'XL'] as const).map((sizeBand) => ({ sizeBand, amountCents: clientPriceFromProvider(PROVIDER_TARIFFS_CENTS[sizeBand]) })),
+  providerTariffs: PROVIDER_TARIFFS_CENTS,
 };
 
 /** Lo que recibe el profesional por una reserva: su tarifa si el precio salió de ella; si no, el precio sin el 10 %. */

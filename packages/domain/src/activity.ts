@@ -7,7 +7,7 @@
 import type { ISODate } from './types';
 
 /** De qué trata cada registro; sirve para filtrar. */
-export type ActivityArea = 'access' | 'providers' | 'applications' | 'bookings' | 'payouts';
+export type ActivityArea = 'access' | 'providers' | 'applications' | 'bookings' | 'payouts' | 'settings';
 
 export const ACTIVITY_AREAS: Record<ActivityArea, string> = {
   bookings: 'Reservas',
@@ -15,10 +15,11 @@ export const ACTIVITY_AREAS: Record<ActivityArea, string> = {
   applications: 'Postulaciones',
   payouts: 'Pagos',
   access: 'Equipo y acceso',
+  settings: 'Precios y zonas',
 };
 
 /** Lo que cambió: para abrir su ficha desde el registro. */
-export type ActivityTargetKind = 'booking' | 'provider' | 'application' | 'team' | 'payouts';
+export type ActivityTargetKind = 'booking' | 'provider' | 'application' | 'team' | 'payouts' | 'settings';
 
 export interface ActivityEntry {
   id: string;

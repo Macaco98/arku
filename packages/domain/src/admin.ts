@@ -19,6 +19,8 @@ import type { BookingRepositories, BookingService } from './booking-service';
 import { approvalBlockers, INTERVIEW_PLACES, isOpenApplication, MAX_APPLICATION_NOTE, REFERENCES_REQUIRED, type Interview, type ProviderApplication } from './applications';
 import { assertCan, PermissionError, emailError, memberName, normalizeEmail, TEAM_ROLES, type TeamAuthService, type TeamMember, type TeamRole } from './team';
 import { FIXTURE_COVERAGE_ZONES } from './coverage';
+import { clientPriceFromProvider } from './booking';
+import { FIXED_SIZE_BANDS, loadSettings, providerTariffErrors, zonesWithStatus, type FixedSizeBand, type ServiceSettings } from './settings';
 import { filterActivity, MAX_ACTIVITY_DETAIL, type ActivityArea, type ActivityEntry, type ActivityFilter, type ActivityTargetKind } from './activity';
 import { formatUSD } from './money';
 import {
@@ -295,6 +297,49 @@ export class AdminService {
 
   listZones(): CoverageZone[] {
     return this.zones;
+  }
+
+  // ── Precios y zonas (A16) ──
+
+  /** Tarifas del profesional, lo que paga el cliente y cada zona con si está encendida. */
+  async getSettings() {
+    const settings = await loadSettings(this.deps.bookingRepos.settings);
+    const providers = await this.deps.bookingRepos.providers.list();
+    return {
+      settings,
+      prices: FIXED_SIZE_BANDS.map((band) => ({ band, providerCents: settings.providerTariffsCents[band], clientCents: clientPriceFromProvider(settings.providerTariffsCents[band]) })),
+      zones: zonesWithStatus(settings, this.zones).map(({ zone, active }) => ({ zone, active, providers: providers.filter((p) => p.active && p.coverageZoneIds.includes(zone.id)).length })),
+    };
+  }
+
+  /** Cambia lo que recibe el profesional por S, M y L. Vale para las cotizaciones nuevas. */
+  async saveProviderTariffs(tariffs: Record<FixedSizeBand, Cents>): Promise<ServiceSettings> {
+    assertCan(this.deps.actor, 'editSettings');
+    const first = Object.values(providerTariffErrors(tariffs))[0];
+    if (first) throw new Error(first);
+    const current = await loadSettings(this.deps.bookingRepos.settings);
+    const changed = FIXED_SIZE_BANDS.filter((b) => current.providerTariffsCents[b] !== tariffs[b]);
+    if (!changed.length) return current;
+    const saved = await this.deps.bookingRepos.settings.save({ ...current, providerTariffsCents: { S: tariffs.S, M: tariffs.M, L: tariffs.L }, updatedAt: this.deps.now().toISOString(), updatedBy: this.actorName });
+    const line = (b: FixedSizeBand) => `${b}: ${formatUSD(current.providerTariffsCents[b])} → ${formatUSD(tariffs[b])} (cliente ${formatUSD(clientPriceFromProvider(tariffs[b]))})`;
+    await this.log('settings', 'Cambió lo que recibe el profesional por jardín', { kind: 'settings', id: 'prices' }, changed.map(line).join(' · '));
+    return saved;
+  }
+
+  /** Enciende o apaga una zona. Apagada, no acepta direcciones ni postulaciones nuevas. */
+  async setZoneActive(zoneId: string, active: boolean): Promise<ServiceSettings> {
+    assertCan(this.deps.actor, 'editSettings');
+    const zone = this.zones.find((z) => z.id === zoneId);
+    if (!zone) throw new NotFoundError('Zona');
+    const current = await loadSettings(this.deps.bookingRepos.settings);
+    const inactive = new Set(current.inactiveZoneIds);
+    if (active === !inactive.has(zoneId)) return current;
+    if (!active && this.zones.every((z) => z.id === zoneId || inactive.has(z.id))) throw new Error('Arku necesita al menos una zona encendida.');
+    if (active) inactive.delete(zoneId);
+    else inactive.add(zoneId);
+    const saved = await this.deps.bookingRepos.settings.save({ ...current, inactiveZoneIds: [...inactive], updatedAt: this.deps.now().toISOString(), updatedBy: this.actorName });
+    await this.log('settings', active ? `Encendió la zona ${zone.name}` : `Apagó la zona ${zone.name}`, { kind: 'settings', id: 'zones' });
+    return saved;
   }
 
   async overview(): Promise<AdminOverview> {

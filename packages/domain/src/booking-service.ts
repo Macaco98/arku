@@ -69,7 +69,7 @@ import {
 } from './booking';
 import { NotFoundError } from './garden-service';
 import { applicationErrors, DOCUMENT_ORDER, INTERVIEW_PLACES, isOpenApplication, MAX_APPLICATION_ABOUT, REAPPLY_DAYS, type ApplicationInput, type ProviderApplication } from './applications';
-import { FIXTURE_COVERAGE_ZONES } from './coverage';
+import { activeZones, loadSettings, type ServiceSettings } from './settings';
 import type { TeamMember } from './team';
 import { providerPriceForQuote } from './pricing-demo';
 import type { PaymentCard, PaymentService } from './payments';
@@ -77,7 +77,7 @@ import type { ActivityEntry } from './activity';
 import { accountLabel, chargeId, chargesForBooking, chargeStatus, jobPayoutStatus, type ChargeStatus, type PayoutAccount, type ProviderCharge, type ProviderPayout, type ProviderPayoutSummary } from './payouts';
 import { assertCents, formatUSD } from './money';
 import { StorageRepository, type KeyValueStorage, type Repository } from './repositories';
-import type { Address, Cents, Customer, Garden, Quote } from './types';
+import type { Address, Cents, CoverageZone, Customer, Garden, Quote } from './types';
 
 export interface BookingRepositories {
   providers: Repository<Provider>;
@@ -101,6 +101,8 @@ export interface BookingRepositories {
   payoutAccounts: Repository<PayoutAccount>;
   /** Registro de lo que hizo el equipo en Arku Admin. En el piloto solo lo escribe el servidor. */
   activity: Repository<ActivityEntry>;
+  /** Precios y zonas que el equipo cambia en Arku Admin (un solo registro, id «current»). */
+  settings: Repository<ServiceSettings>;
 }
 
 /** El cliente marcó a un profesional como favorito. `id` = `${customerId}:${providerId}`. */
@@ -129,6 +131,7 @@ export function createDevBookingRepositories(storage: KeyValueStorage): BookingR
     payouts: new StorageRepository<ProviderPayout>(storage, `${PREFIX}.payouts`),
     payoutAccounts: new StorageRepository<PayoutAccount>(storage, `${PREFIX}.payoutAccounts`),
     activity: new StorageRepository<ActivityEntry>(storage, `${PREFIX}.activity`),
+    settings: new StorageRepository<ServiceSettings>(storage, `${PREFIX}.settings`),
   };
 }
 
@@ -351,7 +354,7 @@ export class BookingService {
       coverageZoneId: address.coverageZoneId,
       snapshot: quote.snapshot,
       priceCents: quote.price.baseCents,
-      providerPriceCents: providerPriceForQuote(quote.snapshot.sizeBand, quote.price.baseCents),
+      providerPriceCents: quote.price.providerCents ?? providerPriceForQuote(quote.snapshot.sizeBand, quote.price.baseCents),
       isDemoPrice: quote.price.isDemo,
       date: input.date,
       window: input.window,
@@ -490,8 +493,13 @@ export class BookingService {
   // ── Postulaciones (Arku Pro, sin cuenta) ──
 
   /** «Quiero trabajar con Arku»: deja sus datos para que el equipo lo llame a una entrevista. */
+  /** Zonas encendidas en el panel: donde se puede postular y registrar direcciones nuevas. */
+  async activeZones(): Promise<CoverageZone[]> {
+    return activeZones(await loadSettings(this.deps.repos.settings));
+  }
+
   async applyToWork(input: ApplicationInput): Promise<ProviderApplication> {
-    const errors = applicationErrors(input, FIXTURE_COVERAGE_ZONES.map((z) => z.id));
+    const errors = applicationErrors(input, (await this.activeZones()).map((z) => z.id));
     const first = Object.values(errors)[0];
     if (first) throw new Error(first);
     const phone = input.phone.replace(/\D/g, '');

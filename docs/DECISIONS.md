@@ -242,3 +242,11 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 - Elegido por Claude, pendiente de confirmar: la contraseña tiene al menos 8 caracteres, con letras y números, y no puede ser el correo. Después de 5 intentos fallidos seguidos, la cuenta espera 15 minutos. Si falla, el mensaje no dice si el error es el correo o la contraseña.
 - Nunca se guarda la contraseña, solo su huella con sal (en la vista previa, PBKDF2 en el navegador; en el piloto, Supabase Auth).
 - Vista previa: daniela@arku.ec (Administrador) y lucia@arku.ec (Operación), contraseña de prueba arku2026.
+
+## Precios y zonas editables (Bernardo, 2026-12-01)
+
+- Bernardo pidió agregar **Miravalle** y **Puembo** a Cumbayá y Tumbaco. Sus límites son rectángulos aproximados, como los de las otras dos zonas; los polígonos reales siguen pendientes (doc maestro §15, punto 9). Miravalle queda dentro del rectángulo de Cumbayá: cuando una dirección cae en dos zonas, gana la más pequeña.
+- Arku Admin › Precios y zonas (A16): el equipo cambia lo que recibe el profesional por S, M y L. El cliente paga eso más el 10 %, redondeado a 0 o 5; XL se reserva desde el precio de L. El cambio vale solo para cotizaciones nuevas: cada cotización guarda su precio y lo que recibe el profesional.
+- Las zonas se encienden o apagan. Una zona apagada no acepta direcciones ni postulaciones nuevas; los clientes que ya tienen una dirección ahí pueden seguir reservando. Arku necesita al menos una zona encendida. Una zona nueva necesita su límite en el mapa, así que se agrega en el código.
+- Elegido por Claude, pendiente de confirmar: solo Administrador cambia precios o zonas; Operación los ve. Cada precio va de $10 a $500 en dólares enteros, y M no puede pagar menos que S ni L menos que M. Cada cambio queda en Actividad.
+- La vista previa guarda los ajustes en el navegador. En el piloto, los guarda y los aplica el servidor (hoy la función `arku` usa las tarifas fijas).

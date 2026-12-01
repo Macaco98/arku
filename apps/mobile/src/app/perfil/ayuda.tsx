@@ -1,3 +1,4 @@
+import { zoneNames } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { AppText, InfoList } from '@arku/app-ui';
@@ -7,7 +8,7 @@ import { INCLUYE, NO_INCLUYE } from '../../services/alcance';
 const PREGUNTAS = [
   {
     q: '¿Dónde atienden?',
-    a: 'Por ahora solo en Cumbayá y Tumbaco. Al guardar una dirección te avisamos si está dentro de cobertura.',
+    a: `Por ahora solo en ${zoneNames()}. Al guardar una dirección te avisamos si está dentro de cobertura.`,
   },
   {
     q: '¿Cómo se calcula el precio?',

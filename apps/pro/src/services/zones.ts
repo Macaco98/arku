@@ -2,7 +2,7 @@ import { formatUSD, FIXTURE_COVERAGE_ZONES, type ProviderJob } from '@arku/domai
 
 /** "Cumbayá". MOCK: zonas de ejemplo, como en la app de clientes. */
 export function zoneName(zoneId: string) {
-  return FIXTURE_COVERAGE_ZONES.find((z) => z.id === zoneId)?.name ?? 'Cumbayá o Tumbaco';
+  return FIXTURE_COVERAGE_ZONES.find((z) => z.id === zoneId)?.name ?? 'sin nombre';
 }
 
 /** Lo que se muestra como lugar: el sector antes de aceptar y la dirección después. */

@@ -1,5 +1,5 @@
 import { createRemoteGardenService, type ArkuResponse, type GardenApi } from '@arku/api';
-import { createDevRepositories, DEMO_PRICING, FixtureCoverageService, GardenService } from '@arku/domain';
+import { createDevRepositories, createDevSettingsRepository, GardenService, settingsSources } from '@arku/domain';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js';
 import { Platform } from 'react-native';
@@ -30,8 +30,8 @@ function createDemoGardens(): GardenApi {
   let seq = 0;
   return new GardenService({
     repos: createDevRepositories(AsyncStorage),
-    coverage: new FixtureCoverageService(),
-    pricing: DEMO_PRICING,
+    // Precios y zonas que el equipo cambia en Arku Admin (mismas claves del dispositivo en la vista previa).
+    ...settingsSources(createDevSettingsRepository(AsyncStorage)),
     newId: () => `${Date.now().toString(36)}-${(seq++).toString(36)}`,
     now: () => new Date(),
   });
