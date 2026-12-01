@@ -7,6 +7,7 @@ import {
   FixtureCoverageService,
   GardenService,
   seedDemoProviders,
+  seedDemoTeam,
 } from '@arku/domain';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -22,7 +23,7 @@ export function createAdmin() {
   const gardenRepos = createDevRepositories(AsyncStorage);
   const gardens = new GardenService({ repos: gardenRepos, coverage: new FixtureCoverageService(), pricing: DEMO_PRICING, newId, now });
   const repos = createDevBookingRepositories(AsyncStorage);
-  const ready = seedDemoProviders(repos);
+  const ready = Promise.all([seedDemoProviders(repos), seedDemoTeam(repos)]);
   const waitFor = <T extends object>(repo: T): T =>
     new Proxy(repo, {
       get(target, prop, receiver) {
@@ -30,7 +31,7 @@ export function createAdmin() {
         return typeof value === 'function' ? async (...args: unknown[]) => (await ready, value.apply(target, args)) : value;
       },
     });
-  const bookingRepos = { ...repos, providers: waitFor(repos.providers) };
+  const bookingRepos = { ...repos, providers: waitFor(repos.providers), team: waitFor(repos.team) };
   const bookings = new BookingService({ repos: bookingRepos, gardens, newId, now });
   return { admin: new AdminService({ gardens: gardenRepos, bookingRepos, bookings, newId, now }), bookings };
 }

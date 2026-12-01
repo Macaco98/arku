@@ -156,7 +156,7 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 - Arku no pone precio a los jardines. El precio final de un jardín grande lo decide el profesional al verlo y lo negocia con el cliente.
 - XL se reserva con precio de referencia «desde $90» (la tarifa de L). Al llegar, el profesional propone el precio final y el trabajo empieza solo si el cliente lo acepta (el acuerdo XL que ya existía). Esto reemplaza «XL siempre manual» del doc maestro §7.
 - L sin fotos no pasa a revisión de Arku: se le pide al cliente al menos 1 foto para darle el precio al instante.
-- Elegido por Claude, pendiente de confirmar: en la vista previa se entra al panel con un código de demostración (123456). En el piloto real el panel usará cuentas del equipo con permisos de administrador en el servidor.
+- Reemplazado el 2026-12-01: cada persona del equipo entra con su celular (ver «Documentos, referencias y cuentas del equipo»).
 - Un profesional solo se puede desactivar si no tiene trabajos pendientes, y solo se activa si está marcado como verificado.
 
 ## Extras y pago a los profesionales (Bernardo, 2026-12-01)
@@ -200,3 +200,13 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 ### Orden de botones en Arku Pro (2026-12-01)
 
 - El pie fijo de cada pantalla tiene solo la acción del momento (por ejemplo «Salí, llego en 20 min»). Proponer otro horario y cancelar el trabajo van al final del detalle, en «¿No puedes ir?».
+
+## Documentos, referencias y cuentas del equipo (Bernardo, 2026-12-01)
+
+- La postulación a Arku Pro pide cuatro fotos: cédula (frente y reverso), una foto de la cara y el certificado de antecedentes penales (se descarga gratis del Ministerio del Interior). Se guardan como claves de almacenamiento privado, nunca como URLs públicas. En la vista previa son dibujos de ejemplo.
+- Pide también dos referencias: nombre, celular y de dónde lo conocen (cliente, jefe o empleador, u otra persona que conoce su trabajo). Celulares distintos entre sí y distintos al de quien postula.
+- En Arku Admin el equipo ve las fotos y marca «Revisé las fotos y coinciden», y por cada referencia marca que la llamó y anota qué dijo. Queda guardado quién lo hizo.
+- Solo se puede aprobar con la entrevista agendada, las fotos revisadas y las dos referencias llamadas. El panel muestra lo que falta.
+- Cada persona del equipo entra al panel con su celular y un código por SMS (en la vista previa, 123456). Ya no hay un código compartido.
+- Elegido por Claude, pendiente de confirmar: dos roles. Administrador hace todo. Operación ve y maneja reservas, problemas, clientes, entrevistas, fotos, referencias y notas, pero no aprueba ni cierra postulaciones, no verifica ni activa profesionales y no maneja el equipo. Siempre queda al menos un administrador activo y nadie se quita el acceso a sí mismo.
+- Los permisos se revisan en `AdminService` (no solo en la pantalla). En el piloto, el servidor hará la misma revisión con la cuenta de quien entró.

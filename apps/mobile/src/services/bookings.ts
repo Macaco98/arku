@@ -19,7 +19,7 @@ export function createBookings(gardens: GardenApi): { bookings: BookingService; 
         return typeof value === 'function' ? async (...args: unknown[]) => (await ready, value.apply(target, args)) : value;
       },
     });
-  const repos = { providers: waitFor(bookingRepos.providers), reviews: waitFor(bookingRepos.reviews), bookings: waitFor(bookingRepos.bookings), messages: waitFor(bookingRepos.messages), notifications: waitFor(bookingRepos.notifications), paymentCards: bookingRepos.paymentCards, favorites: bookingRepos.favorites, applications: bookingRepos.applications };
+  const repos = { providers: waitFor(bookingRepos.providers), reviews: waitFor(bookingRepos.reviews), bookings: waitFor(bookingRepos.bookings), messages: waitFor(bookingRepos.messages), notifications: waitFor(bookingRepos.notifications), paymentCards: bookingRepos.paymentCards, favorites: bookingRepos.favorites, applications: bookingRepos.applications, team: bookingRepos.team };
   const newId = () => `${Date.now().toString(36)}-b${(seq++).toString(36)}`;
   const now = () => new Date();
   // MOCK: procesador de prueba hasta que Arku elija uno. Nunca se guarda el número completo ni el CVV.

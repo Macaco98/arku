@@ -1,18 +1,22 @@
 import {
+  APPLICATION_DOCUMENTS,
   APPLICATION_STATUS,
+  approvalBlockers,
+  DOCUMENT_ORDER,
   ecuadorClock,
   INTERVIEW_PLACES,
   isOpenApplication,
+  REFERENCE_RELATIONS,
   TOOLS_ANSWERS,
   TRANSPORT_ANSWERS,
   type InterviewPlace,
   type ProviderApplication,
 } from '@arku/domain';
-import { space } from '@arku/ui';
+import { color, radius, space } from '@arku/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { AppText, Chip, ChoiceChip, ConfirmDialog, DayChip, LoadingSkeleton, PrimaryButton, SecondaryButton, serviceDay, shortDate, StatusBanner, TextField, Toast } from '@arku/app-ui';
+import { AppText, Chip, ChoiceChip, ConfirmDialog, DayChip, DemoDocumentPhoto, Icon, LoadingSkeleton, PrimaryButton, SecondaryButton, serviceDay, shortDate, StatusBanner, TextField, Toast } from '@arku/app-ui';
 import { Card, Field, Page } from '../../../components/ui';
 import { useAdmin } from '../../../services';
 
@@ -26,11 +30,11 @@ function nextDays(today: string, count: number) {
   });
 }
 
-/** A10 · Una postulación: datos, entrevista, nota interna y decisión. */
+/** A10 · Una postulación: datos, documentos, referencias, entrevista, nota interna y decisión. */
 export default function Postulacion() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { admin } = useAdmin();
+  const { admin, allowed } = useAdmin();
   const today = ecuadorClock(new Date()).date;
   const [app, setApp] = useState<ProviderApplication>();
   const [loadError, setLoadError] = useState(false);
@@ -38,7 +42,8 @@ export default function Postulacion() {
   const [time, setTime] = useState<string>();
   const [place, setPlace] = useState<InterviewPlace>('office');
   const [note, setNote] = useState('');
-  const [busy, setBusy] = useState<'interview' | 'note' | 'approve' | 'decline'>();
+  const [busy, setBusy] = useState<'interview' | 'note' | 'approve' | 'decline' | 'documents' | `reference-${number}`>();
+  const [refNotes, setRefNotes] = useState<string[]>([]);
   const [error, setError] = useState<string>();
   const [toast, setToast] = useState<string>();
   const [asking, setAsking] = useState(false);
@@ -48,6 +53,7 @@ export default function Postulacion() {
       (a) => {
         setApp(a);
         setNote(a.note ?? '');
+        setRefNotes((a.references ?? []).map((r) => r.note ?? ''));
         if (a.interview) {
           setDate(a.interview.date);
           setTime(a.interview.time);
@@ -63,6 +69,9 @@ export default function Postulacion() {
   }
 
   const open = isOpenApplication(app);
+  const blockers = approvalBlockers(app);
+  const decide = allowed('decideApplication');
+  const references = app.references ?? [];
   const run = async (kind: NonNullable<typeof busy>, action: () => Promise<ProviderApplication | void>, done: string) => {
     setBusy(kind);
     setError(undefined);
@@ -125,6 +134,109 @@ export default function Postulacion() {
         {app.about ? <Field label="Sobre él o ella" value={app.about} /> : null}
       </Card>
 
+      <Card title="Documentos">
+        <AppText variant="Body/14" tone="secondary">
+          Mira que la cara de la foto y la de la cédula sean la misma persona, que el nombre y el número coincidan, y que el certificado no tenga antecedentes.
+        </AppText>
+        <View style={styles.docs}>
+          {DOCUMENT_ORDER.map((d) => {
+            const key = app.documents?.[d];
+            return (
+              <View key={d} style={styles.doc}>
+                <View style={styles.docPhoto}>
+                  {key?.startsWith('demo/doc-') ? (
+                    <DemoDocumentPhoto document={d} />
+                  ) : (
+                    <AppText variant="Caption/12" tone="secondary" style={styles.center}>
+                      {key ? 'Foto privada' : 'Falta la foto'}
+                    </AppText>
+                  )}
+                </View>
+                <AppText variant="Label/14" tone="primary">
+                  {APPLICATION_DOCUMENTS[d].label}
+                </AppText>
+              </View>
+            );
+          })}
+        </View>
+        {open ? (
+          <View style={styles.chipRow}>
+            <ChoiceChip
+              multiple
+              label={app.documentsReviewedBy ? `Revisadas por ${app.documentsReviewedBy}` : 'Revisé las fotos y coinciden'}
+              selected={!!app.documentsReviewedBy}
+              onPress={() => run('documents', () => admin.setDocumentsReviewed(app.id, !app.documentsReviewedBy), app.documentsReviewedBy ? 'Revisión quitada.' : 'Fotos revisadas.')}
+            />
+          </View>
+        ) : app.documentsReviewedBy ? (
+          <AppText variant="Caption/12" tone="secondary">
+            Revisadas por {app.documentsReviewedBy}.
+          </AppText>
+        ) : null}
+      </Card>
+
+      <Card title="Referencias">
+        {references.length ? (
+          references.map((r, i) => (
+            <View key={i} style={[styles.reference, i > 0 && styles.referenceLine]}>
+              <View style={styles.referenceHead}>
+                <View style={styles.flex}>
+                  <AppText variant="Body/16 Strong" tone="primary">
+                    {r.name}
+                  </AppText>
+                  <AppText variant="Caption/12" tone="secondary">
+                    {r.phone.replace(/(\d{3})(\d{3})(\d{4})/, '$1 $2 $3')} · {REFERENCE_RELATIONS[r.relation]}
+                  </AppText>
+                </View>
+                {r.called ? (
+                  <View style={styles.called}>
+                    <Icon name="check" size={16} color={color['text/success']} />
+                    <AppText variant="Caption/12" tone="success">
+                      Llamada{r.calledBy ? ` por ${r.calledBy}` : ''}
+                      {r.calledAt ? `, ${shortDate(r.calledAt)}` : ''}
+                    </AppText>
+                  </View>
+                ) : (
+                  <Chip label="Por llamar" tone="acento" />
+                )}
+              </View>
+              {open ? (
+                <>
+                  <TextField
+                    label="Qué dijo"
+                    value={refNotes[i] ?? ''}
+                    onChangeText={(v) => setRefNotes((n) => Object.assign([...n], { [i]: v }))}
+                    multiline
+                    maxLength={300}
+                    placeholder="Por ejemplo: trabajó en su casa dos años, puntual y cuidadoso."
+                  />
+                  <View style={styles.actions}>
+                    <View style={styles.button}>
+                      <SecondaryButton
+                        label={busy === `reference-${i}` ? 'Guardando…' : r.called ? 'Guardar lo que dijo' : 'Ya la llamé'}
+                        disabled={!!busy}
+                        onPress={() => run(`reference-${i}`, () => admin.saveReference(app.id, i, { called: true, note: refNotes[i] }), 'Referencia guardada.')}
+                      />
+                    </View>
+                    {r.called ? (
+                      <SecondaryButton tipo="Texto" label="Aún no la llamé" disabled={!!busy} onPress={() => run(`reference-${i}`, () => admin.saveReference(app.id, i, { called: false, note: refNotes[i] }), 'Referencia marcada por llamar.')} />
+                    ) : null}
+                  </View>
+                </>
+              ) : r.note ? (
+                <AppText variant="Body/14" tone="body">
+                  {r.note}
+                </AppText>
+              ) : null}
+            </View>
+          ))
+        ) : (
+          <AppText variant="Body/14" tone="secondary">
+            Postuló antes de que pidiéramos referencias. Pídele dos en la entrevista.
+          </AppText>
+        )}
+      </Card>
+
       {open ? (
         <Card title={app.status === 'interview' ? 'Entrevista agendada' : 'Agendar entrevista'}>
           {app.interview ? (
@@ -183,25 +295,46 @@ export default function Postulacion() {
           <AppText variant="Body/14" tone="secondary">
             Al aprobar, creamos su cuenta de Arku Pro sin activar. En su ficha completas las seis comprobaciones de la verificación presencial y lo activas.
           </AppText>
-          <View style={styles.actions}>
-            <View style={styles.button}>
-              <PrimaryButton label="Aprobar y crear su cuenta" loading={busy === 'approve'} disabled={!!busy || app.status !== 'interview'} onPress={approve} />
+          {blockers.length ? (
+            <View style={styles.blockers}>
+              <AppText variant="Label/14" tone="primary">
+                Antes de aprobar
+              </AppText>
+              {blockers.map((b) => (
+                <View key={b} style={styles.blocker}>
+                  <Icon name="clock" size={16} color={color['text/secondary']} />
+                  <AppText variant="Body/14" tone="body" style={styles.flex}>
+                    {b}
+                  </AppText>
+                </View>
+              ))}
             </View>
-            <View style={styles.button}>
-              <SecondaryButton tipo="Texto" label="No seguir con esta postulación" disabled={!!busy} onPress={() => setAsking(true)} />
-            </View>
-          </View>
-          {app.status !== 'interview' ? (
-            <AppText variant="Caption/12" tone="secondary">
-              Para aprobar, primero agenda la entrevista.
-            </AppText>
           ) : null}
+          {decide ? (
+            <View style={styles.actions}>
+              <View style={styles.button}>
+                <PrimaryButton label="Aprobar y crear su cuenta" loading={busy === 'approve'} disabled={!!busy || blockers.length > 0} onPress={approve} />
+              </View>
+              <View style={styles.button}>
+                <SecondaryButton tipo="Texto" label="No seguir con esta postulación" disabled={!!busy} onPress={() => setAsking(true)} />
+              </View>
+            </View>
+          ) : (
+            <AppText variant="Caption/12" tone="secondary">
+              Solo un administrador puede aprobar o cerrar la postulación. Cuando esté todo listo, avísale.
+            </AppText>
+          )}
         </Card>
       ) : app.providerId ? (
         <Card title="Aprobado">
           <AppText variant="Body/14" tone="secondary">
             Ya tiene cuenta de Arku Pro. Completa su verificación y actívalo desde su ficha.
           </AppText>
+          {app.decidedBy ? (
+            <AppText variant="Caption/12" tone="secondary">
+              Aprobó {app.decidedBy}.
+            </AppText>
+          ) : null}
           <View style={styles.button}>
             <SecondaryButton label="Ver ficha del profesional" onPress={() => router.push(`/profesionales/${app.providerId}`)} />
           </View>
@@ -234,4 +367,15 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, alignItems: 'center' },
   button: { minWidth: 240, alignSelf: 'flex-start' },
+  flex: { flex: 1 },
+  center: { textAlign: 'center', padding: space.sm },
+  docs: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
+  doc: { flexGrow: 1, flexBasis: 160, maxWidth: 240, gap: space.xs },
+  docPhoto: { height: 120, borderRadius: radius.md, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: color['bg/subtle'] },
+  reference: { gap: space.md },
+  referenceLine: { paddingTop: space.lg, borderTopWidth: 1, borderTopColor: color['border/default'] },
+  referenceHead: { flexDirection: 'row', alignItems: 'center', gap: space.md, flexWrap: 'wrap' },
+  called: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  blockers: { gap: space.sm },
+  blocker: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
 });

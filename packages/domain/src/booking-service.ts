@@ -68,8 +68,9 @@ import {
   type VisitPass,
 } from './booking';
 import { NotFoundError } from './garden-service';
-import { applicationErrors, INTERVIEW_PLACES, isOpenApplication, MAX_APPLICATION_ABOUT, REAPPLY_DAYS, type ApplicationInput, type ProviderApplication } from './applications';
+import { applicationErrors, DOCUMENT_ORDER, INTERVIEW_PLACES, isOpenApplication, MAX_APPLICATION_ABOUT, REAPPLY_DAYS, type ApplicationInput, type ProviderApplication } from './applications';
 import { FIXTURE_COVERAGE_ZONES } from './coverage';
+import type { TeamMember } from './team';
 import { providerPriceForQuote } from './pricing-demo';
 import type { PaymentCard, PaymentService } from './payments';
 import { assertCents, formatUSD } from './money';
@@ -88,6 +89,8 @@ export interface BookingRepositories {
   favorites: Repository<FavoriteProvider>;
   /** Postulaciones a Arku Pro. En el piloto viven en el servidor; solo el equipo de Arku las lee. */
   applications: Repository<ProviderApplication>;
+  /** Personas del equipo de Arku que entran a Arku Admin. */
+  team: Repository<TeamMember>;
 }
 
 /** El cliente marcó a un profesional como favorito. `id` = `${customerId}:${providerId}`. */
@@ -111,6 +114,7 @@ export function createDevBookingRepositories(storage: KeyValueStorage): BookingR
     paymentCards: new StorageRepository<PaymentCard>(storage, `${PREFIX}.paymentCards`),
     favorites: new StorageRepository<FavoriteProvider>(storage, `${PREFIX}.favorites`),
     applications: new StorageRepository<ProviderApplication>(storage, `${PREFIX}.applications`),
+    team: new StorageRepository<TeamMember>(storage, `${PREFIX}.team`),
   };
 }
 
@@ -500,6 +504,8 @@ export class BookingService {
       tools: input.tools,
       transport: input.transport,
       about: (input.about ?? '').trim().slice(0, MAX_APPLICATION_ABOUT),
+      documents: Object.fromEntries(DOCUMENT_ORDER.map((d) => [d, input.documents[d]!])),
+      references: input.references.map((r) => ({ name: r.name.trim(), phone: r.phone.replace(/\D/g, ''), relation: r.relation })),
       status: 'received',
       createdAt: now.toISOString(),
       updatedAt: now.toISOString(),
