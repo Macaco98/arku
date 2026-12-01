@@ -73,6 +73,7 @@ import { FIXTURE_COVERAGE_ZONES } from './coverage';
 import type { TeamMember } from './team';
 import { providerPriceForQuote } from './pricing-demo';
 import type { PaymentCard, PaymentService } from './payments';
+import type { ActivityEntry } from './activity';
 import { accountLabel, chargeId, chargesForBooking, chargeStatus, jobPayoutStatus, type ChargeStatus, type PayoutAccount, type ProviderCharge, type ProviderPayout, type ProviderPayoutSummary } from './payouts';
 import { assertCents, formatUSD } from './money';
 import { StorageRepository, type KeyValueStorage, type Repository } from './repositories';
@@ -98,6 +99,8 @@ export interface BookingRepositories {
   payouts: Repository<ProviderPayout>;
   /** Cuenta bancaria de cada profesional (id = id del profesional). En el piloto solo la lee el equipo de Arku. */
   payoutAccounts: Repository<PayoutAccount>;
+  /** Registro de lo que hizo el equipo en Arku Admin. En el piloto solo lo escribe el servidor. */
+  activity: Repository<ActivityEntry>;
 }
 
 /** El cliente marcó a un profesional como favorito. `id` = `${customerId}:${providerId}`. */
@@ -125,6 +128,7 @@ export function createDevBookingRepositories(storage: KeyValueStorage): BookingR
     charges: new StorageRepository<ProviderCharge>(storage, `${PREFIX}.charges`),
     payouts: new StorageRepository<ProviderPayout>(storage, `${PREFIX}.payouts`),
     payoutAccounts: new StorageRepository<PayoutAccount>(storage, `${PREFIX}.payoutAccounts`),
+    activity: new StorageRepository<ActivityEntry>(storage, `${PREFIX}.activity`),
   };
 }
 

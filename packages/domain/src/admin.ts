@@ -17,8 +17,9 @@ import {
 } from './booking';
 import type { BookingRepositories, BookingService } from './booking-service';
 import { approvalBlockers, INTERVIEW_PLACES, isOpenApplication, MAX_APPLICATION_NOTE, REFERENCES_REQUIRED, type Interview, type ProviderApplication } from './applications';
-import { assertCan, emailError, memberName, normalizeEmail, TEAM_ROLES, type TeamAuthService, type TeamMember, type TeamRole } from './team';
+import { assertCan, PermissionError, emailError, memberName, normalizeEmail, TEAM_ROLES, type TeamAuthService, type TeamMember, type TeamRole } from './team';
 import { FIXTURE_COVERAGE_ZONES } from './coverage';
+import { filterActivity, MAX_ACTIVITY_DETAIL, type ActivityArea, type ActivityEntry, type ActivityFilter, type ActivityTargetKind } from './activity';
 import { formatUSD } from './money';
 import {
   accountLabel,
@@ -183,6 +184,32 @@ export class AdminService {
     return this.deps.actor ? memberName(this.deps.actor) : 'Equipo de Arku';
   }
 
+  // ── Registro de actividad ──
+
+  /** Deja constancia de lo que hizo la persona del equipo. Nunca guarda contraseñas ni números de cuenta. */
+  private async log(area: ActivityArea, summary: string, target?: { kind: ActivityTargetKind; id: string }, detail?: string) {
+    await this.deps.bookingRepos.activity.save({
+      id: this.deps.newId(),
+      at: this.deps.now().toISOString(),
+      area,
+      actorId: this.deps.actor?.id,
+      actorName: this.actorName,
+      summary,
+      detail: detail?.trim().slice(0, MAX_ACTIVITY_DETAIL) || undefined,
+      target,
+    });
+  }
+
+  /** A15 · Lo que hizo el equipo, lo más reciente primero. */
+  async listActivity(filter: ActivityFilter = {}): Promise<ActivityEntry[]> {
+    return filterActivity(await this.deps.bookingRepos.activity.list(), filter);
+  }
+
+  /** Para acciones de cualquier persona del equipo: exige haber entrado con una cuenta activa. */
+  private assertSignedIn() {
+    if (!this.deps.actor?.active) throw new PermissionError('Entra al panel con tu cuenta para hacer esto.');
+  }
+
   // ── Equipo ──
 
   async getTeamMember(id: string): Promise<TeamMember> {
@@ -221,8 +248,15 @@ export class AdminService {
       email,
       role: input.role,
     });
-    if (existing) return { member };
-    return { member, temporaryPassword: await this.deps.teamAuth!.issueTemporaryPassword(member.id) };
+    const who = `${firstName} ${lastName}`;
+    if (existing) {
+      const roleChanged = existing.role !== input.role;
+      await this.log('access', roleChanged ? `Cambió el rol de ${who} a ${TEAM_ROLES[input.role].label}` : `Editó los datos de ${who}`, { kind: 'team', id: member.id }, existing.email !== email ? `Correo nuevo: ${email}` : undefined);
+      return { member };
+    }
+    const temporaryPassword = await this.deps.teamAuth!.issueTemporaryPassword(member.id);
+    await this.log('access', `Registró a ${who} como ${TEAM_ROLES[input.role].label}`, { kind: 'team', id: member.id }, `Correo: ${email}. Recibió una contraseña temporal.`);
+    return { member, temporaryPassword };
   }
 
   /** Olvidó su contraseña: el administrador le da una temporal nueva. */
@@ -230,7 +264,9 @@ export class AdminService {
     assertCan(this.deps.actor, 'manageTeam');
     if (!this.deps.teamAuth) throw new Error('No se pudo crear la contraseña temporal.');
     const member = await this.getTeamMember(id);
-    return this.deps.teamAuth.issueTemporaryPassword(member.id);
+    const temp = await this.deps.teamAuth.issueTemporaryPassword(member.id);
+    await this.log('access', `Restableció la contraseña de ${member.firstName} ${member.lastName}`, { kind: 'team', id: member.id });
+    return temp;
   }
 
   async setTeamMemberActive(id: string, active: boolean): Promise<TeamMember> {
@@ -240,7 +276,9 @@ export class AdminService {
     if (!member) throw new NotFoundError('Persona del equipo');
     if (!active && id === this.deps.actor?.id) throw new Error('No puedes quitarte el acceso a ti mismo.');
     if (!active && member.role === 'admin') this.assertAnotherAdmin(all, id);
-    return this.deps.bookingRepos.team.save({ ...member, active });
+    const saved = await this.deps.bookingRepos.team.save({ ...member, active });
+    await this.log('access', active ? `Le dio acceso al panel a ${member.firstName} ${member.lastName}` : `Le quitó el acceso al panel a ${member.firstName} ${member.lastName}`, { kind: 'team', id });
+    return saved;
   }
 
   private assertAnotherAdmin(all: TeamMember[], exceptId: string) {
@@ -342,6 +380,18 @@ export class AdminService {
 
   /** Alta o edición de un profesional. Solo entra a Arku Pro si está activo y verificado. */
   async saveProvider(input: ProviderInput): Promise<Provider> {
+    const before = input.id ? await this.deps.bookingRepos.providers.get(input.id) : undefined;
+    const saved = await this.persistProvider(input);
+    const who = `${saved.firstName} ${saved.lastName}`;
+    const changes: string[] = [];
+    if (before && !!before.verifiedAt !== !!saved.verifiedAt) changes.push(saved.verifiedAt ? 'lo marcó verificado' : 'le quitó la marca de verificado');
+    if (before && before.active !== saved.active) changes.push(saved.active ? 'lo activó' : 'lo desactivó');
+    const summary = !before ? `Agregó a ${who}` : changes.length ? `Editó la ficha de ${who} y ${changes.join(' y ')}` : `Editó la ficha de ${who}`;
+    await this.log('providers', summary, { kind: 'provider', id: saved.id });
+    return saved;
+  }
+
+  private async persistProvider(input: ProviderInput): Promise<Provider> {
     const firstName = input.firstName.trim();
     const lastName = input.lastName.trim();
     const phone = input.phone.replace(/\D/g, '');
@@ -387,7 +437,9 @@ export class AdminService {
     assertCan(this.deps.actor, 'verifyProvider');
     if (!active) await this.assertNoUpcoming(providerId);
     if (active && !provider.verifiedAt) throw new Error('Marca al profesional como verificado antes de activarlo.');
-    return this.deps.bookingRepos.providers.save({ ...provider, active });
+    const saved = await this.deps.bookingRepos.providers.save({ ...provider, active });
+    await this.log('providers', `${active ? 'Activó' : 'Desactivó'} a ${provider.firstName} ${provider.lastName}`, { kind: 'provider', id: providerId });
+    return saved;
   }
 
   private async assertNoUpcoming(providerId: string) {
@@ -424,7 +476,9 @@ export class AdminService {
     const hour = /^(\d{2}):(\d{2})$/.exec(interview.time);
     if (!hour || Number(hour[1]) < 7 || Number(hour[1]) > 18 || Number(hour[2]) > 59) throw new Error('Elige una hora entre las 07:00 y las 18:00.');
     if (!INTERVIEW_PLACES[interview.place]) throw new Error('Elige dónde será la entrevista.');
-    return this.deps.bookingRepos.applications.save({ ...application, status: 'interview', interview: { ...interview }, updatedAt: this.deps.now().toISOString() });
+    const saved = await this.deps.bookingRepos.applications.save({ ...application, status: 'interview', interview: { ...interview }, updatedAt: this.deps.now().toISOString() });
+    await this.log('applications', `${application.interview ? 'Cambió' : 'Agendó'} la entrevista de ${application.firstName} ${application.lastName}`, { kind: 'application', id }, `${interview.date} a las ${interview.time}, ${INTERVIEW_PLACES[interview.place].toLowerCase()}.`);
+    return saved;
   }
 
   /**
@@ -436,7 +490,7 @@ export class AdminService {
     const application = await this.openApplication(id);
     const blockers = approvalBlockers(application);
     if (blockers.length) throw new Error(`Antes de aprobar: ${blockers.join(' ')}`);
-    const provider = await this.saveProvider({
+    const provider = await this.persistProvider({
       firstName: application.firstName,
       lastName: application.lastName,
       phone: application.phone,
@@ -451,20 +505,25 @@ export class AdminService {
     });
     const saved = await this.deps.bookingRepos.providers.save({ ...provider, skills: application.skills });
     await this.deps.bookingRepos.applications.save({ ...application, status: 'approved', providerId: saved.id, decidedBy: this.actorName, updatedAt: this.deps.now().toISOString() });
+    await this.log('applications', `Aprobó la postulación de ${application.firstName} ${application.lastName}`, { kind: 'application', id }, 'Se creó su cuenta de Arku Pro, sin activar.');
     return saved;
   }
 
   async declineApplication(id: string): Promise<ProviderApplication> {
     assertCan(this.deps.actor, 'decideApplication');
     const application = await this.openApplication(id);
-    return this.deps.bookingRepos.applications.save({ ...application, status: 'declined', decidedBy: this.actorName, updatedAt: this.deps.now().toISOString() });
+    const saved = await this.deps.bookingRepos.applications.save({ ...application, status: 'declined', decidedBy: this.actorName, updatedAt: this.deps.now().toISOString() });
+    await this.log('applications', `No siguió con la postulación de ${application.firstName} ${application.lastName}`, { kind: 'application', id });
+    return saved;
   }
 
   /** Marca que el equipo miró las fotos de la cédula, la cara y el certificado, y coinciden. */
   async setDocumentsReviewed(id: string, reviewed: boolean): Promise<ProviderApplication> {
     const application = await this.openApplication(id);
     if (reviewed && approvalBlockers({ ...application, documentsReviewedBy: 'x' }).some((b) => b.startsWith('Faltan fotos'))) throw new Error('Faltan fotos de documentos.');
-    return this.deps.bookingRepos.applications.save({ ...application, documentsReviewedBy: reviewed ? this.actorName : undefined, updatedAt: this.deps.now().toISOString() });
+    const saved = await this.deps.bookingRepos.applications.save({ ...application, documentsReviewedBy: reviewed ? this.actorName : undefined, updatedAt: this.deps.now().toISOString() });
+    await this.log('applications', `${reviewed ? 'Revisó' : 'Desmarcó la revisión de'} los documentos de ${application.firstName} ${application.lastName}`, { kind: 'application', id });
+    return saved;
   }
 
   /** Resultado de la llamada a una referencia. */
@@ -480,13 +539,17 @@ export class AdminService {
       calledBy: result.called ? this.actorName : undefined,
       calledAt: result.called ? this.deps.now().toISOString() : undefined,
     };
-    return this.deps.bookingRepos.applications.save({ ...application, references, updatedAt: this.deps.now().toISOString() });
+    const saved = await this.deps.bookingRepos.applications.save({ ...application, references, updatedAt: this.deps.now().toISOString() });
+    await this.log('applications', `${result.called ? 'Llamó a' : 'Desmarcó la llamada a'} ${ref.name}, referencia de ${application.firstName} ${application.lastName}`, { kind: 'application', id }, references[index]!.note);
+    return saved;
   }
 
   /** Nota interna del equipo (cómo fue la llamada o la entrevista). */
   async saveApplicationNote(id: string, note: string): Promise<ProviderApplication> {
     const application = await this.getApplication(id);
-    return this.deps.bookingRepos.applications.save({ ...application, note: note.trim().slice(0, MAX_APPLICATION_NOTE) || undefined, updatedAt: this.deps.now().toISOString() });
+    const saved = await this.deps.bookingRepos.applications.save({ ...application, note: note.trim().slice(0, MAX_APPLICATION_NOTE) || undefined, updatedAt: this.deps.now().toISOString() });
+    await this.log('applications', `Guardó una nota en la postulación de ${application.firstName} ${application.lastName}`, { kind: 'application', id });
+    return saved;
   }
 
   // ── A14 · Pagos a profesionales ──
@@ -551,12 +614,17 @@ export class AdminService {
     assertCan(this.deps.actor, 'payProviders');
     if (!chargeIds.length) throw new Error('Elige al menos un cobro.');
     const now = this.deps.now().toISOString();
+    let count = 0;
+    let cents = 0;
     for (const id of chargeIds) {
       const charge = await this.deps.bookingRepos.charges.get(id);
       if (!charge) throw new NotFoundError('Cobro');
       if (chargeStatus(charge) !== 'charged') continue;
       await this.deps.bookingRepos.charges.save({ ...charge, settledAt: now, settledBy: this.actorName });
+      count++;
+      cents += charge.providerCents;
     }
+    if (count) await this.log('payouts', `Marcó como acreditado${count === 1 ? ' 1 cobro' : `s ${count} cobros`} (${formatUSD(cents)} para profesionales)`, { kind: 'payouts', id: 'board' });
   }
 
   async getPayoutAccount(providerId: string): Promise<PayoutAccount | undefined> {
@@ -570,6 +638,9 @@ export class AdminService {
     if (!provider) throw new NotFoundError('Profesional');
     const problem = Object.values(payoutAccountErrors(input, provider.idLast4))[0];
     if (problem) throw new Error(problem);
+    const hadAccount = !!(await this.deps.bookingRepos.payoutAccounts.get(providerId));
+    const number = input.number.replace(/[\s-]/g, '');
+    await this.log('payouts', `${hadAccount ? 'Cambió' : 'Agregó'} la cuenta bancaria de ${provider.firstName} ${provider.lastName}`, { kind: 'provider', id: providerId }, `${input.bank.trim()} •••• ${number.slice(-4)}`);
     return this.deps.bookingRepos.payoutAccounts.save({
       id: providerId,
       bank: input.bank.trim(),
@@ -626,7 +697,51 @@ export class AdminService {
       body: `A tu cuenta ${accountLabel(account)}. Comprobante ${ref}. Mira el detalle en Ganancias.`,
       createdAt: now,
     });
+    await this.log('payouts', `Registró un pago de ${formatUSD(totalCents)} a ${provider.firstName} ${provider.lastName}`, { kind: 'provider', id: providerId }, `Comprobante ${ref} · ${account.bank} •••• ${account.number.slice(-4)}`);
     return payout;
+  }
+
+  // ── Reservas: acciones del equipo, con su registro ──
+
+  private async bookingLabel(bookingId: string) {
+    const row = await this.getBooking(bookingId);
+    return { row, label: `${row.booking.snapshot.gardenName} de ${row.customerName}` };
+  }
+
+  /** Cancela una reserva con un motivo que ve el cliente. */
+  async cancelBooking(bookingId: string, reason: string): Promise<Booking> {
+    this.assertSignedIn();
+    const { label } = await this.bookingLabel(bookingId);
+    const saved = await this.deps.bookings.cancelByArku(bookingId, reason);
+    await this.log('bookings', `Canceló la reserva de ${label}`, { kind: 'booking', id: bookingId }, `Motivo: ${reason.trim()}`);
+    return saved;
+  }
+
+  /** Le ofrece la reserva a otro profesional. */
+  async offerBooking(bookingId: string, providerId: string): Promise<Booking> {
+    this.assertSignedIn();
+    const { label } = await this.bookingLabel(bookingId);
+    const saved = await this.deps.bookings.assignByArku(bookingId, providerId);
+    const p = await this.deps.bookingRepos.providers.get(providerId);
+    await this.log('bookings', `Le ofreció la reserva de ${label} a ${p ? `${p.firstName} ${p.lastName}` : 'un profesional'}`, { kind: 'booking', id: bookingId });
+    return saved;
+  }
+
+  async resolveIssue(bookingId: string, resolution: string): Promise<Booking> {
+    this.assertSignedIn();
+    const { label } = await this.bookingLabel(bookingId);
+    const saved = await this.deps.bookings.resolveIssue(bookingId, resolution);
+    await this.log('bookings', `Resolvió el problema de la reserva de ${label}`, { kind: 'booking', id: bookingId }, resolution);
+    return saved;
+  }
+
+  async assignRedo(bookingId: string, input: { providerId: string; date: string; window: ServiceWindow }): Promise<Booking> {
+    this.assertSignedIn();
+    const { label } = await this.bookingLabel(bookingId);
+    const saved = await this.deps.bookings.assignRedo(bookingId, input);
+    const p = await this.deps.bookingRepos.providers.get(input.providerId);
+    await this.log('bookings', `Asignó la visita de garantía de ${label} a ${p ? `${p.firstName} ${p.lastName}` : 'un profesional'}`, { kind: 'booking', id: bookingId }, `${input.date}, ${input.window === 'manana' ? 'mañana' : 'tarde'}.`);
+    return saved;
   }
 
   // ── Clientes ──

@@ -6,7 +6,7 @@ import { TEAM_ROLES } from '@arku/domain';
 import { AppText, ConfirmDialog, Icon, Logo, type IconName } from '@arku/app-ui';
 import { useAdmin, useLive } from '../../services';
 
-const NAV: { href: '/resumen' | '/reservas' | '/profesionales' | '/postulaciones' | '/clientes' | '/problemas' | '/pagos' | '/equipo'; label: string; icon: IconName }[] = [
+const NAV: { href: '/resumen' | '/reservas' | '/profesionales' | '/postulaciones' | '/clientes' | '/problemas' | '/pagos' | '/equipo' | '/actividad'; label: string; icon: IconName }[] = [
   { href: '/resumen', label: 'Resumen', icon: 'home' },
   { href: '/reservas', label: 'Reservas', icon: 'calendar' },
   { href: '/profesionales', label: 'Profesionales', icon: 'user' },
@@ -15,6 +15,7 @@ const NAV: { href: '/resumen' | '/reservas' | '/profesionales' | '/postulaciones
   { href: '/problemas', label: 'Problemas', icon: 'alert' },
   { href: '/pagos', label: 'Pagos', icon: 'card' },
   { href: '/equipo', label: 'Equipo', icon: 'shield' },
+  { href: '/actividad', label: 'Actividad', icon: 'clock' },
 ];
 
 /** Marco del panel: menú a la izquierda en computadora, arriba en pantallas angostas. */

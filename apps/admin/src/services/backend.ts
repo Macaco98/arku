@@ -64,6 +64,6 @@ export function createAdmin() {
     });
   const bookingRepos = { ...repos, providers: waitFor(repos.providers), team: waitFor(repos.team) };
   const bookings = new BookingService({ repos: bookingRepos, gardens, newId, now });
-  const teamAuth = new TeamAuthService({ team: bookingRepos.team, credentials: waitFor(credentials), hasher: browserHasher, now });
+  const teamAuth = new TeamAuthService({ team: bookingRepos.team, credentials: waitFor(credentials), hasher: browserHasher, now, activity: bookingRepos.activity, newId });
   return { admin: new AdminService({ gardens: gardenRepos, bookingRepos, bookings, teamAuth, newId, now }), bookings, auth: teamAuth };
 }

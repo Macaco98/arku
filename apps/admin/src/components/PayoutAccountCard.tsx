@@ -119,7 +119,7 @@ export function PayoutAccountCard({ providerId, firstName, idLast4, onSaved }: {
             <Field label="Cédula del titular" value={account.holderId} />
           </View>
           <AppText variant="Caption/12" tone="secondary">
-            Actualizada el {shortDate(account.updatedAt)} por {account.updatedBy}. {firstName} ve en Arku Pro solo el banco y los últimos 4 dígitos.
+            Actualizada el {shortDate(account.updatedAt)} por {account.updatedBy.replace(/\.$/, '')}. {firstName} ve en Arku Pro solo el banco y los últimos 4 dígitos.
           </AppText>
         </>
       ) : account === null ? (
