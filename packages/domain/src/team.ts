@@ -1,4 +1,5 @@
 import type { BookingRepositories } from './booking-service';
+import type { ActivityEntry } from './activity';
 import type { Repository } from './repositories';
 import type { ISODate } from './types';
 
@@ -104,10 +105,26 @@ export interface TeamAuthDeps {
   credentials: Repository<TeamCredential>;
   hasher: PasswordHasher;
   now: () => Date;
+  /** Con esto, los ingresos, bloqueos y cambios de contraseña quedan en el registro de actividad. */
+  activity?: Repository<ActivityEntry>;
+  newId?: () => string;
 }
 
 export class TeamAuthService {
   constructor(private readonly deps: TeamAuthDeps) {}
+
+  private async log(member: TeamMember, summary: string, byMember = true) {
+    if (!this.deps.activity || !this.deps.newId) return;
+    await this.deps.activity.save({
+      id: this.deps.newId(),
+      at: this.deps.now().toISOString(),
+      area: 'access',
+      actorId: byMember ? member.id : undefined,
+      actorName: byMember ? memberName(member) : 'Arku',
+      summary,
+      target: { kind: 'team', id: member.id },
+    });
+  }
 
   /** Ingreso con correo y contraseña. Si falla no dice cuál de los dos está mal. */
   async signIn(email: string, password: string): Promise<{ member: TeamMember; mustChange: boolean }> {
@@ -129,10 +146,12 @@ export class TeamAuthService {
         lockedUntil: locked ? new Date(now.getTime() + LOCK_MINUTES * 60_000).toISOString() : undefined,
         updatedAt: now.toISOString(),
       });
+      if (locked) await this.log(member, `Bloqueó la cuenta de ${member.firstName} ${member.lastName} por ${LOCK_MINUTES} minutos después de ${MAX_SIGN_IN_ATTEMPTS} intentos fallidos`, false);
       throw new Error(locked ? `Demasiados intentos. Vuelve a intentar en ${LOCK_MINUTES} minutos, o pide a un administrador que restablezca tu contraseña.` : WRONG_CREDENTIALS);
     }
     if (!member.active) throw new Error('Tu cuenta no tiene acceso al panel. Habla con un administrador de Arku.');
     await this.deps.credentials.save({ ...cred, failedAttempts: 0, lockedUntil: undefined, updatedAt: now.toISOString() });
+    await this.log(member, cred.mustChange ? 'Entró al panel con una contraseña temporal' : 'Entró al panel');
     return { member, mustChange: cred.mustChange };
   }
 
@@ -153,6 +172,7 @@ export class TeamAuthService {
     if (problem) throw new Error(problem);
     if (next === current) throw new Error('La nueva contraseña debe ser distinta de la actual.');
     await this.setPassword(memberId, next, false);
+    await this.log(member, 'Cambió su contraseña');
   }
 
   /** Da una contraseña temporal (persona nueva u olvido). La revisión de permisos la hace AdminService. */

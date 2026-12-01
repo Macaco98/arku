@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { AppText, Chip, EmptyState, Icon, LoadingSkeleton, PrimaryButton, SecondaryButton, StatusBanner, TextField, Toast } from '@arku/app-ui';
+import { ActivityCard } from '../../../components/ActivityList';
 import { adminStatus, Card, Field, ListRow, money, Page, when } from '../../../components/ui';
 import { useAdmin, useLive } from '../../../services';
 
@@ -138,7 +139,7 @@ export default function Reserva() {
                     title={`${p.firstName} ${p.lastName}`}
                     detail={`${p.yearsExperience} años de experiencia · ${p.jobsCompleted} trabajos con Arku`}
                     last={i === free.length - 1}
-                    right={<SecondaryButton tipo="Texto" label={busy === p.id ? 'Ofreciendo…' : 'Ofrecer'} disabled={!!busy} onPress={() => run(p.id, () => bookings.assignByArku(b.id, p.id), `Le ofrecimos la reserva a ${p.firstName}. Tiene 1 hora para responder.`)} />}
+                    right={<SecondaryButton tipo="Texto" label={busy === p.id ? 'Ofreciendo…' : 'Ofrecer'} disabled={!!busy} onPress={() => run(p.id, () => admin.offerBooking(b.id, p.id), `Le ofrecimos la reserva a ${p.firstName}. Tiene 1 hora para responder.`)} />}
                   />
                 ))}
               </View>
@@ -181,7 +182,7 @@ export default function Reserva() {
                           tipo="Texto"
                           label={busy === `redo-${p.id}` ? 'Asignando…' : 'Asignar'}
                           disabled={!!busy}
-                          onPress={() => run(`redo-${p.id}`, () => bookings.assignRedo(b.id, { providerId: p.id, date: issue.redo!.date, window: issue.redo!.window }), `Asignamos a ${p.firstName}. Avisamos al cliente y al profesional.`)}
+                          onPress={() => run(`redo-${p.id}`, () => admin.assignRedo(b.id, { providerId: p.id, date: issue.redo!.date, window: issue.redo!.window }), `Asignamos a ${p.firstName}. Avisamos al cliente y al profesional.`)}
                         />
                       }
                     />
@@ -237,6 +238,8 @@ export default function Reserva() {
         </Card>
       </View>
 
+      <ActivityCard kind="booking" id={b.id} />
+
       <ActionDialog
         visible={dialog === 'cancel'}
         title="Cancelar reserva"
@@ -249,7 +252,7 @@ export default function Reserva() {
         onChange={setText}
         busy={busy === 'cancel'}
         error={actionError}
-        onConfirm={() => run('cancel', () => bookings.cancelByArku(b.id, text), 'Reserva cancelada. Avisamos al cliente.')}
+        onConfirm={() => run('cancel', () => admin.cancelBooking(b.id, text), 'Reserva cancelada. Avisamos al cliente.')}
         onClose={() => {
           setDialog(undefined);
           setActionError(undefined);
@@ -266,7 +269,7 @@ export default function Reserva() {
         onChange={setText}
         busy={busy === 'resolve'}
         error={actionError}
-        onConfirm={() => run('resolve', () => bookings.resolveIssue(b.id, text), 'Problema resuelto. Avisamos al cliente.')}
+        onConfirm={() => run('resolve', () => admin.resolveIssue(b.id, text), 'Problema resuelto. Avisamos al cliente.')}
         onClose={() => {
           setDialog(undefined);
           setActionError(undefined);

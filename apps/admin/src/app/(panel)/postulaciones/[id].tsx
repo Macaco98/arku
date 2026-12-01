@@ -17,6 +17,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AppText, Chip, ChoiceChip, ConfirmDialog, DayChip, DemoDocumentPhoto, Icon, LoadingSkeleton, PrimaryButton, SecondaryButton, serviceDay, shortDate, StatusBanner, TextField, Toast } from '@arku/app-ui';
+import { ActivityCard } from '../../../components/ActivityList';
 import { Card, Field, Page } from '../../../components/ui';
 import { useAdmin } from '../../../services';
 
@@ -342,6 +343,8 @@ export default function Postulacion() {
       ) : null}
 
       {error ? <StatusBanner tipo="Error" title="No se pudo guardar" message={error} /> : null}
+
+      <ActivityCard kind="application" id={app.id} />
 
       <ConfirmDialog
         visible={asking}

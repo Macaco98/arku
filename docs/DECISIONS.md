@@ -177,6 +177,21 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 - Para pagar hace falta la **cuenta bancaria** del profesional (banco, tipo, número, titular y cédula del titular). Se guarda en su ficha, aparte del perfil que ven los clientes. El profesional ve solo el banco y los últimos 4 dígitos.
 - Elegido por Claude, pendiente de confirmar: la cuenta debe estar a nombre del profesional (la cédula del titular coincide con la suya); Operación y Administrador registran pagos, pero solo Administrador agrega o cambia la cuenta bancaria; un comprobante no se puede usar dos veces; si se acreditó algo más mientras se pagaba, el pago no se registra hasta revisar el nuevo monto.
 
+## Registro de actividad en Arku Admin (2026-12-01)
+
+- Bernardo pidió seguir con lo siguiente de la lista: el registro de actividad.
+- Arku Admin › Actividad muestra lo que hizo cada persona del equipo, con día y hora de Ecuador. Se filtra por área (reservas, profesionales, postulaciones, pagos, equipo y acceso) y por persona. Cada registro abre lo que cambió.
+- Las fichas de una reserva, un profesional y una postulación tienen su «Historial».
+- Se registra:
+  - Equipo: altas, cambios de rol, contraseñas restablecidas y accesos dados o quitados.
+  - Ingresos al panel, cambios de contraseña y cuentas bloqueadas por intentos fallidos.
+  - Profesionales: altas, ediciones, verificación y activación.
+  - Postulaciones: entrevistas, documentos, referencias, notas y decisiones.
+  - Reservas: cancelaciones con su motivo, ofertas a otro profesional, problemas resueltos y visitas de garantía.
+  - Pagos: cobros acreditados, cuentas bancarias y pagos registrados.
+- Nunca guarda contraseñas ni números de cuenta completos (solo banco y últimos 4 dígitos). No se puede editar ni borrar desde el panel; en el piloto lo escribe el servidor.
+- Elegido por Claude, pendiente de confirmar: Operación y Administrador ven toda la actividad; el panel muestra los 200 registros más recientes con cada filtro.
+
 ## Límite de la negociación de horario (2026-12-01, propuesto por Claude, pendiente de confirmar con Bernardo)
 
 - Cada propuesta de horario vence en 1 hora. Hay hasta 3 propuestas entre los dos (cambiar la propia también cuenta).
