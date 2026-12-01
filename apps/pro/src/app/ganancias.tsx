@@ -8,7 +8,7 @@ import { usePro, useProvider } from '../services';
 import { usePolling } from '../services/usePolling';
 import { jobPay, jobPlace } from '../services/zones';
 
-/** P21 · Ganancias e historial: lo que Arku te paga cada mes y los jardines que terminaste. */
+/** P21 · Ganancias e historial: lo que recibes por mes y los jardines que terminaste. */
 export default function Ganancias() {
   const router = useRouter();
   const provider = useProvider();
@@ -49,7 +49,7 @@ export default function Ganancias() {
 
       <EarningsCard earnings={data} current={data.month === current} />
       <AppText variant="Caption/12" tone="secondary">
-        Arku te paga cada mes por los jardines que terminaste. Ganas el 80 % del precio de cada jardín y de los extras aprobados, más el 100 % de las propinas.
+        Recibes tu precio por cada jardín terminado y por los extras aprobados, más todas las propinas. La fecha de pago se confirmará cuando Arku elija su procesador de pagos.
       </AppText>
 
       <View style={styles.section}>

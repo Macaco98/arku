@@ -110,16 +110,22 @@ function respondToQuote(quote, answer, now) {
   return { ...current, status: answer, respondedAt: now.toISOString() };
 }
 
+// ../domain/src/booking.ts
+var ECUADOR_OFFSET_MS = -5 * 36e5;
+var ARKU_MARKUP_PERCENT = 10;
+var CLIENT_PRICE_STEP_CENTS = 500;
+function clientPriceFromProvider(providerCents) {
+  const withMarkup = providerCents * (100 + ARKU_MARKUP_PERCENT) / 100;
+  return Math.max(CLIENT_PRICE_STEP_CENTS, Math.round(withMarkup / CLIENT_PRICE_STEP_CENTS) * CLIENT_PRICE_STEP_CENTS);
+}
+
 // ../domain/src/pricing-demo.ts
+var PROVIDER_TARIFFS_CENTS = { S: 4e3, M: 6e3, L: 8e3 };
 var DEMO_PRICING = {
-  version: "bernardo-2026-11-30",
-  arkuMinimumCents: 4e3,
+  version: "bernardo-2026-11-30-pro-mas-10",
+  arkuMinimumCents: 4500,
   isDemo: false,
-  tariffs: [
-    { sizeBand: "S", amountCents: 4e3 },
-    { sizeBand: "M", amountCents: 6e3 },
-    { sizeBand: "L", amountCents: 8e3 }
-  ]
+  tariffs: ["S", "M", "L"].map((sizeBand) => ({ sizeBand, amountCents: clientPriceFromProvider(PROVIDER_TARIFFS_CENTS[sizeBand]) }))
 };
 
 // ../domain/src/cedula.ts
@@ -459,9 +465,6 @@ var GardenService = class {
     return address;
   }
 };
-
-// ../domain/src/booking.ts
-var ECUADOR_OFFSET_MS = -5 * 36e5;
 
 // ../domain/src/providers-demo.ts
 var r = (id, providerId, authorName, rating, comment, createdAt) => ({

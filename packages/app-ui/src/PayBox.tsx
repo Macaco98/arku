@@ -3,7 +3,7 @@ import { color, radius, space } from '@arku/ui';
 import { StyleSheet, View } from 'react-native';
 import { AppText } from './AppText';
 
-/** Componente PayBox de Arku Pro: lo que gana el profesional por el trabajo. Muestra solo su parte (80 %), nunca el precio al cliente. */
+/** Componente PayBox de Arku Pro: lo que gana el profesional por el trabajo. Muestra solo lo que recibe, nunca el precio al cliente ni la comisión. */
 export function PayBox({ job }: { job: ProviderJob }) {
   const tip = job.booking.tipCents ?? 0;
   return (
@@ -13,7 +13,7 @@ export function PayBox({ job }: { job: ProviderJob }) {
           Ganas por este trabajo
         </AppText>
         <AppText variant="Caption/12" tone="on-brand" style={styles.soft}>
-          {tip ? `Incluye ${formatUSD(tip)} de propina. ` : ''}Arku te paga cada mes por los jardines que hiciste.
+          {tip ? `Incluye ${formatUSD(tip)} de propina. ` : ''}Arku te paga después de que terminas el trabajo.
         </AppText>
       </View>
       <View style={styles.amount}>

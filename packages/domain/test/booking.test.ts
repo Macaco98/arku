@@ -13,6 +13,8 @@ import {
   DEMO_PRICING,
   ecuadorClock,
   providerPayCents,
+  clientPriceFromProvider,
+  PROVIDER_TARIFFS_CENTS,
   FixtureCoverageService,
   GardenService,
   MemoryStorage,
@@ -23,6 +25,9 @@ import {
   ratingSummary,
   reviewerName,
   seedDemoProviders,
+  DemoPaymentGateway,
+  PaymentMethodRequiredError,
+  PaymentService,
   type Booking,
   type Provider,
 } from '../src';
@@ -103,7 +108,7 @@ describe('elegir profesional y reservar', () => {
       mode: 'chosen',
       providerId: 'demo-pro-rosa',
     });
-    expect(booking).toMatchObject({ status: 'awaiting_acceptance', providerId: 'demo-pro-rosa', priceCents: 6000, offerExpiresAt: '2026-11-30T15:00:00.000Z' });
+    expect(booking).toMatchObject({ status: 'awaiting_acceptance', providerId: 'demo-pro-rosa', priceCents: 6500, offerExpiresAt: '2026-11-30T15:00:00.000Z' });
 
     // Rosa ya no aparece libre en ese horario para otra reserva.
     const others = await bookings.listCandidates(customer.id, quote.id, TOMORROW, 'manana');
@@ -140,7 +145,7 @@ describe('elegir profesional y reservar', () => {
     const viaArku = await bookings.reassign(customer.id, chosen.id, { mode: 'arku' });
     expect(viaArku.status).toBe('awaiting_acceptance');
     expect(viaArku.providerId).not.toBe('demo-pro-jorge');
-    expect(viaArku.priceCents).toBe(6000);
+    expect(viaArku.priceCents).toBe(6500);
 
     const again = await bookings.respondToOffer(viaArku.id, 'decline');
     expect(again.status).toBe('awaiting_acceptance');
@@ -271,16 +276,16 @@ describe('seguimiento de la visita', () => {
     const { bookings, booking, customer } = await confirmed();
     await bookings.startRoute(booking.providerId!, booking.id);
     await bookings.arrive(booking.providerId!, booking.id);
-    await expect(bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Podar el seto', priceCents: 1000, isDemoPrice: true })).rejects.toThrow('durante el trabajo');
+    await expect(bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Podar el seto', providerPriceCents: 1000, isDemoPrice: true })).rejects.toThrow('durante el trabajo');
     await bookings.startWork(booking.providerId!, booking.id, booking.arrivalCode!);
-    const a = await bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Podar el seto del frente', priceCents: 1000, isDemoPrice: true });
-    await expect(bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Otro', priceCents: 500, isDemoPrice: true })).rejects.toThrow('esperando');
+    const a = await bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Podar el seto del frente', providerPriceCents: 1000, isDemoPrice: true });
+    await expect(bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Otro', providerPriceCents: 500, isDemoPrice: true })).rejects.toThrow('esperando');
     await expect(bookings.finish(booking.providerId!, booking.id, PHOTOS)).rejects.toThrow('responda el extra');
     await bookings.decideExtra(customer.id, booking.id, a.extras![0]!.id, 'approve');
-    const b = await bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Limpiar la canaleta', priceCents: 800, isDemoPrice: true });
+    const b = await bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Limpiar la canaleta', providerPriceCents: 800, isDemoPrice: true });
     await bookings.decideExtra(customer.id, booking.id, b.extras![1]!.id, 'reject');
     await expect(bookings.decideExtra(customer.id, booking.id, b.extras![1]!.id, 'approve')).rejects.toThrow('Ya respondiste');
-    await expect(bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Gratis', priceCents: 0, isDemoPrice: true })).rejects.toThrow('precio');
+    await expect(bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Gratis', providerPriceCents: 0, isDemoPrice: true })).rejects.toThrow('precio');
     const done = await bookings.finish(booking.providerId!, booking.id, PHOTOS);
     expect(done.status).toBe('completed');
     expect(done.finalPriceCents).toBe(booking.priceCents + 1000);
@@ -312,14 +317,15 @@ describe('seguimiento de la visita', () => {
     await expect(bookings.decidePrice(customer.id, booking.id, 'accept')).rejects.toThrow('No hay un precio');
     await bookings.proposePrice(pro, booking.id, 13000);
     const agreed = await bookings.decidePrice(customer.id, booking.id, 'accept');
-    expect(agreed.priceCents).toBe(13000);
+    expect(agreed.priceCents).toBe(14500); // $130 del profesional + 10 % = $143 → $145
+    expect(agreed.providerPriceCents).toBe(13000);
     expect(agreed.priceAgreement).toMatchObject({ status: 'accepted', referenceCents: booking.priceCents });
     expect(canCancel(agreed)).toBe(false);
     await expect(bookings.proposePrice(pro, booking.id, 14000)).rejects.toThrow('ya está acordado');
     await bookings.startWork(pro, booking.id, booking.arrivalCode!);
     const done = await bookings.finish(pro, booking.id, PHOTOS);
-    expect(done.finalPriceCents).toBe(13000);
-    expect(providerPayCents(done)).toBe(10400);
+    expect(done.finalPriceCents).toBe(14500);
+    expect(providerPayCents(done)).toBe(13000);
   });
 
   it('ganancias del mes: su parte del precio y de los extras, más la propina completa', async () => {
@@ -331,12 +337,12 @@ describe('seguimiento de la visita', () => {
     await bookings.startRoute(pro, booking.id);
     await bookings.arrive(pro, booking.id);
     await bookings.startWork(pro, booking.id, booking.arrivalCode!);
-    const withExtra = await bookings.proposeExtra(pro, booking.id, { description: 'Podar el seto', priceCents: 1000, isDemoPrice: false });
+    const withExtra = await bookings.proposeExtra(pro, booking.id, { description: 'Podar el seto', providerPriceCents: 1000, isDemoPrice: false });
     await bookings.decideExtra(customer.id, booking.id, withExtra.extras![0]!.id, 'approve');
     await bookings.finish(pro, booking.id, PHOTOS);
     await bookings.rate(customer.id, booking.id, { rating: 5, comment: 'Excelente', tipCents: 300 });
     const dec = await bookings.earnings(pro);
-    expect(dec).toMatchObject({ month: '2026-12', months: ['2026-12'], workCents: 4800, extrasCents: 800, tipsCents: 300, totalCents: 5900 });
+    expect(dec).toMatchObject({ month: '2026-12', months: ['2026-12'], workCents: 6000, extrasCents: 1000, tipsCents: 300, totalCents: 7300 });
     expect(dec.jobs).toHaveLength(1);
     expect(dec.jobs[0]!.review?.rating).toBe(5);
     expect((await bookings.earnings(pro, '2026-11')).totalCents).toBe(0);
@@ -469,13 +475,14 @@ describe('Arku Pro · bloque P2', () => {
     const b = await bookings.createBooking(customer.id, { quoteId: quote.id, date: TOMORROW, window: 'manana', mode: 'chosen', providerId: carlos.id });
     expect(await bookings.unreadCount(carlos)).toBe(1);
     const job = await bookings.getJob(carlos.id, b.id);
-    expect(job.payCents).toBe(4800); // 80 % de $60
+    expect(job.payCents).toBe(6000); // tarifa M del profesional: $60
+    expect(job.booking.priceCents).toBe(6500); // el cliente paga $66 → $65
     await bookings.respondAsProvider(carlos.id, b.id, 'accept');
     const [note] = await bookings.listNotifications({ kind: 'customer', id: customer.id });
     expect(note).toMatchObject({ kind: 'offer_accepted', title: '¡Reserva confirmada!' });
     await bookings.markNotificationsRead(carlos);
     expect(await bookings.unreadCount(carlos)).toBe(0);
-    expect(providerPayCents({ priceCents: 3500, extras: [], tipCents: 300 })).toBe(3100);
+    expect(providerPayCents({ priceCents: 3500, providerPriceCents: 3200, extras: [], tipCents: 300 })).toBe(3500);
   });
 
   it('el profesional cancela hasta llegar; el cliente recibe el aviso y elige a otro', async () => {
@@ -596,5 +603,38 @@ describe('Cambio de horario negociado', () => {
     const left = await bookings.startRoute(b.providerId!, b.id, 10);
     expect(left.reschedule).toBeUndefined();
     await expect(bookings.proposeReschedule(carlos, b.id, { date: TOMORROW, window: 'tarde' })).rejects.toThrow('ya salió');
+  });
+});
+
+describe('precio del profesional más 10 %', () => {
+  it('redondea el precio al cliente al valor terminado en 0 o 5 más cercano', () => {
+    expect(clientPriceFromProvider(3200)).toBe(3500); // 35,20
+    expect(clientPriceFromProvider(4800)).toBe(5500); // 52,80
+    expect(clientPriceFromProvider(6400)).toBe(7000); // 70,40
+    expect(clientPriceFromProvider(4000)).toBe(4500); // 44,00
+    expect(clientPriceFromProvider(6000)).toBe(6500); // 66,00
+    expect(clientPriceFromProvider(8000)).toBe(9000); // 88,00
+    expect(clientPriceFromProvider(1200)).toBe(1500); // 13,20
+    expect(clientPriceFromProvider(1000)).toBe(1000); // 11,00
+    expect(clientPriceFromProvider(100)).toBe(500); // nunca menos de $5
+  });
+  it('las tarifas al cliente salen de las del profesional', () => {
+    expect(DEMO_PRICING.tariffs.map((t) => t.amountCents)).toEqual(Object.values(PROVIDER_TARIFFS_CENTS).map((c) => clientPriceFromProvider(c!)));
+  });
+});
+
+describe('pago con tarjeta al reservar', () => {
+  it('pide una tarjeta para reservar y guarda solo su marca y últimos 4 dígitos', async () => {
+    const ctx = await setup();
+    let n = 0;
+    let svc: BookingService;
+    const payments = new PaymentService({ cards: ctx.repos.paymentCards, gateway: new DemoPaymentGateway(() => `t${++n}`), newId: () => `pc${++n}`, now: () => new Date(START), hasOpenBookings: (c) => svc.hasOpenBookings(c) });
+    svc = new BookingService({ repos: ctx.repos, gardens: ctx.gardens, newId: () => `b${++n}`, now: () => new Date(START), payments });
+    const input = { quoteId: ctx.quote.id, date: TOMORROW, window: 'manana' as const, mode: 'arku' as const };
+    await expect(svc.createBooking(ctx.customer.id, input)).rejects.toBeInstanceOf(PaymentMethodRequiredError);
+    const card = await payments.addCard(ctx.customer.id, { number: '4242424242424242', expiry: '08/28', cvv: '123', holderName: 'Ana Pérez' });
+    const booking = await svc.createBooking(ctx.customer.id, input);
+    expect(booking.payment).toEqual({ cardId: card.id, brand: 'visa', funding: 'credito', last4: '4242' });
+    await expect(payments.removeCard(ctx.customer.id, card.id)).rejects.toThrow('reserva en curso');
   });
 });

@@ -52,8 +52,8 @@ export async function seedDemoGardens(service: GardenApi, customerId: string, bo
   // Visitas pasadas, para probar «Ya vino a tu casa» y «Volver a pedir».
   if (!bookingRepos) return;
   const visits = [
-    { garden: 'Casa Cumbayá', providerId: 'demo-pro-carlos', date: '2026-11-14', priceCents: 6000 },
-    { garden: 'Jardín Tumbaco', providerId: 'demo-pro-rosa', date: '2026-10-31', priceCents: 8000 },
+    { garden: 'Casa Cumbayá', providerId: 'demo-pro-carlos', date: '2026-11-14', priceCents: 6500, providerPriceCents: 6000 },
+    { garden: 'Jardín Tumbaco', providerId: 'demo-pro-rosa', date: '2026-10-31', priceCents: 9000, providerPriceCents: 8000 },
   ];
   for (const v of visits) {
     const { garden, address } = created[v.garden]!;
@@ -66,6 +66,7 @@ export async function seedDemoGardens(service: GardenApi, customerId: string, bo
       coverageZoneId: address.coverageZoneId,
       snapshot: snapshotGarden(garden, address),
       priceCents: v.priceCents,
+      providerPriceCents: v.providerPriceCents,
       isDemoPrice: true,
       date: v.date,
       window: 'manana',

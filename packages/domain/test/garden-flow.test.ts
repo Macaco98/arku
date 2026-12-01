@@ -48,7 +48,7 @@ describe('flujo crear → guardar → reutilizar', () => {
 
     // Reutilizar sin volver a registrar.
     const quote = await later.requestQuote(customer.id, frontal.id);
-    expect(quote).toMatchObject({ status: 'automatic', price: { baseCents: 6000, isDemo: false } });
+    expect(quote).toMatchObject({ status: 'automatic', price: { baseCents: 6500, isDemo: false } });
   });
 
   it('rechaza la cédula inválida en el registro', async () => {
@@ -151,9 +151,9 @@ describe('edición de jardines', () => {
     const history = await service.listQuotes('c1', garden.id);
     const frozen = history.find((q) => q.id === before.id)!;
     expect(frozen.snapshot).toEqual({ gardenName: 'Casa Cumbayá', addressLine: 'Av. Interoceánica km 12', sizeBand: 'M', photoCount: 0, accessNotes: 'Timbre negro', arrivalInstructions: '' });
-    expect(frozen.price?.baseCents).toBe(6000);
+    expect(frozen.price?.baseCents).toBe(6500);
     expect(after.snapshot.sizeBand).toBe('S');
-    expect(after.price?.baseCents).toBe(4000);
+    expect(after.price?.baseCents).toBe(4500);
   });
 
   it('un cliente no puede leer ni editar jardines de otro', async () => {
@@ -202,7 +202,7 @@ describe('cotización (S07/S08)', () => {
     expect((await service.requestQuote('c1', garden.id)).status).toBe('pending_review');
     await service.addPhoto('c1', garden.id, 'jardines/k1.jpg');
     const again = await service.requestQuote('c1', garden.id);
-    expect(again).toMatchObject({ status: 'automatic', price: { baseCents: 8000 } });
+    expect(again).toMatchObject({ status: 'automatic', price: { baseCents: 9000 } });
     expect((await service.latestQuote('c1', garden.id))?.id).toBe(again.id);
   });
 

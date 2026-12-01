@@ -32,7 +32,7 @@ export default function ProponerExtra() {
     setBusy(true);
     setError(undefined);
     try {
-      await bookings.proposeExtra(provider.id, id, { description, priceCents: cents, isDemoPrice: false });
+      await bookings.proposeExtra(provider.id, id, { description, providerPriceCents: cents, isDemoPrice: false });
       router.back();
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : 'No se pudo enviar. Inténtalo de nuevo.');
@@ -50,7 +50,7 @@ export default function ProponerExtra() {
       </AppText>
       {error ? <StatusBanner tipo="Error" title="No se pudo enviar" message={error} /> : null}
       <TextField label="¿Qué trabajo extra?" value={description} onChangeText={setDescription} placeholder="Ej.: Podar el seto del frente" maxLength={120} error={errors.description} />
-      <TextField label="Precio en dólares" value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="Ej.: 10" error={errors.price} helper="Lo que paga el cliente. Tú recibes el 80 %." />
+      <TextField label="Precio en dólares" value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="Ej.: 10" error={errors.price} helper="Lo que tú recibes por este extra." />
     </FooterLayout>
   );
 }

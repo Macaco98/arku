@@ -10,7 +10,7 @@ export function jobPlace(job: ProviderJob) {
   return job.booking.status === 'confirmed' || job.booking.status === 'completed' ? job.address.line : `Sector ${zoneName(job.booking.coverageZoneId)}`;
 }
 
-/** "$48,00": lo que gana el profesional por el trabajo (80 % del precio, más extras y propina). */
+/** "$60,00": lo que gana el profesional por el trabajo (su precio del jardín, más extras y propina). */
 export function jobPay(job: ProviderJob) {
   return formatUSD(job.payCents);
 }

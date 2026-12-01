@@ -1,4 +1,4 @@
-import { canReschedule, formatUSD, isValidArrivalCode, needsPriceAgreement, parseUSD, pendingExtra, type ProviderJob } from '@arku/domain';
+import { canReschedule, formatUSD, providerPriceFromClient, isValidArrivalCode, needsPriceAgreement, parseUSD, pendingExtra, type ProviderJob } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -209,16 +209,16 @@ export default function Trabajo() {
       {/* P18 · Jardín XL: el precio se acuerda al verlo, antes de empezar. */}
       {stage === 'arrived' && xlPending ? (
         agreement?.status === 'proposed' ? (
-          <PriceProposalCard agreement={agreement} title={`Esperando que ${customer} acepte`} message="Le enviamos tu precio. Cuando lo acepte, pídele el código de llegada para empezar." />
+          <PriceProposalCard side="pro" agreement={agreement} title={`Esperando que ${customer} acepte`} message="Le enviamos tu precio. Cuando lo acepte, pídele el código de llegada para empezar." />
         ) : (
           <View style={styles.step}>
             <AppText variant="Body/16 Strong" tone="primary">
-              {agreement?.status === 'rejected' ? `${customer} no aceptó ${formatUSD(agreement.proposedCents)}` : 'Propón el precio del jardín'}
+              {agreement?.status === 'rejected' ? `${customer} no aceptó ${formatUSD(agreement.proposedProviderCents ?? providerPriceFromClient(agreement.proposedCents))}` : 'Propón el precio del jardín'}
             </AppText>
             <AppText variant="Body/14" tone="secondary">
               {agreement?.status === 'rejected'
                 ? 'Conversen por el chat y propón otro precio. Si no llegan a un acuerdo, puedes cancelar el trabajo.'
-                : `Es un jardín XL: revísalo y propón el precio. ${customer} tiene que aceptarlo antes de que empieces. Referencia de la cotización: ${formatUSD(booking.priceCents)}.`}
+                : `Es un jardín XL: revísalo y propón el precio. ${customer} tiene que aceptarlo antes de que empieces. Referencia: ${formatUSD(providerPriceFromClient(booking.priceCents))}.`}
             </AppText>
             <TextField label="Precio en dólares" value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="Ej.: 120" error={priceError} />
             <PrimaryButton label="Proponer precio" loading={busy === 'price'} disabled={!!busy || !price.trim()} onPress={proposePrice} />
@@ -241,7 +241,7 @@ export default function Trabajo() {
 
       {/* P19 · Trabajando: extras y fotos. */}
       {stage === 'in_progress' && extra ? (
-        <StatusBanner tipo="Advertencia" title={`Esperando que ${customer} responda el extra`} message={`${extra.description} · +${formatUSD(extra.priceCents)}. No lo hagas hasta que lo apruebe. Podrás terminar cuando responda.`} />
+        <StatusBanner tipo="Advertencia" title={`Esperando que ${customer} responda el extra`} message={`${extra.description} · +${formatUSD(extra.providerPriceCents ?? providerPriceFromClient(extra.priceCents))}. No lo hagas hasta que lo apruebe. Podrás terminar cuando responda.`} />
       ) : null}
       {stage === 'in_progress' && !extra ? (
         <StatusBanner tipo="Info" title="Al terminar, sube las fotos" message="Necesitas al menos una foto de cómo quedó el jardín. Si ves algo más que hacer, propón un extra: solo lo haces si el cliente lo aprueba." />
@@ -253,7 +253,7 @@ export default function Trabajo() {
             ¡Trabajo terminado!
           </AppText>
           <AppText variant="Body/14" tone="secondary">
-            {job.review ? 'Así calificó tu trabajo:' : `Le pedimos a ${customer} que califique tu trabajo.`} Arku te paga cada mes por los jardines que hiciste.
+            {job.review ? 'Así calificó tu trabajo:' : `Le pedimos a ${customer} que califique tu trabajo.`} Arku te paga después de que terminas el trabajo.
           </AppText>
           {booking.evidence ? (
             <View style={styles.photos}>
@@ -287,7 +287,7 @@ export default function Trabajo() {
         <DetailRow icon="pin" label="Dirección" value={address.line} note={howToArrive || undefined} />
         <DetailRow icon="leaf" label="Jardín" value={`${garden.name} · ${SIZE_NAMES[booking.snapshot.sizeBand]}`} note={garden.accessNotes || undefined} />
         {approved.map((e) => (
-          <DetailRow key={e.id} icon="sparkle" label="Extra aprobado" value={`${e.description} · +${formatUSD(e.priceCents)}`} />
+          <DetailRow key={e.id} icon="sparkle" label="Extra aprobado" value={`${e.description} · +${formatUSD(e.providerPriceCents ?? providerPriceFromClient(e.priceCents))}`} />
         ))}
         {stage === 'scheduled' || stage === 'en_route' ? (
           <DetailRow icon="key" label="Código de llegada" value="Pídeselo al cliente al llegar" note="Son 4 dígitos que el cliente ve en su app. Con ese código empiezas el trabajo." />

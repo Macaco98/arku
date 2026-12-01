@@ -76,7 +76,7 @@ Registro de decisiones tomadas por Bernardo. Complementa al documento maestro; s
 - Dos apps en el mismo repositorio: «Arku» para clientes y «Arku Pro» para profesionales. Solo entran los profesionales que Arku verificó y activó.
 - **Tiempo para responder una oferta: 1 hora** (antes 10 minutos). Si no responde, Arku le avisa al cliente, que elige volver a solicitarle, otro profesional o que Arku elija. Esto vale también cuando Arku había elegido.
 - La oferta muestra el sector, no la dirección ni el nombre del cliente, hasta que el profesional acepta.
-- **El profesional ve cuánto gana por cada trabajo.** Los precios son estándar para S, M y L. **El cliente ve el 100 % del precio y el profesional solo su 80 %** (Bernardo, 2026-11-30): S $32, M $48, L $64, más la propina completa. La app del profesional nunca muestra el precio al cliente.
+- **El profesional ve cuánto gana por cada trabajo.** Los precios son estándar para S, M y L. ~~El cliente ve el 100 % y el profesional su 80 %~~ Reemplazado: ver «Precio del profesional más 10 %». El profesional ve S $40, M $60, L $80, más la propina completa. La app del profesional nunca muestra el precio al cliente.
 - **Jardín XL:** el profesional y el cliente acuerdan el precio antes de empezar el servicio. Al llegar, el profesional lo propone (la cotización queda como referencia); el cliente lo acepta y pasa a ser el precio de la reserva, o no lo acepta y el profesional puede proponer otro. Sin precio acordado no se puede empezar, y cualquiera de los dos puede cancelar gratis aunque el profesional ya haya llegado. Para evitar errores de tipeo, el precio propuesto no puede pasar de $1.000,00.
 - **Días y horarios:** el profesional cambia su semana de trabajo y bloquea días o franjas puntuales. No puede dejar fuera ni bloquear un horario donde ya tiene un trabajo o una oferta.
 - **El profesional puede cancelar** un trabajo aceptado hasta que llega a la casa. El cliente recibe un aviso y elige a otro profesional o que Arku elija, al mismo precio.
@@ -85,7 +85,7 @@ Registro de decisiones tomadas por Bernardo. Complementa al documento maestro; s
 ## Día del servicio en Arku Pro (bloque P3, 2026-11-30)
 
 - El profesional marca «Salí» (elige 10, 20, 30 o 45 min), «Llegué», escribe el código de 4 dígitos que le da el cliente y empieza.
-- Durante el trabajo propone extras con su descripción y precio. **El precio de los extras lo define el profesional** (Bernardo, 2026-11-30); el cliente los aprueba o rechaza. El profesional recibe el 80 % del extra.
+- Durante el trabajo propone extras con su descripción y precio. **El precio de los extras lo define el profesional** (Bernardo, 2026-11-30); el cliente los aprueba o rechaza. El profesional escribe lo que recibe; el cliente ve ese precio más 10 %, redondeado.
 - Para terminar sube fotos de antes (opcional) y de después (al menos 1). En la vista previa son fotos de ejemplo; en el teléfono se tomarán con la cámara y se guardarán privadas.
 - Chat dentro de Arku entre los dos, sin teléfonos ni correos.
 - La app del cliente ya no tiene botones «Simular» del día del servicio: todo lo hace el profesional en Arku Pro.
@@ -93,13 +93,41 @@ Registro de decisiones tomadas por Bernardo. Complementa al documento maestro; s
 ## Ganancias e historial en Arku Pro (bloque P4, 2026-11-30)
 
 - Inicio muestra «Este mes ganaste» y abre Ganancias e historial.
-- Ganancias por mes (hora de Ecuador, según el día en que terminó el trabajo): total, su parte de los jardines (80 %), de los extras aprobados (80 %) y las propinas (100 %). Lista de trabajos terminados; cada uno abre el detalle con fotos, calificación y propina.
+- Ganancias por mes (hora de Ecuador, según el día en que terminó el trabajo): total, lo que recibe por los jardines, por los extras aprobados y las propinas (100 %). Lista de trabajos terminados; cada uno abre el detalle con fotos, calificación y propina.
 - Perfil muestra las últimas reseñas de sus clientes.
 - Fecha exacta de pago mensual: pendiente.
 
+## Pagos con tarjeta y perfil del cliente (2026-12-01)
+
+Bernardo (2026-11-30):
+- Se cobra con tarjeta de crédito o débito. El procesador de pagos aún no está decidido.
+- En su primera reserva el cliente registra su tarjeta. Después, cada reserva muestra con qué tarjeta paga.
+- El perfil permite editar los datos del registro, jardines, direcciones y métodos de pago, además de soporte y cerrar sesión.
+
+Bernardo (2026-11-30, después):
+- El procesador se define más adelante, con la integración de tarjetas. Por ahora solo la experiencia de agregar tarjetas.
+- El celular no se puede cambiar en el MVP.
+- El cobro se hace cuando el profesional termina el trabajo.
+- A los profesionales se les paga según permita el procesador; lo ideal es al día siguiente, cuando el dinero llegue a la cuenta de Arku.
+
+### Precio del profesional más 10 % (Bernardo, 2026-11-30)
+
+- El profesional recibe S $40, M $60, L $80 y nunca ve la comisión ni el precio al cliente (ya no se le habla del 80 %).
+- El cliente paga el precio del profesional más el 10 % de Arku, redondeado al valor terminado en 0 o 5 más cercano: S $45, M $65, L $90.
+- Lo mismo con los extras y el precio XL: el profesional escribe lo que recibe y el cliente ve el precio redondeado ($12 → $15; $10 → $10). La propina es 100 % del profesional.
+- Elegido por Claude: el precio al cliente nunca baja de $5. Reemplaza al 80/20 y a los precios al cliente $40/$60/$80.
+
+Elegido por Claude (pendiente de confirmar con Bernardo):
+- Arku guarda solo marca, tipo (crédito o débito), últimos 4 dígitos, vencimiento, nombre y el token del procesador. Nunca el número completo ni el código de seguridad.
+- Se aceptan Visa, Mastercard, American Express y Diners Club. Discover no.
+- Hasta 5 tarjetas por cliente; no se repite la misma tarjeta. La primera queda como principal; al quitar la principal pasa a serlo la más reciente vigente.
+- No se puede quitar la única tarjeta vigente si hay una reserva en curso.
+- Cada reserva usa la principal o la que el cliente elija en el resumen. Una tarjeta vencida no sirve para reservar.
+- En esta versión no se hace ningún cobro. El procesador de demostración tiene números de prueba para rechazos (banco, fondos, vencida, código, sin conexión).
+
 ## Pendientes (no decididos)
 
-- Día del mes en que Arku paga a los profesionales.
+- Procesador de pagos (se elige con la integración de tarjetas) y el día en que se paga a los profesionales.
 
 - Plazo para calificar o reportar un problema después del servicio.
 - Umbrales de tamaño.
