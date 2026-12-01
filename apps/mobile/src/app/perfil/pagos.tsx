@@ -1,9 +1,9 @@
 import { cardLabel, isCardExpired, type PaymentCard } from '@arku/domain';
-import { space } from '@arku/ui';
+import { space, touchMin } from '@arku/ui';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { AppText, ConfirmDialog, EmptyState, FooterLayout, LoadingSkeleton, PaymentMethodCard, PrimaryButton, SecondaryButton, StatusBanner, Toast } from '@arku/app-ui';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AppText, ConfirmDialog, EmptyState, FooterLayout, LoadingSkeleton, PaymentMethodCard, PrimaryButton, StatusBanner, Toast } from '@arku/app-ui';
 import { useCustomer, useServices } from '../../services';
 import { takeFlash } from '../../services/flash';
 
@@ -71,15 +71,26 @@ export default function MetodosDePago() {
           cards.map((c) => {
             const expired = isCardExpired(c, now);
             return (
-              <View key={c.id} style={styles.item}>
-                <PaymentMethodCard card={c} now={now} />
-                <View style={styles.actions}>
-                  {!c.isDefault && !expired ? (
-                    <SecondaryButton tipo="Texto" label="Usar como principal" disabled={!!busy} onPress={() => act(`d${c.id}`, () => payments.setDefault(customer.id, c.id), `${cardLabel(c)} es tu tarjeta principal.`)} />
-                  ) : null}
-                  <SecondaryButton tipo="Texto" label="Quitar" disabled={!!busy} onPress={() => setRemoving(c)} />
-                </View>
-              </View>
+              <PaymentMethodCard
+                key={c.id}
+                card={c}
+                now={now}
+                onRemove={busy ? undefined : () => setRemoving(c)}
+                footer={
+                  !c.isDefault && !expired ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={!!busy}
+                      onPress={() => act(`d${c.id}`, () => payments.setDefault(customer.id, c.id), `${cardLabel(c)} es tu tarjeta principal.`)}
+                      style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+                    >
+                      <AppText variant="Label/14" tone="brand">
+                        Usar como principal
+                      </AppText>
+                    </Pressable>
+                  ) : undefined
+                }
+              />
             );
           })
         )}
@@ -108,6 +119,7 @@ export default function MetodosDePago() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  item: { gap: space.xs },
-  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: space.sm },
+  // Enlace compacto dentro de la tarjeta; mantiene 44 px de alto para el dedo.
+  link: { minHeight: touchMin, justifyContent: 'center', alignSelf: 'flex-start', marginVertical: -space.sm },
+  pressed: { opacity: 0.6 },
 });
