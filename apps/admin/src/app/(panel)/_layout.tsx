@@ -6,7 +6,7 @@ import { TEAM_ROLES } from '@arku/domain';
 import { AppText, ConfirmDialog, Icon, Logo, type IconName } from '@arku/app-ui';
 import { useAdmin, useLive } from '../../services';
 
-const NAV: { href: '/resumen' | '/reservas' | '/profesionales' | '/postulaciones' | '/clientes' | '/problemas' | '/pagos' | '/precios' | '/equipo' | '/actividad'; label: string; icon: IconName }[] = [
+const NAV: { href: '/resumen' | '/reservas' | '/profesionales' | '/postulaciones' | '/clientes' | '/problemas' | '/pagos' | '/precios' | '/reportes' | '/equipo' | '/actividad'; label: string; icon: IconName }[] = [
   { href: '/resumen', label: 'Resumen', icon: 'home' },
   { href: '/reservas', label: 'Reservas', icon: 'calendar' },
   { href: '/profesionales', label: 'Profesionales', icon: 'user' },
@@ -15,6 +15,7 @@ const NAV: { href: '/resumen' | '/reservas' | '/profesionales' | '/postulaciones
   { href: '/problemas', label: 'Problemas', icon: 'alert' },
   { href: '/pagos', label: 'Pagos', icon: 'card' },
   { href: '/precios', label: 'Precios y zonas', icon: 'pin' },
+  { href: '/reportes', label: 'Reportes', icon: 'star' },
   { href: '/equipo', label: 'Equipo', icon: 'shield' },
   { href: '/actividad', label: 'Actividad', icon: 'clock' },
 ];
@@ -33,7 +34,7 @@ export default function PanelLayout() {
   if (!signedIn) return <Redirect href="/ingresar" />;
   if (mustChangePassword) return <Redirect href="/cambiar-contrasena" />;
 
-  const badge = (href: string) => (href === '/reservas' ? o?.unassigned.length : href === '/problemas' ? o?.openIssues : href === '/postulaciones' ? o?.newApplications : href === '/pagos' ? o?.payoutsDue : undefined);
+  const badge = (href: string) => (href === '/reservas' ? o?.unassigned.length : href === '/problemas' ? o?.openIssues : href === '/postulaciones' ? o?.newApplications : href === '/pagos' ? o?.payoutsDue : href === '/reportes' ? o?.qualityAlerts : undefined);
   const items = NAV.map((n) => {
     const on = path === n.href || path.startsWith(`${n.href}/`);
     const count = badge(n.href);

@@ -66,6 +66,7 @@ import {
   type GardenLogEntry,
   type RedoPreference,
   type VisitPass,
+  withOfferEvent,
 } from './booking';
 import { NotFoundError } from './garden-service';
 import { applicationErrors, DOCUMENT_ORDER, INTERVIEW_PLACES, isOpenApplication, MAX_APPLICATION_ABOUT, REAPPLY_DAYS, type ApplicationInput, type ProviderApplication } from './applications';
@@ -405,7 +406,7 @@ export class BookingService {
     if (booking.status !== 'awaiting_acceptance') throw new Error('Esta reserva ya no espera respuesta.');
     if (answer === 'decline') return this.notAccepted(booking, 'declined');
     const saved = await this.deps.repos.bookings.save({
-      ...booking,
+      ...withOfferEvent(booking, 'accepted', booking.providerId, this.deps.now()),
       status: 'confirmed',
       offerExpiresAt: undefined,
       lastIssue: undefined,
@@ -613,7 +614,7 @@ export class BookingService {
     if (current.status !== 'confirmed') throw new Error('Este trabajo ya no está confirmado.');
     if (current.stage !== 'scheduled' && current.stage !== 'en_route' && !(current.stage === 'arrived' && needsPriceAgreement(current))) throw new Error('Ya llegaste a la casa. Si no puedes seguir, escríbele a Arku.');
     const saved = await this.deps.repos.bookings.save({
-      ...current,
+      ...withOfferEvent(current, 'cancelled', providerId, this.deps.now()),
       status: 'reassignment_pending',
       providerId: undefined,
       lastProviderId: providerId,
@@ -866,7 +867,7 @@ export class BookingService {
 
   /** Guarda la oferta y avisa al profesional en Arku Pro. */
   private async offerTo(booking: Booking): Promise<Booking> {
-    const saved = await this.deps.repos.bookings.save(booking);
+    const saved = await this.deps.repos.bookings.save(withOfferEvent(booking, 'offered', booking.providerId, this.deps.now()));
     if (saved.providerId) {
       await this.notify(
         { kind: 'provider', id: saved.providerId },
@@ -1385,7 +1386,7 @@ export class BookingService {
    */
   private async notAccepted(booking: Booking, issue: 'declined' | 'timeout'): Promise<Booking> {
     const declined = booking.providerId ? [...booking.declinedProviderIds, booking.providerId] : booking.declinedProviderIds;
-    const base: Booking = { ...booking, declinedProviderIds: declined, providerId: undefined, offerExpiresAt: undefined, lastIssue: issue, lastProviderId: booking.providerId };
+    const base: Booking = { ...withOfferEvent(booking, issue, booking.providerId, this.deps.now()), declinedProviderIds: declined, providerId: undefined, offerExpiresAt: undefined, lastIssue: issue, lastProviderId: booking.providerId };
     const to = { kind: 'customer' as const, id: booking.customerId };
     if (booking.mode === 'arku' && issue === 'declined') {
       const { address } = await this.deps.gardens.getGarden(booking.customerId, booking.gardenId);
