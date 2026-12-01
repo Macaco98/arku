@@ -30,6 +30,7 @@ const ICONS: Record<NotificationKind, { icon: IconName; tone: 'marca' | 'acento'
   issue_resolved: { icon: 'check', tone: 'marca' },
   redo_assigned: { icon: 'shield', tone: 'marca' },
   maintenance_reminder: { icon: 'leaf', tone: 'acento' },
+  payout_sent: { icon: 'card', tone: 'marca' },
 };
 
 const TONES = {

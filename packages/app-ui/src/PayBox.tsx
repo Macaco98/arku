@@ -2,7 +2,7 @@ import { extraPayBreakdown, formatUSD, providerPayBreakdown, type ProviderJob } 
 import { color, radius, space } from '@arku/ui';
 import { StyleSheet, View } from 'react-native';
 import { AppText } from './AppText';
-import { PAYOUT_NOTE } from './format';
+import { PAYOUT_NOTE, payoutNote } from './format';
 
 /**
  * Componente PayBox de Arku Pro: lo que gana el profesional por el trabajo, con su desglose.
@@ -40,7 +40,7 @@ export function PayBox({ job }: { job: ProviderJob }) {
         </View>
       ) : null}
       <AppText variant="Caption/12" tone="on-brand" style={styles.soft}>
-        {job.booking.status === 'completed' ? PAYOUT_NOTE : `Se le cobra al cliente cuando terminas. ${PAYOUT_NOTE}`}
+        {job.booking.status === 'completed' ? payoutNote(job.payout) : `Se le cobra al cliente cuando terminas. ${PAYOUT_NOTE}`}
       </AppText>
     </View>
   );

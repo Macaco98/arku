@@ -53,4 +53,4 @@ export { REGISTRO_STEPS, StepLayout } from './StepLayout';
 export { TextField } from './TextField';
 export { Toast } from './Toast';
 export { TrackingMap } from './TrackingMap';
-export { shortDate, serviceDay, dayChip, dayMonth, countdown, timeAgo, monthLabel, PAYOUT_NOTE } from './format';
+export { shortDate, serviceDay, dayChip, dayMonth, countdown, timeAgo, monthLabel, PAYOUT_NOTE, payoutNote } from './format';

@@ -19,6 +19,17 @@ import type { BookingRepositories, BookingService } from './booking-service';
 import { approvalBlockers, INTERVIEW_PLACES, isOpenApplication, MAX_APPLICATION_NOTE, REFERENCES_REQUIRED, type Interview, type ProviderApplication } from './applications';
 import { assertCan, emailError, memberName, normalizeEmail, TEAM_ROLES, type TeamAuthService, type TeamMember, type TeamRole } from './team';
 import { FIXTURE_COVERAGE_ZONES } from './coverage';
+import { formatUSD } from './money';
+import {
+  accountLabel,
+  chargeStatus,
+  payoutAccountErrors,
+  payoutReferenceError,
+  type PayoutAccount,
+  type PayoutAccountInput,
+  type ProviderCharge,
+  type ProviderPayout,
+} from './payouts';
 import { NotFoundError } from './garden-service';
 import type { Repositories } from './repositories';
 import type { Address, Cents, CoverageZone, Customer, Garden } from './types';
@@ -68,7 +79,38 @@ export interface AdminOverview {
   openIssues: number;
   /** Postulaciones a Arku Pro que nadie ha llamado todavía. */
   newApplications: number;
+  /** Profesionales con dinero acreditado que falta transferirles. */
+  payoutsDue: number;
   month: AdminMonth;
+}
+
+/** Un cobro con lo que hace falta para reconocerlo en la lista. */
+export interface AdminChargeRow {
+  charge: ProviderCharge;
+  gardenName: string;
+  customerName: string;
+  providerName: string;
+}
+
+/** Lo que Arku le debe a un profesional: cobros acreditados que aún no se le transfieren. */
+export interface AdminPayoutDue {
+  provider: Provider;
+  account?: PayoutAccount;
+  charges: AdminChargeRow[];
+  totalCents: Cents;
+}
+
+/** A14 · Pagos a profesionales. */
+export interface AdminPayoutsBoard {
+  /** Acreditado y por transferir, por profesional. Los de mayor monto primero. */
+  due: AdminPayoutDue[];
+  dueCents: Cents;
+  /** Cobrado al cliente, esperando a que el procesador lo acredite. El más antiguo primero. */
+  waiting: AdminChargeRow[];
+  waitingCents: Cents;
+  /** Pagos hechos, el más reciente primero. */
+  paid: (ProviderPayout & { providerName: string })[];
+  paidThisMonthCents: Cents;
 }
 
 /** Números del mes en Ecuador, solo con trabajos terminados. */
@@ -219,7 +261,7 @@ export class AdminService {
 
   async overview(): Promise<AdminOverview> {
     const today = ecuadorClock(this.deps.now()).date;
-    const [rows, applications] = await Promise.all([this.listBookings(), this.deps.bookingRepos.applications.list()]);
+    const [rows, applications, charges] = await Promise.all([this.listBookings(), this.deps.bookingRepos.applications.list(), this.deps.bookingRepos.charges.list()]);
     const open = rows.filter((r) => isOpenBooking(r.booking));
     return {
       today,
@@ -228,6 +270,7 @@ export class AdminService {
       awaitingCount: open.filter((r) => r.booking.status === 'awaiting_acceptance').length,
       openIssues: rows.filter((r) => r.booking.issueReport?.status === 'open').length,
       newApplications: applications.filter((a) => a.status === 'received').length,
+      payoutsDue: new Set(charges.filter((c) => chargeStatus(c) === 'settled').map((c) => c.providerId)).size,
       month: this.monthNumbers(rows.map((r) => r.booking), ecuadorMonth(this.deps.now().toISOString())),
     };
   }
@@ -444,6 +487,146 @@ export class AdminService {
   async saveApplicationNote(id: string, note: string): Promise<ProviderApplication> {
     const application = await this.getApplication(id);
     return this.deps.bookingRepos.applications.save({ ...application, note: note.trim().slice(0, MAX_APPLICATION_NOTE) || undefined, updatedAt: this.deps.now().toISOString() });
+  }
+
+  // ── A14 · Pagos a profesionales ──
+
+  /** Crea los cobros de trabajos terminados que aún no los tienen (reservas de antes de este cambio). */
+  private async syncCharges(bookings: Booking[]) {
+    const [existing, reviews] = await Promise.all([this.deps.bookingRepos.charges.list(), this.deps.bookingRepos.reviews.list()]);
+    const known = new Set(existing.map((c) => c.id));
+    for (const b of bookings) {
+      if (b.status !== 'completed' || !b.providerId) continue;
+      if (known.has(`${b.id}:service`) && (!b.tipCents || known.has(`${b.id}:tip`))) continue;
+      await this.deps.bookings.recordCharges(b, reviews.find((r) => r.id === b.reviewId)?.createdAt);
+    }
+  }
+
+  async payoutsBoard(): Promise<AdminPayoutsBoard> {
+    const [bookings, customers, providers, accounts] = await Promise.all([
+      this.deps.bookingRepos.bookings.list(),
+      this.deps.gardens.customers.list(),
+      this.deps.bookingRepos.providers.list(),
+      this.deps.bookingRepos.payoutAccounts.list(),
+    ]);
+    await this.syncCharges(bookings);
+    const [charges, payouts] = await Promise.all([this.deps.bookingRepos.charges.list(), this.deps.bookingRepos.payouts.list()]);
+    const providerName = (id: string) => {
+      const p = providers.find((x) => x.id === id);
+      return p ? `${p.firstName} ${p.lastName}` : 'Profesional';
+    };
+    const toRow = (charge: ProviderCharge): AdminChargeRow => {
+      const b = bookings.find((x) => x.id === charge.bookingId);
+      const c = customers.find((x) => x.id === b?.customerId);
+      return { charge, gardenName: b?.snapshot.gardenName ?? 'Jardín', customerName: c ? `${c.firstName} ${c.lastName}` : 'Cliente', providerName: providerName(charge.providerId) };
+    };
+    const sum = (list: ProviderCharge[]) => list.reduce((t, c) => t + c.providerCents, 0);
+
+    const settled = charges.filter((c) => chargeStatus(c) === 'settled');
+    const due = [...new Set(settled.map((c) => c.providerId))]
+      .flatMap((id): AdminPayoutDue[] => {
+        const mine = settled.filter((c) => c.providerId === id).sort((a, b) => a.chargedAt.localeCompare(b.chargedAt));
+        const provider = providers.find((p) => p.id === id);
+        return provider ? [{ provider, account: accounts.find((a) => a.id === id), charges: mine.map(toRow), totalCents: sum(mine) }] : [];
+      })
+      .sort((a, b) => b.totalCents - a.totalCents);
+    const waiting = charges.filter((c) => chargeStatus(c) === 'charged').sort((a, b) => a.chargedAt.localeCompare(b.chargedAt));
+    const month = ecuadorMonth(this.deps.now().toISOString());
+    const paid = payouts.sort((a, b) => b.paidAt.localeCompare(a.paidAt)).map((p) => ({ ...p, providerName: providerName(p.providerId) }));
+    return {
+      due,
+      dueCents: due.reduce((t, d) => t + d.totalCents, 0),
+      waiting: waiting.map(toRow),
+      waitingCents: sum(waiting),
+      paid,
+      paidThisMonthCents: paid.filter((p) => ecuadorMonth(p.paidAt) === month).reduce((t, p) => t + p.totalCents, 0),
+    };
+  }
+
+  /**
+   * El procesador acreditó estos cobros en la cuenta de Arku. Mientras no haya integración con el
+   * procesador, el equipo lo marca al ver el dinero en el estado de cuenta.
+   */
+  async markChargesSettled(chargeIds: string[]): Promise<void> {
+    assertCan(this.deps.actor, 'payProviders');
+    if (!chargeIds.length) throw new Error('Elige al menos un cobro.');
+    const now = this.deps.now().toISOString();
+    for (const id of chargeIds) {
+      const charge = await this.deps.bookingRepos.charges.get(id);
+      if (!charge) throw new NotFoundError('Cobro');
+      if (chargeStatus(charge) !== 'charged') continue;
+      await this.deps.bookingRepos.charges.save({ ...charge, settledAt: now, settledBy: this.actorName });
+    }
+  }
+
+  async getPayoutAccount(providerId: string): Promise<PayoutAccount | undefined> {
+    return this.deps.bookingRepos.payoutAccounts.get(providerId);
+  }
+
+  /** Cuenta a la que se le transfiere al profesional. Debe estar a su nombre. */
+  async savePayoutAccount(providerId: string, input: PayoutAccountInput): Promise<PayoutAccount> {
+    assertCan(this.deps.actor, 'editPayoutAccount');
+    const provider = await this.deps.bookingRepos.providers.get(providerId);
+    if (!provider) throw new NotFoundError('Profesional');
+    const problem = Object.values(payoutAccountErrors(input, provider.idLast4))[0];
+    if (problem) throw new Error(problem);
+    return this.deps.bookingRepos.payoutAccounts.save({
+      id: providerId,
+      bank: input.bank.trim(),
+      type: input.type,
+      number: input.number.replace(/[\s-]/g, ''),
+      holderName: input.holderName.trim().replace(/\s+/g, ' ').toUpperCase(),
+      holderId: input.holderId.replace(/\D/g, ''),
+      updatedAt: this.deps.now().toISOString(),
+      updatedBy: this.actorName,
+    });
+  }
+
+  /**
+   * Registra la transferencia al profesional por todo lo acreditado que tenía pendiente. Se hace después
+   * de transferir desde el banco, con el número del comprobante. El profesional recibe un aviso.
+   */
+  async registerPayout(providerId: string, reference: string, expectedCents?: Cents): Promise<ProviderPayout> {
+    assertCan(this.deps.actor, 'payProviders');
+    const badReference = payoutReferenceError(reference);
+    if (badReference) throw new Error(badReference);
+    const [provider, account, charges] = await Promise.all([
+      this.deps.bookingRepos.providers.get(providerId),
+      this.deps.bookingRepos.payoutAccounts.get(providerId),
+      this.deps.bookingRepos.charges.list({ providerId }),
+    ]);
+    if (!provider) throw new NotFoundError('Profesional');
+    if (!account) throw new Error(`Falta la cuenta bancaria de ${provider.firstName}. Un administrador la agrega en su ficha.`);
+    const settled = charges.filter((c) => chargeStatus(c) === 'settled');
+    const totalCents = settled.reduce((t, c) => t + c.providerCents, 0);
+    if (!totalCents) throw new Error(`No hay nada acreditado por pagarle a ${provider.firstName}.`);
+    // Si mientras tanto se acreditó otro cobro, el monto cambió: mejor revisar antes de registrar.
+    if (expectedCents !== undefined && expectedCents !== totalCents) throw new Error(`El monto cambió a ${formatUSD(totalCents)} porque se acreditó otro cobro. Revísalo y vuelve a registrar el pago.`);
+    const ref = reference.trim().toUpperCase();
+    if ((await this.deps.bookingRepos.payouts.list()).some((p) => p.reference === ref)) throw new Error('Ya registraste un pago con ese comprobante.');
+    const now = this.deps.now().toISOString();
+    const payout = await this.deps.bookingRepos.payouts.save({
+      id: this.deps.newId(),
+      providerId,
+      chargeIds: settled.map((c) => c.id),
+      totalCents,
+      account: { bank: account.bank, type: account.type, last4: account.number.slice(-4), holderName: account.holderName },
+      reference: ref,
+      paidAt: now,
+      paidById: this.deps.actor?.id,
+      paidByName: this.actorName,
+    });
+    for (const c of settled) await this.deps.bookingRepos.charges.save({ ...c, payoutId: payout.id });
+    await this.deps.bookingRepos.notifications.save({
+      id: this.deps.newId(),
+      recipientKind: 'provider',
+      recipientId: providerId,
+      kind: 'payout_sent',
+      title: `Arku te transfirió ${formatUSD(totalCents)}`,
+      body: `A tu cuenta ${accountLabel(account)}. Comprobante ${ref}. Mira el detalle en Ganancias.`,
+      createdAt: now,
+    });
+    return payout;
   }
 
   // ── Clientes ──

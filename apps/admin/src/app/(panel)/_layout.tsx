@@ -6,13 +6,14 @@ import { TEAM_ROLES } from '@arku/domain';
 import { AppText, ConfirmDialog, Icon, Logo, type IconName } from '@arku/app-ui';
 import { useAdmin, useLive } from '../../services';
 
-const NAV: { href: '/resumen' | '/reservas' | '/profesionales' | '/postulaciones' | '/clientes' | '/problemas' | '/equipo'; label: string; icon: IconName }[] = [
+const NAV: { href: '/resumen' | '/reservas' | '/profesionales' | '/postulaciones' | '/clientes' | '/problemas' | '/pagos' | '/equipo'; label: string; icon: IconName }[] = [
   { href: '/resumen', label: 'Resumen', icon: 'home' },
   { href: '/reservas', label: 'Reservas', icon: 'calendar' },
   { href: '/profesionales', label: 'Profesionales', icon: 'user' },
   { href: '/postulaciones', label: 'Postulaciones', icon: 'note' },
   { href: '/clientes', label: 'Clientes', icon: 'leaf' },
   { href: '/problemas', label: 'Problemas', icon: 'alert' },
+  { href: '/pagos', label: 'Pagos', icon: 'card' },
   { href: '/equipo', label: 'Equipo', icon: 'shield' },
 ];
 
@@ -30,7 +31,7 @@ export default function PanelLayout() {
   if (!signedIn) return <Redirect href="/ingresar" />;
   if (mustChangePassword) return <Redirect href="/cambiar-contrasena" />;
 
-  const badge = (href: string) => (href === '/reservas' ? o?.unassigned.length : href === '/problemas' ? o?.openIssues : href === '/postulaciones' ? o?.newApplications : undefined);
+  const badge = (href: string) => (href === '/reservas' ? o?.unassigned.length : href === '/problemas' ? o?.openIssues : href === '/postulaciones' ? o?.newApplications : href === '/pagos' ? o?.payoutsDue : undefined);
   const items = NAV.map((n) => {
     const on = path === n.href || path.startsWith(`${n.href}/`);
     const count = badge(n.href);

@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AppText, ChoiceChip, ConfirmDialog, LoadingSkeleton, PrimaryButton, SecondaryButton, StatusBanner, TextField, Toast } from '@arku/app-ui';
+import { PayoutAccountCard } from '../../../components/PayoutAccountCard';
 import { Card, money, Page } from '../../../components/ui';
 import { useAdmin } from '../../../services';
 
@@ -202,6 +203,19 @@ export default function Profesional() {
       <View style={styles.save}>
         <PrimaryButton label={isNew ? 'Agregar profesional' : 'Guardar cambios'} loading={saving} disabled={saving} onPress={save} />
       </View>
+
+      {/* Se guarda aparte: solo un administrador la cambia. */}
+      {!isNew ? (
+        <PayoutAccountCard
+          providerId={id}
+          firstName={form.firstName}
+          idLast4={form.idLast4 || undefined}
+          onSaved={(m) => {
+            setToast(m);
+            setTimeout(() => setToast(undefined), 4000);
+          }}
+        />
+      ) : null}
 
       <ConfirmDialog
         visible={confirmOff}

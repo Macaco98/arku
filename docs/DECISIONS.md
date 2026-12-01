@@ -169,6 +169,14 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 - Elegido por Claude: un extra cuesta entre $1 y $1.000; el 90 % se redondea al centavo y Arku se queda con el resto.
 - Lectura de Claude, pendiente de confirmar: el 90/10 se calcula sobre el precio que paga el cliente (no sobre el precio del profesional más 10 %).
 
+## Pagos a profesionales en Arku Admin (Bernardo eligió construirlo, 2026-12-01)
+
+- Cada trabajo terminado deja un cobro al cliente por el jardín y los extras. La propina se cobra aparte cuando el cliente califica. La visita de garantía no deja cobro. En esta versión el cobro es simulado.
+- En Arku Admin › Pagos el equipo marca cada cobro como **acreditado** cuando ve el dinero en la cuenta de Arku. Con el procesador conectado, esto será automático.
+- Lo acreditado queda **por transferir** a cada profesional. El equipo transfiere desde la banca de Arku y **registra el pago** con el número del comprobante. Un pago incluye todo lo acreditado que tenía pendiente. El profesional recibe un aviso y ve sus pagos y lo que le falta recibir en Arku Pro › Ganancias.
+- Para pagar hace falta la **cuenta bancaria** del profesional (banco, tipo, número, titular y cédula del titular). Se guarda en su ficha, aparte del perfil que ven los clientes. El profesional ve solo el banco y los últimos 4 dígitos.
+- Elegido por Claude, pendiente de confirmar: la cuenta debe estar a nombre del profesional (la cédula del titular coincide con la suya); Operación y Administrador registran pagos, pero solo Administrador agrega o cambia la cuenta bancaria; un comprobante no se puede usar dos veces; si se acreditó algo más mientras se pagaba, el pago no se registra hasta revisar el nuevo monto.
+
 ## Límite de la negociación de horario (2026-12-01, propuesto por Claude, pendiente de confirmar con Bernardo)
 
 - Cada propuesta de horario vence en 1 hora. Hay hasta 3 propuestas entre los dos (cambiar la propia también cuenta).
