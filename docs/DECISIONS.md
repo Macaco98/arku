@@ -186,3 +186,17 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 - **Profesional de confianza:** el cliente puede marcar favoritos. Al reservar, si un favorito o quien ya vino a esa casa está libre, queda preseleccionado; «Arku elige por mí» también los prefiere.
 - **Recordatorio:** al terminar, el cliente puede pedir que le recuerden el próximo mantenimiento en 2, 3 o 4 semanas.
 - **Lluvia:** cliente o profesional pueden proponer otro horario marcando «Es por lluvia». Como todo cambio de horario, no cuesta nada.
+
+## Postulación a Arku Pro (Bernardo, 2026-12-01)
+
+- Quien aún no trabaja con Arku descarga Arku Pro y toca «Quiero trabajar con Arku» en la bienvenida. No necesita cuenta.
+- La postulación pide nombre, apellido, cédula (validada), celular, sectores, años de experiencia, qué sabe hacer, si tiene herramientas propias, cómo llega a los trabajos y un texto opcional. Debe aceptar que Arku revise antecedentes y llame a referencias.
+- El equipo la ve en Arku Admin › Postulaciones: llama, agenda la entrevista (día, hora y si es en la oficina o por videollamada), guarda una nota interna y decide.
+- Al aprobar, Arku crea la cuenta de Arku Pro sin activar, con los datos de la postulación y solo los últimos 4 dígitos de la cédula. Se activa en la ficha del profesional cuando el equipo marca las seis comprobaciones de la verificación presencial.
+- Si la persona intenta ingresar antes, Arku Pro le dice en qué va: por llamar, entrevista agendada (con día y hora) o aprobada y pendiente de activación.
+- Elegido por Claude, pendiente de confirmar: quien no siguió puede volver a postular 90 días después; la cédula completa solo la ve el equipo de Arku.
+- En el piloto, la confirmación de la entrevista y el aviso de cuenta activa llegan por SMS.
+
+### Orden de botones en Arku Pro (2026-12-01)
+
+- El pie fijo de cada pantalla tiene solo la acción del momento (por ejemplo «Salí, llego en 20 min»). Proponer otro horario y cancelar el trabajo van al final del detalle, en «¿No puedes ir?».

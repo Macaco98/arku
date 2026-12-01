@@ -155,13 +155,7 @@ export default function Trabajo() {
 
   return (
     <FooterLayout
-      footer={
-        <View style={styles.actions}>
-          {mainAction}
-          {canPropose ? <SecondaryButton label="Proponer otro horario" disabled={!!busy} onPress={proposeTime} /> : null}
-          {canCancelJob ? <SecondaryButton tipo="Texto" label={busy === 'cancel' ? 'Cancelando…' : 'No puedo ir, cancelar trabajo'} disabled={!!busy} onPress={() => setAsking(true)} /> : null}
-        </View>
-      }
+      footer={mainAction ? <View style={styles.actions}>{mainAction}</View> : undefined}
     >
       <View style={styles.heading}>
         <Chip label={status.label} tone={status.tone} />
@@ -194,7 +188,7 @@ export default function Trabajo() {
             ¿En cuánto llegas?
           </AppText>
           <AppText variant="Body/14" tone="secondary">
-            Cuando salgas hacia la casa, avísale a {customer}. Le diremos en cuánto llegas.
+            Cuando salgas hacia la casa, avísale a {customer.replace(/\.$/, '')}: le diremos en cuánto llegas.
           </AppText>
           <View style={styles.chips}>
             {ETA_OPTIONS.map((m) => (
@@ -294,8 +288,6 @@ export default function Trabajo() {
       ) : null}
       {cancelled ? <StatusBanner tipo="Advertencia" title="Esta reserva se canceló" message="Ya no tienes que ir. Quedó libre ese horario en tu agenda." /> : null}
 
-      {confirmed ? <SecondaryButton label={`Chat con ${customer}`} onPress={() => router.push({ pathname: '/chat/[id]', params: { id } })} /> : null}
-
       <View style={styles.card}>
         <DetailRow icon="pin" label="Dirección" value={address.line} note={howToArrive || undefined} />
         <DetailRow icon="leaf" label="Jardín" value={`${garden.name} · ${SIZE_NAMES[booking.snapshot.sizeBand]}`} note={garden.accessNotes || undefined} />
@@ -306,6 +298,22 @@ export default function Trabajo() {
           <DetailRow icon="key" label="Código de llegada" value="Pídeselo al cliente al llegar" note="Son 4 dígitos que el cliente ve en su app. Con ese código empiezas el trabajo." />
         ) : null}
       </View>
+
+      {confirmed ? <SecondaryButton label={`Chat con ${customer}`} onPress={() => router.push({ pathname: '/chat/[id]', params: { id } })} /> : null}
+
+      {/* Cambios del trabajo: fuera del pie, para que la acción del momento sea la única fija abajo. */}
+      {canPropose || canCancelJob ? (
+        <View style={styles.changes}>
+          <AppText variant="Body/16 Strong" tone="primary" accessibilityRole="header">
+            ¿No puedes ir?
+          </AppText>
+          <AppText variant="Body/14" tone="secondary">
+            {canPropose ? `Propón otro horario a ${customer.replace(/\.$/, '')}; si no te sirve ningún día, cancela el trabajo.` : `Si no pueden acordar, cancela el trabajo y ${customer} elegirá a otro profesional.`}
+          </AppText>
+          {canPropose ? <SecondaryButton label="Proponer otro horario" disabled={!!busy} onPress={proposeTime} /> : null}
+          {canCancelJob ? <SecondaryButton tipo="Texto" label={busy === 'cancel' ? 'Cancelando…' : 'Cancelar trabajo'} disabled={!!busy} onPress={() => setAsking(true)} /> : null}
+        </View>
+      ) : null}
 
       <ConfirmDialog
         visible={asking}
@@ -326,6 +334,7 @@ export default function Trabajo() {
 
 const styles = StyleSheet.create({
   actions: { gap: space.sm },
+  changes: { gap: space.sm, paddingTop: space.lg, borderTopWidth: 1, borderTopColor: color['border/default'] },
   heading: { gap: space.sm, alignItems: 'flex-start' },
   step: { gap: space.sm, padding: space.lg, borderRadius: radius.lg, backgroundColor: color['bg/surface'], borderWidth: 1, borderColor: color['border/default'] },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },

@@ -39,6 +39,8 @@ export default function RootLayout() {
           <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen name="ingresar" options={{ title: '' }} />
           <Stack.Screen name="codigo" options={{ title: '' }} />
+          <Stack.Screen name="postular" options={{ title: 'Quiero trabajar con Arku' }} />
+          <Stack.Screen name="postulacion-enviada" options={{ title: '', headerBackVisible: false, gestureEnabled: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="oferta/[id]" options={{ title: 'Nueva oferta' }} />
           <Stack.Screen name="trabajo/[id]" options={{ title: 'Trabajo' }} />

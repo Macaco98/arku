@@ -1,4 +1,4 @@
-import { DEMO_PROVIDERS, phoneSchema } from '@arku/domain';
+import { DEMO_PROVIDERS, NotActivatedError, phoneSchema } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -21,7 +21,7 @@ export default function Ingresar() {
   const [phone, setPhone] = useState('');
   const [touched, setTouched] = useState(false);
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<{ reason: NotActivatedError['reason'] | 'other'; message: string }>();
 
   const parsed = phoneSchema.safeParse(phone);
   const fieldError = touched && !parsed.success ? parsed.error.issues[0]?.message : undefined;
@@ -36,7 +36,7 @@ export default function Ingresar() {
       await bookings.signInProvider(checked.data);
       router.push({ pathname: '/codigo', params: { phone: checked.data } });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Inténtalo de nuevo.');
+      setError(e instanceof NotActivatedError ? { reason: e.reason, message: e.message } : { reason: 'other', message: e instanceof Error ? e.message : 'Inténtalo de nuevo.' });
     } finally {
       setSending(false);
     }
@@ -65,7 +65,13 @@ export default function Ingresar() {
           onBlur={() => setTouched(true)}
           error={fieldError}
         />
-        {error ? <StatusBanner tipo="Error" title="No pudimos ingresar" message={error} /> : null}
+        {error?.reason === 'unknown' ? (
+          <StatusBanner tipo="Advertencia" title="Este número no está en Arku Pro" message="Si aún no trabajas con Arku, postula y te llamaremos para una entrevista." actionLabel="Quiero trabajar con Arku" onAction={() => router.push('/postular')} />
+        ) : error?.reason === 'applied' || error?.reason === 'pending' ? (
+          <StatusBanner tipo="Info" title={error.reason === 'pending' ? 'Tu cuenta está casi lista' : 'Tu postulación está en revisión'} message={error.message} />
+        ) : error ? (
+          <StatusBanner tipo="Error" title="No pudimos ingresar" message={error.message} />
+        ) : null}
 
         {/* DEMO: profesionales de ejemplo. Toca uno para usar su celular. */}
         <View style={styles.demo}>

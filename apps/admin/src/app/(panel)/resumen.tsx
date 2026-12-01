@@ -25,6 +25,7 @@ export default function Resumen() {
             <Stat icon="clock" tone="acento" label="Esperando al profesional" value={String(o.awaitingCount)} hint="Tienen 1 hora para responder." onPress={() => router.navigate({ pathname: '/reservas', params: { filtro: 'esperando' } })} />
             <Stat icon="calendar" label="Visitas de hoy" value={String(o.todayBookings.length)} onPress={() => router.navigate({ pathname: '/reservas', params: { filtro: 'abiertas' } })} />
             <Stat icon="chat" tone={o.openIssues ? 'peligro' : 'marca'} label="Problemas abiertos" value={String(o.openIssues)} onPress={() => router.navigate('/problemas')} />
+            <Stat icon="note" tone={o.newApplications ? 'acento' : 'marca'} label="Postulaciones por llamar" value={String(o.newApplications)} hint="Quieren trabajar con Arku." onPress={() => router.navigate('/postulaciones')} />
           </View>
 
           <Card title="Necesitan un profesional">

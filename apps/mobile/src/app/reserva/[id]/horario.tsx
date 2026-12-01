@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { AppText, ChoiceChip, EmptyState, FooterLayout, LoadingSkeleton, PrimaryButton, proposalHint, SlotPicker, StatusBanner, whenLabel } from '@arku/app-ui';
 import { useCustomer, useServices } from '../../../services';
+import { StyleSheet, View } from 'react-native';
 
 /** C41 · Proponer otro día al profesional, como respuesta a su propuesta de horario. */
 export default function ProponerDia() {
@@ -71,7 +72,9 @@ export default function ProponerDia() {
         <EmptyState icon="calendar" title={`${name} no tiene otros horarios libres`} message="Vuelve y elige a otro profesional para tu horario original." actionLabel="Volver" onAction={() => router.back()} />
       ) : (
         <>
-          <ChoiceChip label="Es por lluvia" selected={rain} onPress={() => setRain(!rain)} />
+          <View style={styles.rain}>
+            <ChoiceChip label="Es por lluvia" selected={rain} onPress={() => setRain(!rain)} />
+          </View>
           <SlotPicker
             days={days}
             date={date}
@@ -86,3 +89,7 @@ export default function ProponerDia() {
     </FooterLayout>
   );
 }
+
+const styles = StyleSheet.create({
+  rain: { flexDirection: 'row' },
+});

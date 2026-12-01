@@ -3,7 +3,7 @@ import { Redirect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText, Chip, Logo, PrimaryButton } from '@arku/app-ui';
+import { AppText, Chip, Logo, PrimaryButton, SecondaryButton } from '@arku/app-ui';
 import { usePro } from '../services';
 
 /** P01 · Bienvenida de Arku Pro. Con sesión, pasa directo a Inicio. */
@@ -20,7 +20,9 @@ export default function Bienvenida() {
       <StatusBar style="light" />
       <View style={styles.brand}>
         <Logo version="Blanco" height={72} />
-        <Chip label="Pro" tone="demo" />
+        <View>
+          <Chip label="Pro" tone="demo" />
+        </View>
       </View>
       <View style={styles.bottom}>
         <View style={styles.copy}>
@@ -32,8 +34,9 @@ export default function Bienvenida() {
           </AppText>
         </View>
         <PrimaryButton label="Ingresar" tone="acento" onPress={() => router.push('/ingresar')} />
+        <SecondaryButton label="Quiero trabajar con Arku" sobreMarca onPress={() => router.push('/postular')} />
         <AppText variant="Caption/12" tone="on-brand" style={styles.center}>
-          Solo para profesionales que Arku ya verificó y activó.
+          Ingresas cuando Arku te entrevista, te verifica en persona y activa tu cuenta.
         </AppText>
       </View>
     </View>

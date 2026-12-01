@@ -1,6 +1,7 @@
 import { type DayAvailability, type ProviderJob, type ServiceWindow } from '@arku/domain';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { AppText, ChoiceChip, EmptyState, FooterLayout, LoadingSkeleton, PrimaryButton, proposalHint, SlotPicker, StatusBanner, whenLabel } from '@arku/app-ui';
 import { usePro, useProvider } from '../../services';
 
@@ -68,7 +69,9 @@ export default function ProponerHorario() {
         <EmptyState icon="calendar" title="No tienes horarios libres esta semana" message="Libera un día en Días y horarios, o cancela el trabajo para que el cliente elija a otro profesional." />
       ) : (
         <>
-          <ChoiceChip label="Es por lluvia" selected={rain} onPress={() => setRain(!rain)} />
+          <View style={styles.rain}>
+            <ChoiceChip label="Es por lluvia" selected={rain} onPress={() => setRain(!rain)} />
+          </View>
           <SlotPicker
             days={days}
             date={date}
@@ -83,3 +86,7 @@ export default function ProponerHorario() {
     </FooterLayout>
   );
 }
+
+const styles = StyleSheet.create({
+  rain: { flexDirection: 'row' },
+});

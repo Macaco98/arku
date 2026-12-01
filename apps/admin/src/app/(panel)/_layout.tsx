@@ -5,10 +5,11 @@ import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 're
 import { AppText, ConfirmDialog, Icon, Logo, type IconName } from '@arku/app-ui';
 import { useAdmin, useLive } from '../../services';
 
-const NAV: { href: '/resumen' | '/reservas' | '/profesionales' | '/clientes' | '/problemas'; label: string; icon: IconName }[] = [
+const NAV: { href: '/resumen' | '/reservas' | '/profesionales' | '/postulaciones' | '/clientes' | '/problemas'; label: string; icon: IconName }[] = [
   { href: '/resumen', label: 'Resumen', icon: 'home' },
   { href: '/reservas', label: 'Reservas', icon: 'calendar' },
   { href: '/profesionales', label: 'Profesionales', icon: 'user' },
+  { href: '/postulaciones', label: 'Postulaciones', icon: 'note' },
   { href: '/clientes', label: 'Clientes', icon: 'leaf' },
   { href: '/problemas', label: 'Problemas', icon: 'alert' },
 ];
@@ -26,7 +27,7 @@ export default function PanelLayout() {
   if (sessionStatus === 'loading') return null;
   if (!signedIn) return <Redirect href="/ingresar" />;
 
-  const badge = (href: string) => (href === '/reservas' ? o?.unassigned.length : href === '/problemas' ? o?.openIssues : undefined);
+  const badge = (href: string) => (href === '/reservas' ? o?.unassigned.length : href === '/problemas' ? o?.openIssues : href === '/postulaciones' ? o?.newApplications : undefined);
   const items = NAV.map((n) => {
     const on = path === n.href || path.startsWith(`${n.href}/`);
     const count = badge(n.href);
