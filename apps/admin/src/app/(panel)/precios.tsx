@@ -121,7 +121,9 @@ export default function Precios() {
             detail={providers === 1 ? '1 profesional activo trabaja aquí' : `${providers} profesionales activos trabajan aquí`}
             right={
               <View style={styles.zoneRight}>
-                <Chip label={active ? 'Encendida' : 'Apagada'} tone={active ? 'marca' : 'neutro'} />
+                <View style={styles.chip}>
+                  <Chip label={active ? 'Encendida' : 'Apagada'} tone={active ? 'marca' : 'neutro'} />
+                </View>
                 {canEdit ? (
                   <SecondaryButton
                     tipo="Texto"
@@ -156,4 +158,5 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, alignItems: 'center' },
   button: { minWidth: 220, alignSelf: 'flex-start' },
   zoneRight: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  chip: { justifyContent: 'center' },
 });
