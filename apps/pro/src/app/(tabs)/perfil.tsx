@@ -3,7 +3,7 @@ import { color, elevation, radius, space } from '@arku/ui';
 import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { AppText, Chip, ConfirmDialog, experienceLabel, LoadingSkeleton, ProviderAvatar, providerName, RatingStars, SecondaryButton } from '@arku/app-ui';
+import { AppText, Chip, ConfirmDialog, experienceLabel, LoadingSkeleton, ProviderAvatar, providerName, RatingStars, ReviewCard, SecondaryButton } from '@arku/app-ui';
 import { usePro, useProvider } from '../../services';
 import { usePolling } from '../../services/usePolling';
 import { zoneName } from '../../services/zones';
@@ -39,6 +39,21 @@ export default function Perfil() {
         <AppText variant="Body/14" tone="secondary" style={styles.center}>
           {experienceLabel(p)}
         </AppText>
+      </View>
+
+      <SecondaryButton label="Ganancias e historial" onPress={() => router.push('/ganancias')} />
+
+      <View style={styles.section}>
+        <AppText variant="Label/14" tone="secondary" accessibilityRole="header">
+          Lo que dicen tus clientes
+        </AppText>
+        {me && me.reviews.length ? (
+          me.reviews.slice(0, 5).map((r) => <ReviewCard key={r.id} review={r} />)
+        ) : me ? (
+          <AppText variant="Body/14" tone="secondary">
+            Todavía no tienes reseñas. Aparecen cuando un cliente califica tu trabajo.
+          </AppText>
+        ) : null}
       </View>
 
       <View style={styles.section}>

@@ -19,6 +19,7 @@ import {
   PriceProposalCard,
   PrimaryButton,
   RescheduleCard,
+  ReviewCard,
   SecondaryButton,
   SIZE_NAMES,
   StatusBanner,
@@ -252,7 +253,7 @@ export default function Trabajo() {
             ¡Trabajo terminado!
           </AppText>
           <AppText variant="Body/14" tone="secondary">
-            Le pedimos a {customer} que califique tu trabajo. Arku te paga cada mes por los jardines que hiciste.
+            {job.review ? 'Así calificó tu trabajo:' : `Le pedimos a ${customer} que califique tu trabajo.`} Arku te paga cada mes por los jardines que hiciste.
           </AppText>
           {booking.evidence ? (
             <View style={styles.photos}>
@@ -262,6 +263,12 @@ export default function Trabajo() {
                 </View>
               ))}
             </View>
+          ) : null}
+          {job.review ? <ReviewCard review={job.review} /> : null}
+          {booking.tipCents ? (
+            <AppText variant="Body/14" tone="secondary">
+              {customer} te dejó {formatUSD(booking.tipCents)} de propina.
+            </AppText>
           ) : null}
         </View>
       ) : null}

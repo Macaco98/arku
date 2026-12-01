@@ -46,6 +46,7 @@ export default function RootLayout() {
           <Stack.Screen name="extra/[id]" options={{ title: 'Extra' }} />
           <Stack.Screen name="terminar/[id]" options={{ title: 'Terminar' }} />
           <Stack.Screen name="chat/[id]" options={{ title: 'Chat' }} />
+          <Stack.Screen name="ganancias" options={{ title: 'Ganancias e historial' }} />
           <Stack.Screen name="notificaciones" options={{ title: 'Notificaciones' }} />
           <Stack.Screen name="disponibilidad" options={{ title: 'Días y horarios' }} />
         </Stack>

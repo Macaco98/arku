@@ -322,6 +322,27 @@ describe('seguimiento de la visita', () => {
     expect(providerPayCents(done)).toBe(10400);
   });
 
+  it('ganancias del mes: su parte del precio y de los extras, más la propina completa', async () => {
+    const { bookings, booking, customer, advance } = await confirmed();
+    const pro = booking.providerId!;
+    const empty = await bookings.earnings(pro);
+    expect(empty).toMatchObject({ month: '2026-11', months: ['2026-11'], totalCents: 0, jobs: [] });
+    advance(24 * 3_600_000); // mañana, 1 de diciembre
+    await bookings.startRoute(pro, booking.id);
+    await bookings.arrive(pro, booking.id);
+    await bookings.startWork(pro, booking.id, booking.arrivalCode!);
+    const withExtra = await bookings.proposeExtra(pro, booking.id, { description: 'Podar el seto', priceCents: 1000, isDemoPrice: false });
+    await bookings.decideExtra(customer.id, booking.id, withExtra.extras![0]!.id, 'approve');
+    await bookings.finish(pro, booking.id, PHOTOS);
+    await bookings.rate(customer.id, booking.id, { rating: 5, comment: 'Excelente', tipCents: 300 });
+    const dec = await bookings.earnings(pro);
+    expect(dec).toMatchObject({ month: '2026-12', months: ['2026-12'], workCents: 4800, extrasCents: 800, tipsCents: 300, totalCents: 5900 });
+    expect(dec.jobs).toHaveLength(1);
+    expect(dec.jobs[0]!.review?.rating).toBe(5);
+    expect((await bookings.earnings(pro, '2026-11')).totalCents).toBe(0);
+    await expect(bookings.earnings(pro, 'noviembre')).rejects.toThrow('Mes inválido');
+  });
+
   it('el chat oculta teléfonos y correos y se cierra al terminar', async () => {
     expect(maskContactInfo('Mi número es 099 123 4567, escríbeme')).toEqual({ text: 'Mi número es [número oculto], escríbeme', masked: true });
     expect(maskContactInfo('ana@correo.com').text).toBe('[correo oculto]');

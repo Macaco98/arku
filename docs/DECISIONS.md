@@ -90,7 +90,16 @@ Registro de decisiones tomadas por Bernardo. Complementa al documento maestro; s
 - Chat dentro de Arku entre los dos, sin teléfonos ni correos.
 - La app del cliente ya no tiene botones «Simular» del día del servicio: todo lo hace el profesional en Arku Pro.
 
+## Ganancias e historial en Arku Pro (bloque P4, 2026-11-30)
+
+- Inicio muestra «Este mes ganaste» y abre Ganancias e historial.
+- Ganancias por mes (hora de Ecuador, según el día en que terminó el trabajo): total, su parte de los jardines (80 %), de los extras aprobados (80 %) y las propinas (100 %). Lista de trabajos terminados; cada uno abre el detalle con fotos, calificación y propina.
+- Perfil muestra las últimas reseñas de sus clientes.
+- Fecha exacta de pago mensual: pendiente.
+
 ## Pendientes (no decididos)
+
+- Día del mes en que Arku paga a los profesionales.
 
 - Plazo para calificar o reportar un problema después del servicio.
 - Umbrales de tamaño.
