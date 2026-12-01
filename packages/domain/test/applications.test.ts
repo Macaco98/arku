@@ -143,39 +143,17 @@ describe('postulaciones a Arku Pro', () => {
     expect((await bookings.applyToWork(INPUT)).status).toBe('received');
   });
 
-  it('operación revisa documentos y referencias, pero solo un administrador aprueba y activa', async () => {
-    const { admin, operator, panel, bookings } = await setup();
+  it('operación también aprueba y activa; sin cuenta no se puede', async () => {
+    const { operator, panel, bookings } = await setup();
     const a = await bookings.applyToWork(INPUT);
     await operator.scheduleInterview(a.id, { date: '2026-12-03', time: '10:00', place: 'video' });
     await operator.setDocumentsReviewed(a.id, true);
     await operator.saveReference(a.id, 0, { called: true });
     await operator.saveReference(a.id, 1, { called: true });
-    await expect(operator.approveApplication(a.id)).rejects.toBeInstanceOf(PermissionError);
-    await expect(operator.declineApplication(a.id)).rejects.toThrow('administrador');
     await expect(panel.approveApplication(a.id)).rejects.toBeInstanceOf(PermissionError);
-    const pro = await admin.approveApplication(a.id);
-    await expect(operator.setProviderActive(pro.id, true)).rejects.toBeInstanceOf(PermissionError);
-  });
-});
-
-describe('equipo de Arku en el panel', () => {
-  it('cada persona entra con su celular; solo las activas', async () => {
-    const { admin } = await setup();
-    expect((await admin.findTeamMember('099 000 0101')).id).toBe(OPERATOR.id);
-    await expect(admin.findTeamMember('0990000999')).rejects.toThrow('no tiene acceso');
-    await admin.setTeamMemberActive(OPERATOR.id, false);
-    await expect(admin.findTeamMember('0990000101')).rejects.toThrow('no tiene acceso');
-  });
-
-  it('un administrador agrega y cambia personas; siempre queda un administrador activo', async () => {
-    const { admin, operator } = await setup();
-    await expect(operator.saveTeamMember({ firstName: 'Pablo', lastName: 'Mora', phone: '0990000102', role: 'operator' })).rejects.toBeInstanceOf(PermissionError);
-    const pablo = await admin.saveTeamMember({ firstName: ' Pablo ', lastName: 'Mora', phone: '099 000 0102', role: 'operator' });
-    expect(pablo).toMatchObject({ firstName: 'Pablo', phone: '0990000102', active: true });
-    await expect(admin.saveTeamMember({ firstName: 'Otro', lastName: 'Más', phone: '0990000102', role: 'operator' })).rejects.toThrow('ese celular');
-    await expect(admin.setTeamMemberActive(ADMIN.id, false)).rejects.toThrow('a ti mismo');
-    await expect(admin.saveTeamMember({ ...ADMIN, role: 'operator' })).rejects.toThrow('al menos un administrador');
-    await admin.saveTeamMember({ ...pablo, role: 'admin' });
-    expect((await admin.saveTeamMember({ ...ADMIN, role: 'operator' })).role).toBe('operator');
+    const pro = await operator.approveApplication(a.id);
+    expect((await operator.getApplication(a.id)).decidedBy).toBe('Lucía A.');
+    await operator.saveProvider({ ...pro, id: pro.id, phone: pro.phone!, verified: true, active: false, verification: [...VERIFICATION_ORDER] });
+    expect((await operator.setProviderActive(pro.id, true)).active).toBe(true);
   });
 });

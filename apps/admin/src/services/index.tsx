@@ -4,8 +4,6 @@ import { useFocusEffect } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createAdmin } from './backend';
 
-/** MOCK: código por SMS de la versión de prueba. En el piloto, el servidor lo envía y lo revisa. */
-export const DEMO_ACCESS_CODE = '123456';
 /** Guarda el id de la persona del equipo que entró. */
 const SESSION_KEY = 'arku.admin.member';
 
@@ -18,7 +16,10 @@ interface AdminValue {
   member?: TeamMember;
   /** Lo que la persona que entró puede hacer, para mostrar u ocultar botones. */
   allowed: (action: TeamAction) => boolean;
-  signIn: (phone: string, code: string) => Promise<void>;
+  /** Entró con una contraseña temporal: debe crear la suya antes de usar el panel. */
+  mustChangePassword: boolean;
+  signIn: (email: string, password: string) => Promise<void>;
+  changePassword: (current: string, next: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -27,6 +28,7 @@ const AdminContext = createContext<AdminValue | null>(null);
 export function AdminProvider({ children }: { children: ReactNode }) {
   const services = useMemo(createAdmin, []);
   const [member, setMember] = useState<TeamMember>();
+  const [mustChangePassword, setMustChange] = useState(false);
   const [sessionStatus, setSessionStatus] = useState<'loading' | 'ready'>('loading');
 
   useEffect(() => {
@@ -34,32 +36,44 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       .then(async (id) => {
         if (!id) return;
         const m = await services.admin.getTeamMember(id).catch(() => undefined);
-        if (m?.active) setMember(m);
+        if (!m?.active) return;
+        setMustChange(await services.auth.mustChange(m.id));
+        setMember(m);
       })
       .catch(() => undefined)
       .finally(() => setSessionStatus('ready'));
   }, [services]);
 
   const signIn = useCallback(
-    async (phone: string, code: string) => {
-      const m = await services.admin.findTeamMember(phone);
-      if (code.trim() !== DEMO_ACCESS_CODE) throw new Error('El código no es correcto. Revísalo e inténtalo de nuevo.');
+    async (email: string, password: string) => {
+      const { member: m, mustChange } = await services.auth.signIn(email, password);
       await AsyncStorage.setItem(SESSION_KEY, m.id);
+      setMustChange(mustChange);
       setMember(m);
     },
     [services],
   );
 
+  const changePassword = useCallback(
+    async (current: string, next: string) => {
+      if (!member) throw new Error('Vuelve a entrar al panel.');
+      await services.auth.changePassword(member.id, current, next);
+      setMustChange(false);
+    },
+    [services, member],
+  );
+
   const signOut = useCallback(async () => {
     await AsyncStorage.removeItem(SESSION_KEY);
     setMember(undefined);
+    setMustChange(false);
   }, []);
 
   const admin = useMemo(() => (member ? services.admin.withActor(member) : services.admin), [services, member]);
   const allowed = useCallback((action: TeamAction) => can(member, action), [member]);
   const value = useMemo(
-    () => ({ admin, bookings: services.bookings, sessionStatus, signedIn: !!member, member, allowed, signIn, signOut }),
-    [admin, services, sessionStatus, member, allowed, signIn, signOut],
+    () => ({ admin, bookings: services.bookings, sessionStatus, signedIn: !!member, member, mustChangePassword, allowed, signIn, changePassword, signOut }),
+    [admin, services, sessionStatus, member, mustChangePassword, allowed, signIn, changePassword, signOut],
   );
   return <AdminContext.Provider value={value}>{children}</AdminContext.Provider>;
 }

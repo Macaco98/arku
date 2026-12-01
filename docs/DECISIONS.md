@@ -207,6 +207,15 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 - Pide también dos referencias: nombre, celular y de dónde lo conocen (cliente, jefe o empleador, u otra persona que conoce su trabajo). Celulares distintos entre sí y distintos al de quien postula.
 - En Arku Admin el equipo ve las fotos y marca «Revisé las fotos y coinciden», y por cada referencia marca que la llamó y anota qué dijo. Queda guardado quién lo hizo.
 - Solo se puede aprobar con la entrevista agendada, las fotos revisadas y las dos referencias llamadas. El panel muestra lo que falta.
-- Cada persona del equipo entra al panel con su celular y un código por SMS (en la vista previa, 123456). Ya no hay un código compartido.
-- Elegido por Claude, pendiente de confirmar: dos roles. Administrador hace todo. Operación ve y maneja reservas, problemas, clientes, entrevistas, fotos, referencias y notas, pero no aprueba ni cierra postulaciones, no verifica ni activa profesionales y no maneja el equipo. Siempre queda al menos un administrador activo y nadie se quita el acceso a sí mismo.
+- Reemplazado el mismo día: ver «Ingreso al panel con correo y contraseña».
+- Roles: ver «Ingreso al panel con correo y contraseña».
 - Los permisos se revisan en `AdminService` (no solo en la pantalla). En el piloto, el servidor hará la misma revisión con la cuenta de quien entró.
+
+## Ingreso al panel con correo y contraseña (Bernardo, 2026-12-01)
+
+- Cada persona del equipo entra a Arku Admin con su correo y su contraseña, como en otros paneles administrativos. Reemplaza el ingreso con celular y código por SMS.
+- Administrador y Operación aprueban postulaciones, verifican y activan profesionales. Solo Administrador da acceso al panel, registra personas de Operación, cambia roles y restablece contraseñas.
+- Al registrar a una persona, el panel genera una contraseña temporal que se muestra una sola vez; el administrador se la entrega. Al entrar con ella, la persona crea la suya. Si la olvida, un administrador le da otra temporal (en el piloto, también por enlace al correo).
+- Elegido por Claude, pendiente de confirmar: la contraseña tiene al menos 8 caracteres, con letras y números, y no puede ser el correo. Después de 5 intentos fallidos seguidos, la cuenta espera 15 minutos. Si falla, el mensaje no dice si el error es el correo o la contraseña.
+- Nunca se guarda la contraseña, solo su huella con sal (en la vista previa, PBKDF2 en el navegador; en el piloto, Supabase Auth).
+- Vista previa: daniela@arku.ec (Administrador) y lucia@arku.ec (Operación), contraseña de prueba arku2026.

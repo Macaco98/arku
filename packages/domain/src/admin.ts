@@ -17,7 +17,7 @@ import {
 } from './booking';
 import type { BookingRepositories, BookingService } from './booking-service';
 import { approvalBlockers, INTERVIEW_PLACES, isOpenApplication, MAX_APPLICATION_NOTE, REFERENCES_REQUIRED, type Interview, type ProviderApplication } from './applications';
-import { assertCan, memberName, TEAM_ROLES, type TeamMember, type TeamRole } from './team';
+import { assertCan, emailError, memberName, normalizeEmail, TEAM_ROLES, type TeamAuthService, type TeamMember, type TeamRole } from './team';
 import { FIXTURE_COVERAGE_ZONES } from './coverage';
 import { NotFoundError } from './garden-service';
 import type { Repositories } from './repositories';
@@ -36,13 +36,15 @@ export interface AdminDeps {
   zones?: CoverageZone[];
   /** Quién del equipo está usando el panel. Las acciones de administrador lo exigen. */
   actor?: TeamMember;
+  /** Contraseñas del equipo. Sin esto, el panel no puede dar contraseñas temporales. */
+  teamAuth?: TeamAuthService;
 }
 
 export interface TeamMemberInput {
   id?: string;
   firstName: string;
   lastName: string;
-  phone: string;
+  email: string;
   role: TeamRole;
 }
 
@@ -141,14 +143,6 @@ export class AdminService {
 
   // ── Equipo ──
 
-  /** Ingreso al panel: solo personas activas del equipo. El código por SMS lo revisa el servidor. */
-  async findTeamMember(phone: string): Promise<TeamMember> {
-    const normalized = phone.replace(/\D/g, '');
-    const member = (await this.deps.bookingRepos.team.list()).find((m) => m.phone === normalized);
-    if (!member || !member.active) throw new Error('Este celular no tiene acceso al panel. Pídele a un administrador de Arku que te agregue.');
-    return member;
-  }
-
   async getTeamMember(id: string): Promise<TeamMember> {
     const member = await this.deps.bookingRepos.team.get(id);
     if (!member) throw new NotFoundError('Persona del equipo');
@@ -159,26 +153,42 @@ export class AdminService {
     return (await this.deps.bookingRepos.team.list()).sort((a, b) => Number(b.active) - Number(a.active) || a.role.localeCompare(b.role) || a.firstName.localeCompare(b.firstName));
   }
 
-  async saveTeamMember(input: TeamMemberInput): Promise<TeamMember> {
+  /**
+   * Registra o cambia a una persona del equipo. A una persona nueva se le da una contraseña
+   * temporal, que el administrador le entrega; al entrar, ella crea la suya.
+   */
+  async saveTeamMember(input: TeamMemberInput): Promise<{ member: TeamMember; temporaryPassword?: string }> {
     assertCan(this.deps.actor, 'manageTeam');
     const firstName = input.firstName.trim();
     const lastName = input.lastName.trim();
-    const phone = input.phone.replace(/\D/g, '');
+    const email = normalizeEmail(input.email);
     if (firstName.length < 2 || lastName.length < 2) throw new Error('Escribe nombre y apellido.');
-    if (!/^09\d{8}$/.test(phone)) throw new Error('El celular debe tener 10 dígitos y empezar con 09.');
+    const badEmail = emailError(email);
+    if (badEmail) throw new Error(badEmail);
     if (!TEAM_ROLES[input.role]) throw new Error('Elige un rol.');
     const all = await this.deps.bookingRepos.team.list();
-    if (all.some((m) => m.phone === phone && m.id !== input.id)) throw new Error('Ya hay una persona del equipo con ese celular.');
+    if (all.some((m) => m.email === email && m.id !== input.id)) throw new Error('Ya hay una persona del equipo con ese correo.');
     const existing = input.id ? all.find((m) => m.id === input.id) : undefined;
     if (input.id && !existing) throw new NotFoundError('Persona del equipo');
     if (existing?.role === 'admin' && input.role !== 'admin') this.assertAnotherAdmin(all, existing.id);
-    return this.deps.bookingRepos.team.save({
+    if (!existing && !this.deps.teamAuth) throw new Error('No se pudo crear la contraseña temporal.');
+    const member = await this.deps.bookingRepos.team.save({
       ...(existing ?? { id: this.deps.newId(), active: true, createdAt: this.deps.now().toISOString() }),
       firstName,
       lastName,
-      phone,
+      email,
       role: input.role,
     });
+    if (existing) return { member };
+    return { member, temporaryPassword: await this.deps.teamAuth!.issueTemporaryPassword(member.id) };
+  }
+
+  /** Olvidó su contraseña: el administrador le da una temporal nueva. */
+  async resetTeamPassword(id: string): Promise<string> {
+    assertCan(this.deps.actor, 'manageTeam');
+    if (!this.deps.teamAuth) throw new Error('No se pudo crear la contraseña temporal.');
+    const member = await this.getTeamMember(id);
+    return this.deps.teamAuth.issueTemporaryPassword(member.id);
   }
 
   async setTeamMemberActive(id: string, active: boolean): Promise<TeamMember> {

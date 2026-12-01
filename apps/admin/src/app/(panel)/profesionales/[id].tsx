@@ -176,7 +176,7 @@ export default function Profesional() {
       <Card title="Acceso a Arku Pro">
         {!allowed('verifyProvider') ? (
           <AppText variant="Body/14" tone="primary">
-            {form.verified ? 'Verificado por Arku' : 'Sin verificar'} · {form.active && form.verified ? 'Activo' : 'Sin activar'}. Solo un administrador puede verificarlo, activarlo o desactivarlo.
+            {form.verified ? 'Verificado por Arku' : 'Sin verificar'} · {form.active && form.verified ? 'Activo' : 'Sin activar'}. Para verificarlo o activarlo, entra al panel con tu cuenta.
           </AppText>
         ) : (
           <View style={styles.chips}>

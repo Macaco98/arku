@@ -18,7 +18,7 @@ const NAV: { href: '/resumen' | '/reservas' | '/profesionales' | '/postulaciones
 
 /** Marco del panel: menú a la izquierda en computadora, arriba en pantallas angostas. */
 export default function PanelLayout() {
-  const { sessionStatus, signedIn, signOut, admin, member } = useAdmin();
+  const { sessionStatus, signedIn, signOut, admin, member, mustChangePassword } = useAdmin();
   const router = useRouter();
   const path = usePathname();
   const { width } = useWindowDimensions();
@@ -28,6 +28,7 @@ export default function PanelLayout() {
 
   if (sessionStatus === 'loading') return null;
   if (!signedIn) return <Redirect href="/ingresar" />;
+  if (mustChangePassword) return <Redirect href="/cambiar-contrasena" />;
 
   const badge = (href: string) => (href === '/reservas' ? o?.unassigned.length : href === '/problemas' ? o?.openIssues : href === '/postulaciones' ? o?.newApplications : undefined);
   const items = NAV.map((n) => {
@@ -76,6 +77,14 @@ export default function PanelLayout() {
               <AppText variant="Caption/12" tone="secondary">
                 {TEAM_ROLES[member.role].label}
               </AppText>
+              <AppText variant="Caption/12" tone="secondary" numberOfLines={1}>
+                {member.email}
+              </AppText>
+              <Pressable onPress={() => router.push('/cambiar-contrasena')} accessibilityRole="link" style={styles.meLink}>
+                <AppText variant="Label/14" tone="brand">
+                  Cambiar contraseña
+                </AppText>
+              </Pressable>
             </View>
           ) : null}
           <Pressable onPress={() => setLeaving(true)} accessibilityRole="button" style={styles.item}>
@@ -111,7 +120,7 @@ export default function PanelLayout() {
       <ConfirmDialog
         visible={leaving}
         title="¿Cerrar sesión?"
-        message="Para volver a entrar necesitarás tu celular y un código por SMS."
+        message="Para volver a entrar necesitarás tu correo y tu contraseña."
         confirmLabel="Seguir en el panel"
         onConfirm={() => setLeaving(false)}
         destructiveLabel="Cerrar sesión"
@@ -131,6 +140,7 @@ const styles = StyleSheet.create({
   side: { width: 240, padding: space.lg, gap: space.xl, borderRightWidth: 1, borderRightColor: color['border/default'], backgroundColor: color['bg/surface'] },
   brand: { gap: space.xs },
   me: { gap: 2, paddingHorizontal: space.md, paddingTop: space.md, borderTopWidth: 1, borderTopColor: color['border/default'] },
+  meLink: { minHeight: touchMin, justifyContent: 'center' },
   topMe: { flex: 1, textAlign: 'right' },
   nav: { flex: 1, gap: space.xs },
   item: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: touchMin, paddingHorizontal: space.md, borderRadius: radius.md },
