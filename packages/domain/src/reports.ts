@@ -1,6 +1,6 @@
 /**
  * Reportes y calidad de Arku Admin (A17): números por semana y alertas de profesionales.
- * Los umbrales de las alertas los eligió Claude y están pendientes de confirmar con Bernardo.
+ * Los umbrales de las alertas los propuso Claude y Bernardo los confirmó (2026-12-01).
  */
 import { addDays, ecuadorClock, type Booking, type Provider, type Review } from './booking';
 import type { Cents } from './types';
@@ -104,7 +104,7 @@ export function weeklyReport(bookings: Booking[], reviews: Review[], now: Date, 
 export const QUALITY_WINDOW_DAYS = 30;
 
 /**
- * Umbrales (elegidos por Claude, pendientes de confirmar):
+ * Umbrales (confirmados por Bernardo, 2026-12-01):
  * calificación promedio menor a 4,0 con al menos 3 reseñas, o 2 reseñas de 1 o 2 estrellas en 30 días;
  * 2 cancelaciones después de aceptar; 3 ofertas sin responder; 2 problemas reportados; 2 visitas de garantía.
  */
