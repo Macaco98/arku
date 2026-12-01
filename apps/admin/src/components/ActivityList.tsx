@@ -71,14 +71,20 @@ export function ActivityList({ entries, linkTargets = true, empty }: { entries: 
                 ) : null}
               </>
             );
-            const style = [styles.row, i < d.items.length - 1 && styles.line];
-            return open ? (
-              <Pressable key={e.id} onPress={open} accessibilityRole="link" accessibilityLabel={`${clockTime(e.at)}, ${e.actorName}: ${e.summary}`} style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [style, hovered && styles.hover]}>
+            const style = styles.row;
+            const item = open ? (
+              <Pressable onPress={open} accessibilityRole="link" accessibilityLabel={`${clockTime(e.at)}, ${e.actorName}: ${e.summary}`} style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [style, hovered && styles.hover]}>
                 {body}
               </Pressable>
             ) : (
-              <View key={e.id} style={style} accessible accessibilityLabel={`${clockTime(e.at)}, ${e.actorName}: ${e.summary}`}>
+              <View style={style} accessible accessibilityLabel={`${clockTime(e.at)}, ${e.actorName}: ${e.summary}`}>
                 {body}
+              </View>
+            );
+            // La línea va fuera de la fila: así el fondo redondeado al pasar el mouse no la recorta.
+            return (
+              <View key={e.id} style={i < d.items.length - 1 && styles.line}>
+                {item}
               </View>
             );
           })}
@@ -102,7 +108,7 @@ export function ActivityCard({ kind, id }: { kind: ActivityTargetKind; id: strin
 const styles = StyleSheet.create({
   list: { gap: space.lg },
   day: { gap: space.xs },
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md, minHeight: touchMin, paddingVertical: space.sm, paddingHorizontal: space.sm, borderRadius: space.sm },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md, minHeight: touchMin, paddingVertical: space.md, paddingHorizontal: space.sm, borderRadius: space.sm },
   line: { borderBottomWidth: 1, borderBottomColor: color['border/default'] },
   hover: { backgroundColor: color['bg/subtle'] },
   dayLabel: { paddingHorizontal: space.sm },
