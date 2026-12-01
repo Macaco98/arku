@@ -1,31 +1,36 @@
-import type { PricingRule, SizeBand } from './types';
+import { clientPriceFromProvider, providerPriceFromClient } from './booking';
+import type { Cents, PricingRule, SizeBand } from './types';
 
 /**
- * Precios al cliente que fijó Bernardo «de momento» (2026-11-30): S $40, M $60, L $80.
- * Reemplazan a los de demostración del 2026-11-09. XL no tiene tarifa automática: el profesional
- * y el cliente acuerdan el precio antes de empezar.
- * El nombre DEMO_PRICING se mantiene para no tocar a quienes lo usan.
+ * Lo que recibe el profesional por jardín (Bernardo, 2026-11-30): S $40, M $60, L $80.
+ * El cliente paga eso más el 10 % de Arku, redondeado a 0 o 5: S $45, M $65, L $90.
+ * XL no tiene tarifa automática: el profesional propone su precio antes de empezar.
  */
+export const PROVIDER_TARIFFS_CENTS: Partial<Record<SizeBand, Cents>> = { S: 4000, M: 6000, L: 8000 };
+
+/** Tarifas al cliente, calculadas desde las del profesional. El nombre DEMO_PRICING se mantiene. */
 export const DEMO_PRICING: PricingRule = {
-  version: 'bernardo-2026-11-30',
-  arkuMinimumCents: 4000,
+  version: 'bernardo-2026-11-30-pro-mas-10',
+  arkuMinimumCents: 4500,
   isDemo: false,
-  tariffs: [
-    { sizeBand: 'S', amountCents: 4000 },
-    { sizeBand: 'M', amountCents: 6000 },
-    { sizeBand: 'L', amountCents: 8000 },
-  ],
+  tariffs: (['S', 'M', 'L'] as const).map((sizeBand) => ({ sizeBand, amountCents: clientPriceFromProvider(PROVIDER_TARIFFS_CENTS[sizeBand]!) })),
 };
+
+/** Lo que recibe el profesional por una reserva: su tarifa si el precio salió de ella; si no, el precio sin el 10 %. */
+export function providerPriceForQuote(sizeBand: SizeBand, clientCents: Cents): Cents {
+  const tariff = PROVIDER_TARIFFS_CENTS[sizeBand];
+  return tariff !== undefined && clientPriceFromProvider(tariff) === clientCents ? tariff : providerPriceFromClient(clientCents);
+}
 
 /**
  * DEMO: importe con que se simula el fin de una revisión manual mientras no
  * exista el panel de Arku. No es una tarifa real.
  */
 export const DEMO_REVIEW_TARIFFS: Record<SizeBand, number> = {
-  S: 4000,
-  M: 6000,
-  L: 8000,
-  XL: 10000,
+  S: 4500,
+  M: 6500,
+  L: 9000,
+  XL: 11000,
 };
 
 /** Texto orientativo por banda. Los umbrales son hipótesis configurables. */

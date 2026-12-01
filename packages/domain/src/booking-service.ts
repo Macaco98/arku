@@ -42,6 +42,8 @@ import {
   MAX_BLOCK_DAYS_AHEAD,
   providerPayCents,
   providerPayBreakdown,
+  clientPriceFromProvider,
+  providerPriceFromClient,
   ecuadorMonth,
   SERVICE_WINDOWS,
   WINDOW_INFO,
@@ -51,6 +53,7 @@ import {
   type TimeBlock,
 } from './booking';
 import { NotFoundError } from './garden-service';
+import { providerPriceForQuote } from './pricing-demo';
 import type { PaymentCard, PaymentService } from './payments';
 import { assertCents, formatUSD } from './money';
 import { StorageRepository, type KeyValueStorage, type Repository } from './repositories';
@@ -157,7 +160,7 @@ export interface ProviderJob {
   customerName: string;
   address: { line: string; reference?: string; arrivalInstructions?: string };
   garden: { name: string; accessNotes: string; photoCount: number };
-  /** Lo que gana el profesional por este trabajo (80 % del precio al cliente, más la propina). Nunca ve el precio al cliente. */
+  /** Lo que recibe el profesional: su precio del jardín y de los extras aprobados, más la propina. Nunca ve el precio al cliente. */
   payCents: number;
   /** Calificación del cliente, cuando el trabajo terminó y calificó. */
   review?: Review;
@@ -263,6 +266,7 @@ export class BookingService {
       coverageZoneId: address.coverageZoneId,
       snapshot: quote.snapshot,
       priceCents: quote.price.baseCents,
+      providerPriceCents: providerPriceForQuote(quote.snapshot.sizeBand, quote.price.baseCents),
       isDemoPrice: quote.price.isDemo,
       date: input.date,
       window: input.window,
@@ -774,17 +778,18 @@ export class BookingService {
   }
 
   /** C18 · El profesional propone un extra. No se hace ni se cobra sin la aprobación del cliente. */
-  async proposeExtra(providerId: string, bookingId: string, input: { description: string; priceCents: number; isDemoPrice: boolean }): Promise<Booking> {
+  async proposeExtra(providerId: string, bookingId: string, input: { description: string; providerPriceCents: number; isDemoPrice: boolean }): Promise<Booking> {
     const booking = await this.visit(providerId, bookingId, 'in_progress', 'Los extras se proponen durante el trabajo.');
     if (pendingExtra(booking)) throw new Error('Ya hay un extra esperando la respuesta del cliente.');
     const description = input.description.trim();
     if (description.length < 3 || description.length > 120) throw new Error('Describe el extra en 3 a 120 caracteres.');
-    assertCents(input.priceCents);
-    if (input.priceCents === 0) throw new Error('El extra necesita un precio.');
+    assertCents(input.providerPriceCents);
+    if (input.providerPriceCents === 0) throw new Error('El extra necesita un precio.');
     const extra: ExtraRequest = {
       id: this.deps.newId(),
       description,
-      priceCents: input.priceCents,
+      priceCents: clientPriceFromProvider(input.providerPriceCents),
+      providerPriceCents: input.providerPriceCents,
       isDemoPrice: input.isDemoPrice,
       status: 'proposed',
       proposedAt: this.deps.now().toISOString(),
@@ -919,20 +924,23 @@ export class BookingService {
   // ── Jardín XL: precio acordado entre profesional y cliente antes de empezar (Bernardo, 2026-11-30). ──
 
   /** El profesional propone el precio del jardín XL; puede volver a proponer si el cliente no lo acepta. */
-  async proposePrice(providerId: string, bookingId: string, priceCents: number): Promise<Booking> {
+  async proposePrice(providerId: string, bookingId: string, providerCents: number): Promise<Booking> {
     const booking = await this.withVisit(await this.ownJob(providerId, bookingId));
     if (booking.status !== 'confirmed') throw new Error('Esta reserva no está confirmada.');
     if (booking.snapshot.sizeBand !== 'XL') throw new Error('Solo los jardines XL acuerdan el precio.');
     if (!needsPriceAgreement(booking)) throw new Error('El precio ya está acordado.');
     if (booking.stage === 'in_progress') throw new Error('El trabajo ya empezó.');
-    assertCents(priceCents);
-    if (priceCents === 0) throw new Error('Escribe el precio.');
-    if (priceCents > MAX_AGREED_PRICE_CENTS) throw new Error(`El precio no puede pasar de ${formatUSD(MAX_AGREED_PRICE_CENTS)}.`);
+    assertCents(providerCents);
+    if (providerCents === 0) throw new Error('Escribe el precio.');
+    if (providerCents > MAX_AGREED_PRICE_CENTS) throw new Error(`El precio no puede pasar de ${formatUSD(MAX_AGREED_PRICE_CENTS)}.`);
+    const priceCents = clientPriceFromProvider(providerCents);
     const saved = await this.deps.repos.bookings.save({
       ...booking,
       priceAgreement: {
         proposedCents: priceCents,
+        proposedProviderCents: providerCents,
         referenceCents: booking.priceAgreement?.referenceCents ?? booking.priceCents,
+        referenceProviderCents: booking.priceAgreement?.referenceProviderCents ?? booking.providerPriceCents ?? providerPriceFromClient(booking.priceCents),
         status: 'proposed',
         proposedAt: this.deps.now().toISOString(),
       },
@@ -952,6 +960,7 @@ export class BookingService {
       ...booking,
       priceAgreement: decided,
       priceCents: answer === 'accept' ? agreement.proposedCents : booking.priceCents,
+      providerPriceCents: answer === 'accept' ? (agreement.proposedProviderCents ?? providerPriceFromClient(agreement.proposedCents)) : booking.providerPriceCents,
       isDemoPrice: answer === 'accept' ? false : booking.isDemoPrice,
     });
     if (saved.providerId) {
@@ -959,7 +968,7 @@ export class BookingService {
         { kind: 'provider', id: saved.providerId },
         'price_decided',
         answer === 'accept' ? 'El cliente aceptó el precio' : 'El cliente no aceptó el precio',
-        answer === 'accept' ? `${formatUSD(agreement.proposedCents)}. Ya puedes pedirle el código y empezar.` : 'Conversa con el cliente y propón otro precio, o cancela si no llegan a un acuerdo.',
+        answer === 'accept' ? `${formatUSD(agreement.proposedProviderCents ?? providerPriceFromClient(agreement.proposedCents))}. Ya puedes pedirle el código y empezar.` : 'Conversa con el cliente y propón otro precio, o cancela si no llegan a un acuerdo.',
         saved.id,
       );
     }

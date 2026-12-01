@@ -114,8 +114,10 @@ export interface Booking {
   coverageZoneId: string;
   /** Copia congelada de la cotización: el precio no cambia al elegir profesional. */
   snapshot: GardenSnapshot;
-  /** Precio estándar de la cotización, igual para cualquier profesional. */
+  /** Precio estándar de la cotización que paga el cliente, igual para cualquier profesional. */
   priceCents: Cents;
+  /** Lo que recibe el profesional por el jardín. El cliente paga esto más el 10 % de Arku, redondeado. */
+  providerPriceCents?: Cents;
   isDemoPrice: boolean;
   date: string;
   window: ServiceWindow;
@@ -170,9 +172,14 @@ export interface Booking {
  * El profesional lo propone al ver el jardín; si el cliente lo acepta, pasa a ser el precio de la reserva.
  */
 export interface PriceAgreement {
+  /** Precio al cliente: el del profesional más el 10 % de Arku, redondeado. */
   proposedCents: Cents;
+  /** Lo que propuso el profesional (lo que recibe). */
+  proposedProviderCents?: Cents;
   /** Precio de la cotización antes del acuerdo, como referencia. */
   referenceCents: Cents;
+  /** La misma referencia, en lo que recibiría el profesional. */
+  referenceProviderCents?: Cents;
   status: 'proposed' | 'accepted' | 'rejected';
   proposedAt: ISODate;
   decidedAt?: ISODate;
@@ -237,7 +244,10 @@ export type VisitStage = 'scheduled' | 'en_route' | 'arrived' | 'in_progress';
 export interface ExtraRequest {
   id: string;
   description: string;
+  /** Precio al cliente: el del profesional más el 10 % de Arku, redondeado. */
   priceCents: Cents;
+  /** Lo que pidió el profesional (lo que recibe). */
+  providerPriceCents?: Cents;
   isDemoPrice: boolean;
   status: 'proposed' | 'approved' | 'rejected';
   proposedAt: ISODate;
@@ -422,26 +432,42 @@ export function needsRating(b: Booking) {
   return b.status === 'completed' && !b.reviewId && !b.ratingDismissedAt;
 }
 
-// ── Pago al profesional (Bernardo, 2026-11-30: el profesional ve cuánto gana por trabajo) ──
+// ── Precio del profesional y precio al cliente (Bernardo, 2026-11-30) ──
 
 /**
- * Parte del profesional sobre el precio al cliente (Bernardo, 2026-11-30): el cliente ve el 100 %
- * y el profesional solo su 80 %. Con S $40, M $60, L $80 gana $32, $48 y $64.
+ * El profesional pone su precio y no ve la comisión. El cliente paga ese precio más el 10 % de Arku,
+ * redondeado al valor terminado en 0 o 5 más cercano ($35,20 → $35; $52,80 → $55).
  */
-export const PROVIDER_SHARE_PERCENT = 80;
+export const ARKU_MARKUP_PERCENT = 10;
+/** Paso del redondeo del precio al cliente: $5. */
+export const CLIENT_PRICE_STEP_CENTS: Cents = 500;
 
-/** Lo que gana el profesional por el trabajo: su parte del precio y de los extras aprobados, más la propina completa. */
-export function providerPayCents(b: Pick<Booking, 'priceCents' | 'extras' | 'finalPriceCents' | 'tipCents'>): Cents {
-  const work = b.finalPriceCents ?? finalPriceCents(b);
-  return Math.round((work * PROVIDER_SHARE_PERCENT) / 100) + (b.tipCents ?? 0);
+/** Precio al cliente a partir del precio del profesional. Nunca baja de $5. */
+export function clientPriceFromProvider(providerCents: Cents): Cents {
+  const withMarkup = (providerCents * (100 + ARKU_MARKUP_PERCENT)) / 100;
+  return Math.max(CLIENT_PRICE_STEP_CENTS, Math.round(withMarkup / CLIENT_PRICE_STEP_CENTS) * CLIENT_PRICE_STEP_CENTS);
 }
 
-/** De dónde sale lo que gana el profesional en un trabajo; `totalCents` es igual a `providerPayCents`. */
-export function providerPayBreakdown(b: Pick<Booking, 'priceCents' | 'extras' | 'finalPriceCents' | 'tipCents'>) {
-  const work = Math.round(((b.finalPriceCents ?? finalPriceCents(b)) * PROVIDER_SHARE_PERCENT) / 100);
-  const base = Math.min(work, Math.round((b.priceCents * PROVIDER_SHARE_PERCENT) / 100));
-  const tip = b.tipCents ?? 0;
-  return { workCents: base, extrasCents: work - base, tipCents: tip, totalCents: work + tip };
+/** Lo que recibe el profesional por un precio al cliente que no salió de su tarifa (cotización manual o reservas antiguas): sin el 10 %, en dólares enteros. */
+export function providerPriceFromClient(clientCents: Cents): Cents {
+  return Math.round(clientCents / (100 + ARKU_MARKUP_PERCENT)) * 100;
+}
+
+type PayInput = Pick<Booking, 'priceCents' | 'providerPriceCents' | 'extras' | 'tipCents'>;
+
+/** Lo que recibe el profesional por el jardín, los extras aprobados y la propina completa. */
+export function providerPayBreakdown(b: PayInput) {
+  const workCents = b.providerPriceCents ?? providerPriceFromClient(b.priceCents);
+  const extrasCents = (b.extras ?? [])
+    .filter((e) => e.status === 'approved')
+    .reduce((sum, e) => sum + (e.providerPriceCents ?? providerPriceFromClient(e.priceCents)), 0);
+  const tipCents = b.tipCents ?? 0;
+  return { workCents, extrasCents, tipCents, totalCents: workCents + extrasCents + tipCents };
+}
+
+/** Total que recibe el profesional por un trabajo. */
+export function providerPayCents(b: PayInput): Cents {
+  return providerPayBreakdown(b).totalCents;
 }
 
 /** Mes en Ecuador ("2026-11") de una fecha ISO. */

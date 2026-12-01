@@ -314,7 +314,7 @@ export default function Reserva() {
           <Detail key={e.id} icon="sparkle" title={`${e.description} · +${formatUSD(e.priceCents)}`} detail="Extra que aprobaste." />
         ))}
         {booking.tipCents ? <Detail icon="star" title={`Propina · +${formatUSD(booking.tipCents)}`} detail={`100 % para ${name}.`} /> : null}
-        {booking.payment ? <Detail icon="card" title={`Pagas con ${cardLabel(booking.payment)}`} detail="La tarjeta que elegiste para esta reserva." /> : null}
+        {booking.payment ? <Detail icon="card" title={`Pagas con ${cardLabel(booking.payment)}`} detail="Se cobra cuando el profesional termine el trabajo." /> : null}
         <Detail
           icon="shield"
           title={approved.length || booking.tipCents ? `${formatUSD(totalPaidCents(booking))} · total` : xlPending ? `${formatUSD(booking.priceCents)} · precio de referencia` : `${formatUSD(booking.priceCents)} · precio ${booking.priceAgreement?.status === 'accepted' ? 'acordado' : 'garantizado'}`}

@@ -79,7 +79,7 @@ export default function Resumen() {
             <PrimaryButton label="Confirmar reserva" onPress={confirm} loading={busy} disabled={!quote || !draft.date || !card} />
           )}
           <AppText variant="Caption/12" tone="secondary" style={styles.center}>
-            No se hará ningún cobro en esta versión de prueba.
+            Se cobra cuando el profesional termine el trabajo. En esta versión de prueba no se hace ningún cobro.
           </AppText>
         </>
       }

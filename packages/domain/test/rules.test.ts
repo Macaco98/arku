@@ -106,10 +106,10 @@ describe('buildQuote', () => {
   });
   const now = new Date('2026-11-09T12:00:00.000Z');
 
-  it('M automática con el precio de Bernardo ($60)', () => {
+  it('M automática: $60 del profesional, $65 al cliente', () => {
     const q = buildQuote({ id: 'q1', garden: garden('M'), address, pricing: DEMO_PRICING, now });
     expect(q.status).toBe('automatic');
-    expect(q.price).toMatchObject({ tariffCents: 6000, minimumCents: 4000, baseCents: 6000, isDemo: false });
+    expect(q.price).toMatchObject({ tariffCents: 6500, minimumCents: 4500, baseCents: 6500, isDemo: false });
   });
 
   it('L sin fotos queda en revisión manual y sin precio', () => {
