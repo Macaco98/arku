@@ -41,14 +41,14 @@ export function ActivityList({ entries, linkTargets = true, empty }: { entries: 
     <View style={styles.list}>
       {days.map((d) => (
         <View key={d.date} style={styles.day}>
-          <AppText variant="Label/14" tone="secondary" accessibilityRole="header">
+          <AppText variant="Label/14" tone="secondary" accessibilityRole="header" style={styles.dayLabel}>
             {serviceDay(d.date, today).replace(/^./, (c) => c.toUpperCase())}
           </AppText>
           {d.items.map((e, i) => {
             const open = linkTargets && e.target ? () => router.push(HREF[e.target!.kind](e.target!.id)) : undefined;
             const body = (
               <>
-                <AppText variant="Caption/12" tone="secondary" style={styles.time}>
+                <AppText variant="Body/14" tone="secondary" style={styles.time}>
                   {clockTime(e.at)}
                 </AppText>
                 <View style={styles.main}>
@@ -64,17 +64,27 @@ export function ActivityList({ entries, linkTargets = true, empty }: { entries: 
                     </AppText>
                   ) : null}
                 </View>
-                {open ? <Icon name="chevron-right" size={20} color={color['text/secondary']} /> : null}
+                {open ? (
+                  <View style={styles.chevron}>
+                    <Icon name="chevron-right" size={20} color={color['text/secondary']} />
+                  </View>
+                ) : null}
               </>
             );
-            const style = [styles.row, i < d.items.length - 1 && styles.line];
-            return open ? (
-              <Pressable key={e.id} onPress={open} accessibilityRole="link" accessibilityLabel={`${clockTime(e.at)}, ${e.actorName}: ${e.summary}`} style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [style, hovered && styles.hover]}>
+            const style = styles.row;
+            const item = open ? (
+              <Pressable onPress={open} accessibilityRole="link" accessibilityLabel={`${clockTime(e.at)}, ${e.actorName}: ${e.summary}`} style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [style, hovered && styles.hover]}>
                 {body}
               </Pressable>
             ) : (
-              <View key={e.id} style={style} accessible accessibilityLabel={`${clockTime(e.at)}, ${e.actorName}: ${e.summary}`}>
+              <View style={style} accessible accessibilityLabel={`${clockTime(e.at)}, ${e.actorName}: ${e.summary}`}>
                 {body}
+              </View>
+            );
+            // La línea va fuera de la fila: así el fondo redondeado al pasar el mouse no la recorta.
+            return (
+              <View key={e.id} style={i < d.items.length - 1 && styles.line}>
+                {item}
               </View>
             );
           })}
@@ -98,9 +108,12 @@ export function ActivityCard({ kind, id }: { kind: ActivityTargetKind; id: strin
 const styles = StyleSheet.create({
   list: { gap: space.lg },
   day: { gap: space.xs },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: touchMin, paddingVertical: space.sm, paddingHorizontal: space.sm, borderRadius: space.sm },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md, minHeight: touchMin, paddingVertical: space.md, paddingHorizontal: space.sm, borderRadius: space.sm },
   line: { borderBottomWidth: 1, borderBottomColor: color['border/default'] },
   hover: { backgroundColor: color['bg/subtle'] },
-  time: { width: 44 },
+  dayLabel: { paddingHorizontal: space.sm },
+  // Misma variante que el título: la hora queda en la misma línea base.
+  time: { width: 48, fontVariant: ['tabular-nums'] },
+  chevron: { alignSelf: 'center' },
   main: { flex: 1, gap: 2 },
 });
