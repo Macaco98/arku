@@ -73,6 +73,7 @@ import { FIXTURE_COVERAGE_ZONES } from './coverage';
 import type { TeamMember } from './team';
 import { providerPriceForQuote } from './pricing-demo';
 import type { PaymentCard, PaymentService } from './payments';
+import { accountLabel, chargeId, chargesForBooking, chargeStatus, jobPayoutStatus, type ChargeStatus, type PayoutAccount, type ProviderCharge, type ProviderPayout, type ProviderPayoutSummary } from './payouts';
 import { assertCents, formatUSD } from './money';
 import { StorageRepository, type KeyValueStorage, type Repository } from './repositories';
 import type { Address, Cents, Customer, Garden, Quote } from './types';
@@ -91,6 +92,12 @@ export interface BookingRepositories {
   applications: Repository<ProviderApplication>;
   /** Personas del equipo de Arku que entran a Arku Admin. */
   team: Repository<TeamMember>;
+  /** Cobros de cada trabajo terminado y si el procesador ya los acreditó. */
+  charges: Repository<ProviderCharge>;
+  /** Transferencias de Arku a los profesionales. */
+  payouts: Repository<ProviderPayout>;
+  /** Cuenta bancaria de cada profesional (id = id del profesional). En el piloto solo la lee el equipo de Arku. */
+  payoutAccounts: Repository<PayoutAccount>;
 }
 
 /** El cliente marcó a un profesional como favorito. `id` = `${customerId}:${providerId}`. */
@@ -115,6 +122,9 @@ export function createDevBookingRepositories(storage: KeyValueStorage): BookingR
     favorites: new StorageRepository<FavoriteProvider>(storage, `${PREFIX}.favorites`),
     applications: new StorageRepository<ProviderApplication>(storage, `${PREFIX}.applications`),
     team: new StorageRepository<TeamMember>(storage, `${PREFIX}.team`),
+    charges: new StorageRepository<ProviderCharge>(storage, `${PREFIX}.charges`),
+    payouts: new StorageRepository<ProviderPayout>(storage, `${PREFIX}.payouts`),
+    payoutAccounts: new StorageRepository<PayoutAccount>(storage, `${PREFIX}.payoutAccounts`),
   };
 }
 
@@ -217,6 +227,8 @@ export interface ProviderJob {
   payCents: number;
   /** Calificación del cliente, cuando el trabajo terminó y calificó. */
   review?: Review;
+  /** Si Arku ya le pagó este trabajo; solo en trabajos terminados que se cobraron. */
+  payout?: { status: ChargeStatus; paidAt?: string };
 }
 
 /** P21 · Ganancias de un mes: lo que Arku le paga por los trabajos terminados ese mes (hora de Ecuador). */
@@ -874,6 +886,38 @@ export class BookingService {
       garden: { name: booking.snapshot.gardenName, accessNotes: place?.garden.accessNotes ?? '', photoCount: place?.garden.photos.length ?? 0 },
       payCents: providerPayCents(booking),
       review: booking.reviewId ? await this.deps.repos.reviews.get(booking.reviewId) : undefined,
+      payout: booking.status === 'completed' ? await this.jobPayout(booking.id) : undefined,
+    };
+  }
+
+  private async jobPayout(bookingId: string): Promise<ProviderJob['payout']> {
+    const charges = (await Promise.all((['service', 'tip'] as const).map((p) => this.deps.repos.charges.get(chargeId(bookingId, p))))).filter((c): c is ProviderCharge => !!c);
+    const status = jobPayoutStatus(charges);
+    if (!status) return undefined;
+    const paid = status === 'paid' ? await this.deps.repos.payouts.get(charges[charges.length - 1]!.payoutId!) : undefined;
+    return { status, paidAt: paid?.paidAt };
+  }
+
+  /**
+   * Guarda los cobros de un trabajo terminado (jardín y extras; la propina aparte). No cambia los que ya
+   * existen: lo que el procesador acreditó o Arku pagó se respeta. En esta versión el cobro es simulado.
+   */
+  async recordCharges(booking: Booking, tipAt?: string): Promise<ProviderCharge[]> {
+    const out: ProviderCharge[] = [];
+    for (const c of chargesForBooking(booking, tipAt)) out.push((await this.deps.repos.charges.get(c.id)) ?? (await this.deps.repos.charges.save(c)));
+    return out;
+  }
+
+  /** P21 · Lo que le falta recibir al profesional y los pagos que Arku ya le hizo. */
+  async payoutSummary(providerId: string): Promise<ProviderPayoutSummary> {
+    await this.activeProvider(providerId);
+    const [charges, payouts, account] = await Promise.all([this.deps.repos.charges.list({ providerId }), this.deps.repos.payouts.list({ providerId }), this.deps.repos.payoutAccounts.get(providerId)]);
+    const sum = (status: ChargeStatus) => charges.filter((c) => chargeStatus(c) === status).reduce((t, c) => t + c.providerCents, 0);
+    return {
+      waitingCents: sum('charged'),
+      onTheWayCents: sum('settled'),
+      accountLabel: account ? accountLabel(account) : undefined,
+      payouts: payouts.sort((a, b) => b.paidAt.localeCompare(a.paidAt)),
     };
   }
 
@@ -975,6 +1019,7 @@ export class BookingService {
       finalPriceCents: finalPriceCents(booking),
       evidence: { before: [...evidence.before], after: [...evidence.after] },
     });
+    await this.recordCharges(saved);
     const name = await this.providerFirstName(saved.providerId);
     await this.notify({ kind: 'customer', id: saved.customerId }, 'finished', `${name} terminó tu jardín`, 'Mira las fotos de antes y después, y cuéntanos cómo te fue.', saved.id);
     return saved;
@@ -1007,6 +1052,7 @@ export class BookingService {
       createdAt: now,
     });
     const saved = await this.deps.repos.bookings.save({ ...booking, reviewId: review.id, tipCents: tip || undefined, ratingDismissedAt: undefined });
+    await this.recordCharges(saved, now);
     const stars = `${input.rating} ${input.rating === 1 ? 'estrella' : 'estrellas'}`;
     await this.notify({ kind: 'provider', id: booking.providerId }, 'rated', `Te calificaron con ${stars}`, tip ? `${review.authorName} te dejó una propina de ${formatUSD(tip)}.` : `${review.authorName} calificó tu trabajo en ${booking.snapshot.gardenName}.`, booking.id);
     return saved;

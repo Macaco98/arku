@@ -70,3 +70,11 @@ export function monthLabel(month: string) {
 
 /** Cuándo se le paga al profesional (Bernardo, 2026-12-01): cuando el procesador acredita el cobro, no en una fecha fija del mes. */
 export const PAYOUT_NOTE = 'Te pagamos apenas el procesador de pagos acredite el cobro en la cuenta de Arku.';
+
+/** En qué va el pago de un trabajo, para el profesional. */
+export function payoutNote(payout?: { status: 'charged' | 'settled' | 'paid'; paidAt?: string }) {
+  if (payout?.status === 'paid') return payout.paidAt ? `Arku te pagó este trabajo el ${shortDate(payout.paidAt)}. Mira el comprobante en Ganancias.` : 'Arku ya te pagó este trabajo.';
+  if (payout?.status === 'settled') return 'El dinero ya llegó a la cuenta de Arku. Te lo transferimos en estos días.';
+  if (payout?.status === 'charged') return `Ya se le cobró al cliente. ${PAYOUT_NOTE}`;
+  return PAYOUT_NOTE;
+}

@@ -29,6 +29,7 @@ export default function Notificaciones() {
   );
 
   const open = (n: AppNotification) => {
+    if (n.kind === 'payout_sent') return () => router.push('/ganancias');
     if (!n.bookingId) return undefined;
     const id = n.bookingId;
     return () => router.push(n.kind === 'offer_new' ? { pathname: '/oferta/[id]', params: { id } } : { pathname: '/trabajo/[id]', params: { id } });

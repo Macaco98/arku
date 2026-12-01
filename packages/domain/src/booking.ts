@@ -673,7 +673,8 @@ export type NotificationKind =
   | 'assigned_by_arku'
   | 'issue_resolved'
   | 'redo_assigned'
-  | 'maintenance_reminder';
+  | 'maintenance_reminder'
+  | 'payout_sent';
 
 export interface Recipient {
   kind: 'customer' | 'provider';
