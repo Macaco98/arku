@@ -35,6 +35,7 @@ export default function Reserva() {
   const [calling, setCalling] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [review, setReview] = useState<Review>();
+  const [sharedLink, setSharedLink] = useState<string>();
 
   const show = useCallback(
     async (b: Booking) => {
@@ -120,13 +121,14 @@ export default function Reserva() {
   const share = async () => {
     setBusy('share');
     setError(undefined);
+    let link: string | undefined;
     try {
-      const token = await bookings.shareVisit(customer.id, booking.id);
-      await Share.share({
-        message: `Viene ${pro ? providerName(pro.provider) : 'un profesional'} de Arku a cuidar el jardín (${whenLabel(booking)}). Mira quién es y el código de llegada: ${VISIT_URL}/${token}`,
-      });
+      link = `${VISIT_URL}/${await bookings.shareVisit(customer.id, booking.id)}`;
+      await Share.share({ message: `Viene ${pro ? providerName(pro.provider) : 'un profesional'} de Arku a cuidar el jardín (${whenLabel(booking)}). Mira quién es y el código de llegada: ${link}` });
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : 'No se pudo compartir. Inténtalo de nuevo.');
+      // Sin menú para compartir (algunos navegadores), se muestra el enlace para copiarlo.
+      if (link) setSharedLink(link);
+      else setError(e instanceof Error && e.message ? e.message : 'No se pudo crear el enlace. Inténtalo de nuevo.');
     } finally {
       setBusy(undefined);
     }
@@ -392,6 +394,11 @@ export default function Reserva() {
           <AppText variant="Caption/12" tone="secondary">
             Envía un enlace al guardia o a quien esté en casa. Lo abre en el navegador, sin la app, y ve quién llega y tu código. Deja de funcionar al terminar la visita.
           </AppText>
+          {sharedLink ? (
+            <AppText variant="Body/14" tone="primary" selectable>
+              Copia y envía este enlace: {sharedLink}
+            </AppText>
+          ) : null}
         </View>
       ) : null}
 

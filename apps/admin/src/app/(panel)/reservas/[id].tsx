@@ -221,6 +221,9 @@ export default function Reserva() {
           <Field label="Zona" value={row.zoneName} />
           {b.snapshot.accessNotes ? <Field label="Notas" value={b.snapshot.accessNotes} /> : null}
           {b.arrivalCode ? <Field label="Código de llegada" value={b.arrivalCode} /> : null}
+          {b.shareToken && b.status === 'confirmed' ? (
+            <SecondaryButton tipo="Texto" label="Ver lo que ve quien abre la puerta" onPress={() => router.push(`/visita/${b.shareToken}`)} />
+          ) : null}
         </Card>
         <Card title="Montos" half>
           <Field label="Paga el cliente" value={`${money(clientCents)}${b.tipCents ? ` + ${money(b.tipCents)} de propina` : ''}`} />
