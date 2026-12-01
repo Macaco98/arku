@@ -16,7 +16,8 @@ import {
   type ServiceWindow,
 } from './booking';
 import type { BookingRepositories, BookingService } from './booking-service';
-import { INTERVIEW_PLACES, isOpenApplication, MAX_APPLICATION_NOTE, type Interview, type ProviderApplication } from './applications';
+import { approvalBlockers, INTERVIEW_PLACES, isOpenApplication, MAX_APPLICATION_NOTE, REFERENCES_REQUIRED, type Interview, type ProviderApplication } from './applications';
+import { assertCan, memberName, TEAM_ROLES, type TeamMember, type TeamRole } from './team';
 import { FIXTURE_COVERAGE_ZONES } from './coverage';
 import { NotFoundError } from './garden-service';
 import type { Repositories } from './repositories';
@@ -33,6 +34,16 @@ export interface AdminDeps {
   newId: () => string;
   now: () => Date;
   zones?: CoverageZone[];
+  /** Quién del equipo está usando el panel. Las acciones de administrador lo exigen. */
+  actor?: TeamMember;
+}
+
+export interface TeamMemberInput {
+  id?: string;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  role: TeamRole;
 }
 
 export interface AdminBookingRow {
@@ -114,6 +125,75 @@ export interface AdminCustomerDetail {
 
 export class AdminService {
   constructor(private readonly deps: AdminDeps) {}
+
+  /** El mismo panel, actuando como una persona del equipo. */
+  withActor(actor: TeamMember): AdminService {
+    return new AdminService({ ...this.deps, actor });
+  }
+
+  get actor(): TeamMember | undefined {
+    return this.deps.actor;
+  }
+
+  private get actorName() {
+    return this.deps.actor ? memberName(this.deps.actor) : 'Equipo de Arku';
+  }
+
+  // ── Equipo ──
+
+  /** Ingreso al panel: solo personas activas del equipo. El código por SMS lo revisa el servidor. */
+  async findTeamMember(phone: string): Promise<TeamMember> {
+    const normalized = phone.replace(/\D/g, '');
+    const member = (await this.deps.bookingRepos.team.list()).find((m) => m.phone === normalized);
+    if (!member || !member.active) throw new Error('Este celular no tiene acceso al panel. Pídele a un administrador de Arku que te agregue.');
+    return member;
+  }
+
+  async getTeamMember(id: string): Promise<TeamMember> {
+    const member = await this.deps.bookingRepos.team.get(id);
+    if (!member) throw new NotFoundError('Persona del equipo');
+    return member;
+  }
+
+  async listTeam(): Promise<TeamMember[]> {
+    return (await this.deps.bookingRepos.team.list()).sort((a, b) => Number(b.active) - Number(a.active) || a.role.localeCompare(b.role) || a.firstName.localeCompare(b.firstName));
+  }
+
+  async saveTeamMember(input: TeamMemberInput): Promise<TeamMember> {
+    assertCan(this.deps.actor, 'manageTeam');
+    const firstName = input.firstName.trim();
+    const lastName = input.lastName.trim();
+    const phone = input.phone.replace(/\D/g, '');
+    if (firstName.length < 2 || lastName.length < 2) throw new Error('Escribe nombre y apellido.');
+    if (!/^09\d{8}$/.test(phone)) throw new Error('El celular debe tener 10 dígitos y empezar con 09.');
+    if (!TEAM_ROLES[input.role]) throw new Error('Elige un rol.');
+    const all = await this.deps.bookingRepos.team.list();
+    if (all.some((m) => m.phone === phone && m.id !== input.id)) throw new Error('Ya hay una persona del equipo con ese celular.');
+    const existing = input.id ? all.find((m) => m.id === input.id) : undefined;
+    if (input.id && !existing) throw new NotFoundError('Persona del equipo');
+    if (existing?.role === 'admin' && input.role !== 'admin') this.assertAnotherAdmin(all, existing.id);
+    return this.deps.bookingRepos.team.save({
+      ...(existing ?? { id: this.deps.newId(), active: true, createdAt: this.deps.now().toISOString() }),
+      firstName,
+      lastName,
+      phone,
+      role: input.role,
+    });
+  }
+
+  async setTeamMemberActive(id: string, active: boolean): Promise<TeamMember> {
+    assertCan(this.deps.actor, 'manageTeam');
+    const all = await this.deps.bookingRepos.team.list();
+    const member = all.find((m) => m.id === id);
+    if (!member) throw new NotFoundError('Persona del equipo');
+    if (!active && id === this.deps.actor?.id) throw new Error('No puedes quitarte el acceso a ti mismo.');
+    if (!active && member.role === 'admin') this.assertAnotherAdmin(all, id);
+    return this.deps.bookingRepos.team.save({ ...member, active });
+  }
+
+  private assertAnotherAdmin(all: TeamMember[], exceptId: string) {
+    if (!all.some((m) => m.id !== exceptId && m.active && m.role === 'admin')) throw new Error('Arku necesita al menos un administrador activo.');
+  }
 
   private get zones() {
     return this.deps.zones ?? FIXTURE_COVERAGE_ZONES;
@@ -227,6 +307,7 @@ export class AdminService {
     const vehicle = (input.vehicle ?? '').trim().slice(0, 60);
     const existing = input.id ? all.find((p) => p.id === input.id) : undefined;
     if (input.id && !existing) throw new NotFoundError('Profesional');
+    if (input.verified !== !!existing?.verifiedAt || input.active !== !!existing?.active) assertCan(this.deps.actor, 'verifyProvider');
     if (existing?.active && !input.active) await this.assertNoUpcoming(existing.id);
     const now = this.deps.now().toISOString();
     return this.deps.bookingRepos.providers.save({
@@ -250,6 +331,7 @@ export class AdminService {
   async setProviderActive(providerId: string, active: boolean): Promise<Provider> {
     const provider = await this.deps.bookingRepos.providers.get(providerId);
     if (!provider) throw new NotFoundError('Profesional');
+    assertCan(this.deps.actor, 'verifyProvider');
     if (!active) await this.assertNoUpcoming(providerId);
     if (active && !provider.verifiedAt) throw new Error('Marca al profesional como verificado antes de activarlo.');
     return this.deps.bookingRepos.providers.save({ ...provider, active });
@@ -297,8 +379,10 @@ export class AdminService {
    * activar hasta que el equipo complete las seis comprobaciones en su ficha y lo active.
    */
   async approveApplication(id: string): Promise<Provider> {
+    assertCan(this.deps.actor, 'decideApplication');
     const application = await this.openApplication(id);
-    if (application.status !== 'interview') throw new Error('Primero agenda y haz la entrevista.');
+    const blockers = approvalBlockers(application);
+    if (blockers.length) throw new Error(`Antes de aprobar: ${blockers.join(' ')}`);
     const provider = await this.saveProvider({
       firstName: application.firstName,
       lastName: application.lastName,
@@ -313,13 +397,37 @@ export class AdminService {
       idLast4: application.cedula.slice(-4),
     });
     const saved = await this.deps.bookingRepos.providers.save({ ...provider, skills: application.skills });
-    await this.deps.bookingRepos.applications.save({ ...application, status: 'approved', providerId: saved.id, updatedAt: this.deps.now().toISOString() });
+    await this.deps.bookingRepos.applications.save({ ...application, status: 'approved', providerId: saved.id, decidedBy: this.actorName, updatedAt: this.deps.now().toISOString() });
     return saved;
   }
 
   async declineApplication(id: string): Promise<ProviderApplication> {
+    assertCan(this.deps.actor, 'decideApplication');
     const application = await this.openApplication(id);
-    return this.deps.bookingRepos.applications.save({ ...application, status: 'declined', updatedAt: this.deps.now().toISOString() });
+    return this.deps.bookingRepos.applications.save({ ...application, status: 'declined', decidedBy: this.actorName, updatedAt: this.deps.now().toISOString() });
+  }
+
+  /** Marca que el equipo miró las fotos de la cédula, la cara y el certificado, y coinciden. */
+  async setDocumentsReviewed(id: string, reviewed: boolean): Promise<ProviderApplication> {
+    const application = await this.openApplication(id);
+    if (reviewed && approvalBlockers({ ...application, documentsReviewedBy: 'x' }).some((b) => b.startsWith('Faltan fotos'))) throw new Error('Faltan fotos de documentos.');
+    return this.deps.bookingRepos.applications.save({ ...application, documentsReviewedBy: reviewed ? this.actorName : undefined, updatedAt: this.deps.now().toISOString() });
+  }
+
+  /** Resultado de la llamada a una referencia. */
+  async saveReference(id: string, index: number, result: { called: boolean; note?: string }): Promise<ProviderApplication> {
+    const application = await this.openApplication(id);
+    const references = [...(application.references ?? [])];
+    const ref = references[index];
+    if (!ref || index >= REFERENCES_REQUIRED) throw new NotFoundError('Referencia');
+    references[index] = {
+      ...ref,
+      called: result.called,
+      note: (result.note ?? '').trim().slice(0, MAX_APPLICATION_NOTE) || undefined,
+      calledBy: result.called ? this.actorName : undefined,
+      calledAt: result.called ? this.deps.now().toISOString() : undefined,
+    };
+    return this.deps.bookingRepos.applications.save({ ...application, references, updatedAt: this.deps.now().toISOString() });
   }
 
   /** Nota interna del equipo (cómo fue la llamada o la entrevista). */

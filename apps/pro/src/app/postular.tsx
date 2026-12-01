@@ -2,11 +2,15 @@ import {
   APPLICATION_SKILLS,
   applicationErrors,
   FIXTURE_COVERAGE_ZONES,
+  DOCUMENT_ORDER,
   MAX_APPLICATION_ABOUT,
+  REFERENCE_RELATIONS,
   TOOLS_ANSWERS,
   TRANSPORT_ANSWERS,
   validateCedula,
   type ApplicationInput,
+  type ReferenceInput,
+  type ReferenceRelation,
   type ToolsAnswer,
   type TransportAnswer,
 } from '@arku/domain';
@@ -14,7 +18,7 @@ import { color, radius, space, touchMin } from '@arku/ui';
 import { useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { AppText, ChoiceChip, FooterLayout, Icon, PrimaryButton, StatusBanner, TextField } from '@arku/app-ui';
+import { AppText, ChoiceChip, DEMO_DOCUMENT_KEYS, DocumentUpload, FooterLayout, Icon, PrimaryButton, StatusBanner, TextField } from '@arku/app-ui';
 import { usePro } from '../services';
 
 /** "0991234567" → "099 123 4567" mientras se escribe. */
@@ -44,6 +48,11 @@ export default function Postular() {
     transport: 'car',
     about: '',
     consent: false,
+    documents: {},
+    references: [
+      { name: '', phone: '', relation: 'client' },
+      { name: '', phone: '', relation: 'employer' },
+    ],
   });
   const [years, setYears] = useState('');
   const [tried, setTried] = useState(false);
@@ -57,6 +66,9 @@ export default function Postular() {
     setForm((f) => ({ ...f, [key]: value }));
     setError(undefined);
   };
+  const setReference = (index: number, patch: Partial<ReferenceInput>) => set('references', form.references.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+  // MOCK: la vista previa no abre la cámara. Con el almacenamiento privado real se sube la foto y se guarda su clave.
+  const addDocument = (d: (typeof DOCUMENT_ORDER)[number]) => set('documents', { ...form.documents, [d]: DEMO_DOCUMENT_KEYS[d] });
   const toggle = (key: 'coverageZoneIds' | 'skills', value: string) => set(key, form[key].includes(value) ? form[key].filter((v) => v !== value) : [...form[key], value]);
 
   const send = async () => {
@@ -144,6 +156,45 @@ export default function Postular() {
           />
         </Section>
 
+        <Section title="Tus documentos" intro="Los revisamos antes de la entrevista. Solo los ve el equipo de Arku y se guardan de forma privada.">
+          {DOCUMENT_ORDER.map((d) => (
+            <DocumentUpload key={d} document={d} storageKey={form.documents[d]} invalid={!!errors.documents} onPress={() => addDocument(d)} />
+          ))}
+          {errors.documents ? (
+            <AppText variant="Caption/12" tone="danger">
+              {errors.documents}
+            </AppText>
+          ) : null}
+        </Section>
+
+        <Section title="Referencias" intro="Dos personas que conozcan tu trabajo. Las llamaremos antes de activar tu cuenta.">
+          {form.references.map((r, i) => (
+            <View key={i} style={styles.reference}>
+              <AppText variant="Body/16 Strong" tone="primary">
+                Referencia {i + 1}
+              </AppText>
+              <TextField label="Nombre y apellido" value={r.name} onChangeText={(v) => setReference(i, { name: v })} autoComplete="off" />
+              <TextField
+                label="Celular"
+                placeholder="099 123 4567"
+                keyboardType="phone-pad"
+                value={formatPhone(r.phone)}
+                onChangeText={(v) => setReference(i, { phone: v.replace(/\D/g, '').slice(0, 10) })}
+              />
+              <Question label="¿De dónde te conoce?">
+                {(Object.keys(REFERENCE_RELATIONS) as ReferenceRelation[]).map((k) => (
+                  <ChoiceChip key={k} label={REFERENCE_RELATIONS[k]} selected={r.relation === k} onPress={() => setReference(i, { relation: k })} />
+                ))}
+              </Question>
+            </View>
+          ))}
+          {errors.references ? (
+            <AppText variant="Caption/12" tone="danger">
+              {errors.references}
+            </AppText>
+          ) : null}
+        </Section>
+
         <View style={styles.consentWrap}>
           <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: form.consent }} onPress={() => set('consent', !form.consent)} style={styles.consent}>
             <View style={[styles.box, form.consent && styles.boxOn, !!errors.consent && styles.boxError]}>{form.consent ? <Icon name="check" size={16} color={color['text/on-brand']} /> : null}</View>
@@ -164,12 +215,19 @@ export default function Postular() {
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, intro, children }: { title: string; intro?: string; children: ReactNode }) {
   return (
     <View style={styles.section}>
-      <AppText variant="Title/20" tone="primary" accessibilityRole="header">
-        {title}
-      </AppText>
+      <View style={styles.sectionHead}>
+        <AppText variant="Title/20" tone="primary" accessibilityRole="header">
+          {title}
+        </AppText>
+        {intro ? (
+          <AppText variant="Body/14" tone="secondary">
+            {intro}
+          </AppText>
+        ) : null}
+      </View>
       {children}
     </View>
   );
@@ -195,6 +253,8 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   intro: { gap: space.sm },
   section: { gap: space.lg },
+  sectionHead: { gap: space.xs },
+  reference: { gap: space.md, paddingTop: space.sm },
   question: { gap: space.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   consentWrap: { gap: space.xs },

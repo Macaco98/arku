@@ -13,6 +13,7 @@ export { CodeInput } from './CodeInput';
 export { ConfirmDialog } from './ConfirmDialog';
 export { DayChip } from './DayChip';
 export { DEMO_EVIDENCE_KEYS, DemoGardenPhoto, isDemoEvidence } from './DemoGardenPhoto';
+export { DEMO_DOCUMENT_KEYS, DemoDocumentPhoto, DocumentUpload } from './DocumentUpload';
 export { DetailRow } from './DetailRow';
 export { ChatThread } from './ChatThread';
 export { PriceProposalCard } from './PriceProposalCard';

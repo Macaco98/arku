@@ -33,7 +33,7 @@ export default function Profesional() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const isNew = id === 'nuevo';
   const router = useRouter();
-  const { admin } = useAdmin();
+  const { admin, allowed } = useAdmin();
   const [form, setForm] = useState<Form | undefined>(isNew ? EMPTY : undefined);
   const [stats, setStats] = useState<string>();
   const [error, setError] = useState<string>();
@@ -174,18 +174,24 @@ export default function Profesional() {
       </Card>
 
       <Card title="Acceso a Arku Pro">
-        <View style={styles.chips}>
-          <ChoiceChip
-            label="Verificado por Arku"
-            selected={form.verified}
-            onPress={() =>
-              !form.verified && !VERIFICATION_ORDER.every((c) => form.checks.includes(c))
-                ? setError('Completa las seis comprobaciones de la verificación presencial antes de marcarlo como verificado.')
-                : setForm({ ...form, verified: !form.verified, active: form.verified ? false : form.active })
-            }
-          />
-          <ChoiceChip label="Activo" selected={form.active && form.verified} onPress={() => (!form.verified ? setError('Primero márcalo como verificado: hiciste la visita y revisaste sus documentos.') : form.active && !isNew ? setConfirmOff(true) : set('active', !form.active))} />
-        </View>
+        {!allowed('verifyProvider') ? (
+          <AppText variant="Body/14" tone="primary">
+            {form.verified ? 'Verificado por Arku' : 'Sin verificar'} · {form.active && form.verified ? 'Activo' : 'Sin activar'}. Solo un administrador puede verificarlo, activarlo o desactivarlo.
+          </AppText>
+        ) : (
+          <View style={styles.chips}>
+            <ChoiceChip
+              label="Verificado por Arku"
+              selected={form.verified}
+              onPress={() =>
+                !form.verified && !VERIFICATION_ORDER.every((c) => form.checks.includes(c))
+                  ? setError('Completa las seis comprobaciones de la verificación presencial antes de marcarlo como verificado.')
+                  : setForm({ ...form, verified: !form.verified, active: form.verified ? false : form.active })
+              }
+            />
+            <ChoiceChip label="Activo" selected={form.active && form.verified} onPress={() => (!form.verified ? setError('Primero márcalo como verificado: hiciste la visita y revisaste sus documentos.') : form.active && !isNew ? setConfirmOff(true) : set('active', !form.active))} />
+          </View>
+        )}
         <AppText variant="Caption/12" tone="secondary">
           Verificado: cumplió la revisión presencial de Arku. Activo: puede entrar a Arku Pro y recibir ofertas. Para desactivarlo no debe tener trabajos pendientes.
         </AppText>

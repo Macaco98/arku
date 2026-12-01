@@ -25,8 +25,8 @@ export default function PostulacionEnviada() {
             title: 'Qué pasa ahora',
             kind: 'number',
             items: [
-              'Te llamamos para agendar una entrevista.',
-              'En la entrevista revisamos tu cédula, antecedentes, referencias, herramientas, vehículo y lo que sabes hacer.',
+              'Revisamos tus documentos, llamamos a tus referencias y te llamamos para agendar una entrevista.',
+              'En la entrevista conversamos sobre tu experiencia, tus herramientas, cómo llegas a los trabajos y lo que sabes hacer.',
               'Si todo sale bien, activamos tu cuenta y te avisamos por SMS. Desde ahí ingresas con tu celular y recibes trabajos.',
             ],
           },

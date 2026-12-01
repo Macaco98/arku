@@ -2,21 +2,23 @@ import { color, radius, space, touchMin } from '@arku/ui';
 import { Redirect, Slot, usePathname, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { TEAM_ROLES } from '@arku/domain';
 import { AppText, ConfirmDialog, Icon, Logo, type IconName } from '@arku/app-ui';
 import { useAdmin, useLive } from '../../services';
 
-const NAV: { href: '/resumen' | '/reservas' | '/profesionales' | '/postulaciones' | '/clientes' | '/problemas'; label: string; icon: IconName }[] = [
+const NAV: { href: '/resumen' | '/reservas' | '/profesionales' | '/postulaciones' | '/clientes' | '/problemas' | '/equipo'; label: string; icon: IconName }[] = [
   { href: '/resumen', label: 'Resumen', icon: 'home' },
   { href: '/reservas', label: 'Reservas', icon: 'calendar' },
   { href: '/profesionales', label: 'Profesionales', icon: 'user' },
   { href: '/postulaciones', label: 'Postulaciones', icon: 'note' },
   { href: '/clientes', label: 'Clientes', icon: 'leaf' },
   { href: '/problemas', label: 'Problemas', icon: 'alert' },
+  { href: '/equipo', label: 'Equipo', icon: 'shield' },
 ];
 
 /** Marco del panel: menú a la izquierda en computadora, arriba en pantallas angostas. */
 export default function PanelLayout() {
-  const { sessionStatus, signedIn, signOut, admin } = useAdmin();
+  const { sessionStatus, signedIn, signOut, admin, member } = useAdmin();
   const router = useRouter();
   const path = usePathname();
   const { width } = useWindowDimensions();
@@ -66,6 +68,16 @@ export default function PanelLayout() {
             </AppText>
           </View>
           <View style={styles.nav}>{items}</View>
+          {member ? (
+            <View style={styles.me}>
+              <AppText variant="Label/14" tone="primary">
+                {member.firstName} {member.lastName}
+              </AppText>
+              <AppText variant="Caption/12" tone="secondary">
+                {TEAM_ROLES[member.role].label}
+              </AppText>
+            </View>
+          ) : null}
           <Pressable onPress={() => setLeaving(true)} accessibilityRole="button" style={styles.item}>
             <Icon name="close" size={20} color={color['text/danger']} />
             <AppText variant="Label/14" tone="danger">
@@ -77,6 +89,11 @@ export default function PanelLayout() {
         <View style={styles.top}>
           <View style={styles.topBar}>
             <Logo height={24} />
+            {member ? (
+              <AppText variant="Caption/12" tone="secondary" style={styles.topMe} numberOfLines={1}>
+                {member.firstName} · {TEAM_ROLES[member.role].label}
+              </AppText>
+            ) : null}
             <Pressable onPress={() => setLeaving(true)} accessibilityRole="button" accessibilityLabel="Cerrar sesión" style={styles.topExit}>
               <AppText variant="Label/14" tone="danger">
                 Salir
@@ -94,7 +111,7 @@ export default function PanelLayout() {
       <ConfirmDialog
         visible={leaving}
         title="¿Cerrar sesión?"
-        message="Para volver a entrar necesitarás el código de acceso."
+        message="Para volver a entrar necesitarás tu celular y un código por SMS."
         confirmLabel="Seguir en el panel"
         onConfirm={() => setLeaving(false)}
         destructiveLabel="Cerrar sesión"
@@ -113,6 +130,8 @@ const styles = StyleSheet.create({
   shellTop: { flexDirection: 'column' },
   side: { width: 240, padding: space.lg, gap: space.xl, borderRightWidth: 1, borderRightColor: color['border/default'], backgroundColor: color['bg/surface'] },
   brand: { gap: space.xs },
+  me: { gap: 2, paddingHorizontal: space.md, paddingTop: space.md, borderTopWidth: 1, borderTopColor: color['border/default'] },
+  topMe: { flex: 1, textAlign: 'right' },
   nav: { flex: 1, gap: space.xs },
   item: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: touchMin, paddingHorizontal: space.md, borderRadius: radius.md },
   itemTop: { paddingHorizontal: space.md },
@@ -121,7 +140,7 @@ const styles = StyleSheet.create({
   itemLabel: { flex: 1 },
   badge: { minWidth: 22, height: 22, paddingHorizontal: 6, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: color['text/danger'] },
   top: { backgroundColor: color['bg/surface'], borderBottomWidth: 1, borderBottomColor: color['border/default'] },
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingTop: space.md },
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, paddingHorizontal: space.lg, paddingTop: space.md },
   topExit: { minHeight: touchMin, justifyContent: 'center', paddingHorizontal: space.sm },
   topNav: { gap: space.xs, padding: space.sm, paddingHorizontal: space.lg },
   main: { flex: 1 },

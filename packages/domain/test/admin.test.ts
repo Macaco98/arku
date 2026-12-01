@@ -5,6 +5,7 @@ import {
   createDevBookingRepositories,
   createDevRepositories,
   DEMO_PRICING,
+  DEMO_TEAM,
   FixtureCoverageService,
   GardenService,
   MemoryStorage,
@@ -27,7 +28,7 @@ async function setup() {
   const repos = createDevBookingRepositories(storage);
   await seedDemoProviders(repos);
   const bookings = new BookingService({ repos, gardens, newArrivalCode: () => '1234', ...deps });
-  const admin = new AdminService({ gardens: gardenRepos, bookingRepos: repos, bookings, ...deps });
+  const admin = new AdminService({ gardens: gardenRepos, bookingRepos: repos, bookings, actor: DEMO_TEAM[0], ...deps });
   const customer = await gardens.registerCustomer('0991234567', { firstName: 'Ana', lastName: 'Pérez', idNumber: '1712345675' });
   const address = await gardens.addAddress(customer.id, { label: 'Casa', line: 'Av. Interoceánica km 12', coordinates: { lat: -0.2, lng: -78.43 } });
   const garden = await gardens.createGarden(customer.id, { name: 'Casa Cumbayá', addressId: address.id, sizeBand: 'M' });
