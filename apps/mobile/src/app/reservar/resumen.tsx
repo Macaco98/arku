@@ -137,15 +137,17 @@ export default function Resumen() {
             <View style={styles.price}>
               <View style={styles.flex}>
                 <AppText variant="Label/14" tone="on-brand">
-                  Precio garantizado
+                  {quote.snapshot.sizeBand === 'XL' ? 'Precio de referencia' : 'Precio garantizado'}
                 </AppText>
                 <AppText variant="Caption/12" tone="on-brand" style={styles.soft}>
-                  Por visita. Es el mismo con cualquier profesional.
+                  {quote.snapshot.sizeBand === 'XL'
+                    ? 'El profesional te propone el precio final al ver tu jardín. Empieza solo si lo aceptas.'
+                    : 'Por visita. Es el mismo con cualquier profesional.'}
                 </AppText>
               </View>
               <View style={styles.amount}>
                 <AppText variant="Heading/24" tone="on-brand">
-                  {formatUSD(quote.price.baseCents)}
+                  {quote.snapshot.sizeBand === 'XL' ? `Desde ${formatUSD(quote.price.baseCents)}` : formatUSD(quote.price.baseCents)}
                 </AppText>
                 {quote.price.isDemo ? <Chip label="DEMO" tone="demo" /> : null}
               </View>

@@ -136,6 +136,10 @@ export interface Booking {
   confirmedAt?: ISODate;
   completedAt?: ISODate;
   cancelledAt?: ISODate;
+  /** Quién canceló: el cliente o el equipo de Arku desde su panel. */
+  cancelledBy?: 'customer' | 'arku';
+  /** Motivo que escribió Arku al cancelar; se le muestra al cliente. */
+  cancelReason?: string;
   cancellationFeeCents?: Cents;
   /** Seguimiento de la visita; existe desde que el profesional acepta. */
   stage?: VisitStage;
@@ -225,6 +229,9 @@ export interface IssueReport {
   detail: string;
   createdAt: ISODate;
   status: 'open' | 'resolved';
+  /** Qué hizo Arku; se le muestra al cliente. */
+  resolution?: string;
+  resolvedAt?: ISODate;
 }
 
 /** Hasta 3 fotos de antes y 3 de después; al menos una de después para terminar. */
@@ -495,7 +502,10 @@ export type NotificationKind =
   | 'reschedule_accepted'
   | 'reschedule_declined'
   | 'price_proposed'
-  | 'price_decided';
+  | 'price_decided'
+  | 'cancelled_by_arku'
+  | 'assigned_by_arku'
+  | 'issue_resolved';
 
 export interface Recipient {
   kind: 'customer' | 'provider';

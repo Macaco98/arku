@@ -11,7 +11,7 @@ const PREGUNTAS = [
   },
   {
     q: '¿Cómo se calcula el precio?',
-    a: 'Según el tamaño aproximado de tu jardín (S, M, L o XL), no por metros exactos. S y M tienen precio inmediato. L tiene precio inmediato si agregas al menos una foto. XL siempre lo revisa un especialista de Arku.',
+    a: 'Según el tamaño aproximado de tu jardín (S, M, L o XL), no por metros exactos. S y M tienen precio inmediato. L tiene precio inmediato si agregas al menos una foto. XL parte desde $90: el profesional te propone el precio final al ver tu jardín y empieza solo si lo aceptas.',
   },
   {
     q: '¿Tengo que subir fotos?',

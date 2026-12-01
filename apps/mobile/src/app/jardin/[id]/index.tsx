@@ -23,9 +23,9 @@ function quoteSummary(q: Quote) {
   switch (q.status) {
     case 'automatic':
     case 'ready':
-      return `${price} · Lista para aceptar`;
+      return `${q.snapshot.sizeBand === 'XL' ? `Desde ${price}` : price} · Lista para aceptar`;
     case 'pending_review':
-      return 'En revisión manual';
+      return q.snapshot.sizeBand === 'L' ? 'Falta una foto' : 'Toca para ver tu precio';
     case 'accepted':
       return `${price} · Aceptada`;
     case 'declined':

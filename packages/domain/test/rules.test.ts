@@ -21,8 +21,8 @@ describe('determineQuoteRoute', () => {
     ['M', 3, 'automatic'],
     ['L', 0, 'manual_review'],
     ['L', 1, 'automatic'],
-    ['XL', 0, 'manual_review'],
-    ['XL', 5, 'manual_review'],
+    ['XL', 0, 'automatic'],
+    ['XL', 5, 'automatic'],
   ] as const)('%s con %i fotos → %s', (size, photos, route) => {
     expect(determineQuoteRoute(size, photos)).toBe(route);
   });
@@ -112,14 +112,20 @@ describe('buildQuote', () => {
     expect(q.price).toMatchObject({ tariffCents: 6500, minimumCents: 4500, baseCents: 6500, isDemo: false });
   });
 
-  it('L sin fotos queda en revisión manual y sin precio', () => {
+  it('XL sale con precio «desde» $90, que el profesional confirma en el sitio', () => {
+    const q = buildQuote({ id: 'q1', garden: garden('XL'), address, pricing: DEMO_PRICING, now });
+    expect(q.status).toBe('automatic');
+    expect(q.price?.baseCents).toBe(9000);
+  });
+
+  it('L sin fotos queda pendiente de una foto y sin precio', () => {
     const q = buildQuote({ id: 'q1', garden: garden('L'), address, pricing: DEMO_PRICING, now });
     expect(q.status).toBe('pending_review');
     expect(q.price).toBeUndefined();
   });
 
   it('la revisión manual produce un precio que el cliente debe aceptar', () => {
-    const pending = buildQuote({ id: 'q1', garden: garden('XL', 2), address, pricing: DEMO_PRICING, now });
+    const pending = buildQuote({ id: 'q1', garden: garden('L'), address, pricing: DEMO_PRICING, now });
     const ready = completeManualReview(pending, 6000, DEMO_PRICING, now);
     expect(ready.status).toBe('ready');
     expect(ready.price?.baseCents).toBe(6000);

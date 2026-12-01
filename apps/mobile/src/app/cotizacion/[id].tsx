@@ -1,4 +1,4 @@
-import { DEMO_REVIEW_TARIFFS, MAX_PHOTOS_PER_GARDEN, type Booking, type Garden, type Quote } from '@arku/domain';
+import { MAX_PHOTOS_PER_GARDEN, type Booking, type Garden, type Quote } from '@arku/domain';
 import { color, elevation, radius, space } from '@arku/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -11,13 +11,6 @@ import { pickGardenPhotos } from '../../services/photos';
 import { describeAddress } from '../../services/useGardenList';
 import { INCLUYE, NO_INCLUYE } from '../../services/alcance';
 
-/** Alcance propuesto en Figma. Pendiente de validar con jardineros. */
-const PASOS = [
-  'Un especialista revisa los datos de tu jardín.',
-  'La verás en Mis jardines cuando esté lista.',
-  'Podrás revisarla y continuar con la reserva.',
-];
-
 interface Loaded {
   quote: Quote;
   garden?: Garden;
@@ -26,16 +19,16 @@ interface Loaded {
   booking?: Booking;
 }
 
-/** S07 · Cotización automática y S08 · Revisión manual, lista o vencida. */
+/** S07 · Cotización con precio, S08 · L sin fotos (falta una foto), lista o vencida. */
 export default function Cotizacion() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const customer = useCustomer();
-  const { gardens: service, bookings, backend } = useServices();
+  const { gardens: service, bookings } = useServices();
   const { id, guardado } = useLocalSearchParams<{ id: string; guardado?: string }>();
   const [data, setData] = useState<Loaded>();
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [busy, setBusy] = useState<'accept' | 'decline' | 'photos' | 'requote' | 'demo'>();
+  const [busy, setBusy] = useState<'accept' | 'decline' | 'photos' | 'requote'>();
   const [actionError, setActionError] = useState<string>();
 
   const load = useCallback(async () => {
@@ -100,13 +93,6 @@ export default function Cotizacion() {
       for (const p of picked.photos) await service.addPhoto(customer.id, data.garden.id, p.storageKey);
       openQuote(await service.requestQuote(customer.id, data.garden.id));
     });
-  // DEMO: mientras no exista el panel de Arku, el cliente puede simular el fin de la revisión.
-  const simulateReview = () =>
-    run('demo', async () => {
-      if (!data) return;
-      await service.completeReview(data.quote.id, DEMO_REVIEW_TARIFFS[data.quote.snapshot.sizeBand]);
-      await load();
-    });
 
   if (status === 'loading' || !data) {
     return (
@@ -137,7 +123,8 @@ export default function Cotizacion() {
   }
 
   const { quote, garden, location } = data;
-  const s = quote.snapshot;
+  /** L sin fotos: hace falta una foto para dar el precio. Otra cotización pendiente es de antes (Arku ya no revisa precios): se vuelve a cotizar. */
+  const needsPhoto = quote.status === 'pending_review' && quote.snapshot.sizeBand === 'L' && !garden?.photos.length;
 
   const footer = (() => {
     switch (quote.status) {
@@ -156,6 +143,12 @@ export default function Cotizacion() {
             <PrimaryButton label="Aceptar precio" onPress={accept} loading={busy === 'accept'} disabled={!!busy} />
             <SecondaryButton tipo="Texto" label="No me conviene" onPress={decline} disabled={!!busy} />
           </>
+        );
+      case 'pending_review':
+        return needsPhoto ? (
+          <PrimaryButton label={busy === 'photos' ? 'Subiendo…' : 'Agregar fotos'} onPress={addPhotos} loading={busy === 'photos'} disabled={!!busy || !garden} />
+        ) : (
+          <PrimaryButton label="Ver mi precio" onPress={requote} loading={busy === 'requote'} disabled={!!busy} />
         );
       case 'expired':
       case 'declined':
@@ -194,26 +187,18 @@ export default function Cotizacion() {
           />
         ) : null}
 
-        {quote.status === 'pending_review' ? <QuoteStatusCard estado="revision" /> : null}
         {quote.status === 'expired' ? <QuoteStatusCard estado="vencida" /> : null}
         {quote.price && quote.status !== 'expired' ? <PriceSummary quote={quote} /> : null}
 
-        {quote.status === 'pending_review' && s.sizeBand === 'L' && s.photoCount === 0 ? (
-          <>
-            <StatusBanner
-              tipo="Advertencia"
-              title="Tu jardín es L y no tiene fotos"
-              message="Si agregas al menos 1 foto, te damos el precio garantizado al instante."
-            />
-            <SecondaryButton label={busy === 'photos' ? 'Subiendo…' : 'Agregar fotos ahora'} onPress={addPhotos} disabled={!!busy || !garden} />
-          </>
-        ) : null}
-        {quote.status === 'pending_review' && s.sizeBand === 'XL' ? (
+        {needsPhoto ? (
           <StatusBanner
-            tipo="Info"
-            title="Los jardines XL siempre se revisan"
-            message="Por su tamaño, un especialista confirma el alcance y el precio."
+            tipo="Advertencia"
+            title="Falta una foto de tu jardín"
+            message="Los jardines L necesitan al menos 1 foto para darte el precio. Agrégala y lo verás al instante."
           />
+        ) : null}
+        {quote.status === 'pending_review' && !needsPhoto ? (
+          <StatusBanner tipo="Info" title="Tu precio ya está disponible" message="Toca «Ver mi precio» para verlo al instante." />
         ) : null}
         {quote.status === 'ready' ? (
           <StatusBanner
@@ -242,21 +227,6 @@ export default function Cotizacion() {
             ]}
             note="Propuesta de alcance por validar con jardineros. Se muestra antes de confirmar la reserva."
           />
-        ) : null}
-        {quote.status === 'pending_review' ? (
-          <>
-            <InfoList sections={[{ title: 'Qué pasa ahora', kind: 'number', items: PASOS }]} />
-            {/* Solo en modo demostración: con Supabase, la revisión la termina Arku. */}
-            {backend === 'demo' ? (
-              <StatusBanner
-                tipo="Info"
-                title="Demo: aún no existe el panel de Arku"
-                message="Simula que un especialista terminó la revisión con un precio de demostración."
-                actionLabel={busy === 'demo' ? 'Simulando…' : 'Simular revisión de Arku'}
-                onAction={simulateReview}
-              />
-            ) : null}
-          </>
         ) : null}
       </ScrollView>
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, space.lg) }]}>{footer}</View>

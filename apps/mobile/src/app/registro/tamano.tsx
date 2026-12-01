@@ -23,14 +23,14 @@ export default function Tamano() {
             <StatusBanner
               tipo="Advertencia"
               title="Agrega al menos 1 foto en el siguiente paso"
-              message="Así te damos el precio garantizado al instante. Sin fotos, pasará a revisión manual."
+              message="Los jardines L necesitan al menos 1 foto para darte el precio garantizado al instante."
             />
           ) : null}
           {size === 'XL' ? (
             <StatusBanner
               tipo="Info"
-              title="Los jardines XL se cotizan con revisión manual"
-              message="Un especialista revisará tu jardín antes de darte un precio."
+              title="Los jardines XL tienen precio desde $90"
+              message="El profesional te propone el precio final al ver tu jardín. Empieza solo si lo aceptas."
             />
           ) : null}
           <PrimaryButton label="Continuar" onPress={() => router.push('/registro/fotos')} disabled={!size} />
