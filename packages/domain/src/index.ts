@@ -12,3 +12,4 @@ export * from './booking-service';
 export * from './providers-demo';
 export * from './payments';
 export * from './admin';
+export * from './applications';

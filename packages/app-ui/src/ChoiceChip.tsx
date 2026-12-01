@@ -6,14 +6,16 @@ interface Props {
   label: string;
   selected: boolean;
   onPress: () => void;
+  /** Varias opciones a la vez (casillas en lugar de radio). */
+  multiple?: boolean;
 }
 
 /** Opción seleccionable en forma de píldora (Figma › chip Casa / Trabajo / Familia / Otra). */
-export function ChoiceChip({ label, selected, onPress }: Props) {
+export function ChoiceChip({ label, selected, onPress, multiple = false }: Props) {
   return (
     <Pressable
       onPress={onPress}
-      accessibilityRole="radio"
+      accessibilityRole={multiple ? 'checkbox' : 'radio'}
       accessibilityState={{ selected, checked: selected }}
       style={({ pressed }) => [
         styles.chip,

@@ -68,6 +68,8 @@ import {
   type VisitPass,
 } from './booking';
 import { NotFoundError } from './garden-service';
+import { applicationErrors, INTERVIEW_PLACES, isOpenApplication, MAX_APPLICATION_ABOUT, REAPPLY_DAYS, type ApplicationInput, type ProviderApplication } from './applications';
+import { FIXTURE_COVERAGE_ZONES } from './coverage';
 import { providerPriceForQuote } from './pricing-demo';
 import type { PaymentCard, PaymentService } from './payments';
 import { assertCents, formatUSD } from './money';
@@ -84,6 +86,8 @@ export interface BookingRepositories {
   paymentCards: Repository<PaymentCard>;
   /** Profesionales favoritos de cada cliente. */
   favorites: Repository<FavoriteProvider>;
+  /** Postulaciones a Arku Pro. En el piloto viven en el servidor; solo el equipo de Arku las lee. */
+  applications: Repository<ProviderApplication>;
 }
 
 /** El cliente marcó a un profesional como favorito. `id` = `${customerId}:${providerId}`. */
@@ -106,6 +110,7 @@ export function createDevBookingRepositories(storage: KeyValueStorage): BookingR
     notifications: new StorageRepository<AppNotification>(storage, `${PREFIX}.notifications`),
     paymentCards: new StorageRepository<PaymentCard>(storage, `${PREFIX}.paymentCards`),
     favorites: new StorageRepository<FavoriteProvider>(storage, `${PREFIX}.favorites`),
+    applications: new StorageRepository<ProviderApplication>(storage, `${PREFIX}.applications`),
   };
 }
 
@@ -176,11 +181,25 @@ export class ArrivalCodeError extends Error {
   }
 }
 
+/**
+ * El celular no entra a Arku Pro. `unknown`: Arku no lo conoce, puede postular. `applied`: su
+ * postulación está en revisión. `pending`: Arku lo aprobó y falta activarlo.
+ */
 export class NotActivatedError extends Error {
-  constructor() {
-    super('Este número no está activado en Arku Pro. Arku activa a cada profesional después de verificarlo en persona.');
+  constructor(
+    readonly reason: 'unknown' | 'applied' | 'pending' = 'unknown',
+    message = 'Este número no está activado en Arku Pro. Si aún no trabajas con Arku, postula desde la pantalla de inicio.',
+  ) {
+    super(message);
     this.name = 'NotActivatedError';
   }
+}
+
+/** «el 3/12 a las 10:00, en la oficina de Arku». */
+function interviewText(a: ProviderApplication) {
+  if (!a.interview) return '';
+  const [, m, d] = a.interview.date.split('-');
+  return `el ${Number(d)}/${Number(m)} a las ${a.interview.time}, ${INTERVIEW_PLACES[a.interview.place].toLowerCase()}`;
 }
 
 /** Lo que ve el profesional de un trabajo: sin teléfono ni apellido completo del cliente. */
@@ -437,8 +456,54 @@ export class BookingService {
   async signInProvider(phone: string): Promise<Provider> {
     const normalized = phone.replace(/\D/g, '');
     const provider = (await this.deps.repos.providers.list()).find((p) => p.phone === normalized);
-    if (!provider || !provider.active || !provider.verifiedAt) throw new NotActivatedError();
-    return provider;
+    if (provider?.active && provider.verifiedAt) return provider;
+    const application = (await this.deps.repos.applications.list())
+      .filter((a) => a.phone === normalized)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    if (provider || application?.status === 'approved')
+      throw new NotActivatedError('pending', 'Ya casi: Arku te aprobó y está terminando tu verificación. Te avisaremos por SMS cuando puedas ingresar.');
+    if (application?.status === 'interview') throw new NotActivatedError('applied', `Tu entrevista con Arku es ${interviewText(application)}. Después de la entrevista y la verificación podrás ingresar.`);
+    if (application?.status === 'received') throw new NotActivatedError('applied', 'Recibimos tu postulación. Arku te llamará a este número para agendar una entrevista.');
+    throw new NotActivatedError();
+  }
+
+  // ── Postulaciones (Arku Pro, sin cuenta) ──
+
+  /** «Quiero trabajar con Arku»: deja sus datos para que el equipo lo llame a una entrevista. */
+  async applyToWork(input: ApplicationInput): Promise<ProviderApplication> {
+    const errors = applicationErrors(input, FIXTURE_COVERAGE_ZONES.map((z) => z.id));
+    const first = Object.values(errors)[0];
+    if (first) throw new Error(first);
+    const phone = input.phone.replace(/\D/g, '');
+    const cedula = input.cedula.replace(/\D/g, '');
+    if ((await this.deps.repos.providers.list()).some((p) => p.phone === phone)) throw new Error('Ese celular ya está registrado en Arku Pro. Ingresa con él.');
+    const mine = (await this.deps.repos.applications.list()).filter((a) => a.phone === phone || a.cedula === cedula);
+    if (mine.some(isOpenApplication)) throw new Error('Ya recibimos tu postulación con ese celular o cédula. Arku te llamará para agendar la entrevista.');
+    if (mine.some((a) => a.status === 'approved')) throw new Error('Ya fuiste aprobado. Ingresa con tu celular cuando Arku te avise por SMS.');
+    const now = this.deps.now();
+    const lastDeclined = mine
+      .filter((a) => a.status === 'declined')
+      .map((a) => a.updatedAt)
+      .sort()
+      .at(-1);
+    if (lastDeclined && now.getTime() - new Date(lastDeclined).getTime() < REAPPLY_DAYS * 86_400_000)
+      throw new Error(`Puedes volver a postular ${REAPPLY_DAYS} días después de tu última postulación.`);
+    return this.deps.repos.applications.save({
+      id: this.deps.newId(),
+      firstName: input.firstName.trim(),
+      lastName: input.lastName.trim(),
+      cedula,
+      phone,
+      coverageZoneIds: [...new Set(input.coverageZoneIds)],
+      yearsExperience: input.yearsExperience,
+      skills: [...new Set(input.skills.map((s) => s.trim()).filter(Boolean))].slice(0, 12),
+      tools: input.tools,
+      transport: input.transport,
+      about: (input.about ?? '').trim().slice(0, MAX_APPLICATION_ABOUT),
+      status: 'received',
+      createdAt: now.toISOString(),
+      updatedAt: now.toISOString(),
+    });
   }
 
   async getMe(providerId: string): Promise<ProviderProfile> {

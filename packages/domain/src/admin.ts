@@ -16,6 +16,7 @@ import {
   type ServiceWindow,
 } from './booking';
 import type { BookingRepositories, BookingService } from './booking-service';
+import { INTERVIEW_PLACES, isOpenApplication, MAX_APPLICATION_NOTE, type Interview, type ProviderApplication } from './applications';
 import { FIXTURE_COVERAGE_ZONES } from './coverage';
 import { NotFoundError } from './garden-service';
 import type { Repositories } from './repositories';
@@ -52,6 +53,8 @@ export interface AdminOverview {
   /** Ofertas esperando que el profesional responda. */
   awaitingCount: number;
   openIssues: number;
+  /** Postulaciones a Arku Pro que nadie ha llamado todavía. */
+  newApplications: number;
   month: AdminMonth;
 }
 
@@ -126,7 +129,7 @@ export class AdminService {
 
   async overview(): Promise<AdminOverview> {
     const today = ecuadorClock(this.deps.now()).date;
-    const rows = await this.listBookings();
+    const [rows, applications] = await Promise.all([this.listBookings(), this.deps.bookingRepos.applications.list()]);
     const open = rows.filter((r) => isOpenBooking(r.booking));
     return {
       today,
@@ -134,6 +137,7 @@ export class AdminService {
       unassigned: open.filter((r) => r.booking.status === 'reassignment_pending'),
       awaitingCount: open.filter((r) => r.booking.status === 'awaiting_acceptance').length,
       openIssues: rows.filter((r) => r.booking.issueReport?.status === 'open').length,
+      newApplications: applications.filter((a) => a.status === 'received').length,
       month: this.monthNumbers(rows.map((r) => r.booking), ecuadorMonth(this.deps.now().toISOString())),
     };
   }
@@ -254,6 +258,74 @@ export class AdminService {
   private async assertNoUpcoming(providerId: string) {
     const upcoming = (await this.deps.bookings.listAllBookings()).filter((b) => b.providerId === providerId && (b.status === 'confirmed' || b.status === 'awaiting_acceptance'));
     if (upcoming.length) throw new Error(`Tiene ${upcoming.length === 1 ? '1 trabajo pendiente' : `${upcoming.length} trabajos pendientes`}. Reasígnalos antes de desactivarlo.`);
+  }
+
+  // ── Postulaciones ──
+
+  /** Por llamar primero, luego con entrevista; dentro de cada grupo, las más antiguas primero. */
+  async listApplications(): Promise<ProviderApplication[]> {
+    const order = { received: 0, interview: 1, approved: 2, declined: 3 } as const;
+    return (await this.deps.bookingRepos.applications.list()).sort(
+      (a, b) => order[a.status] - order[b.status] || (isOpenApplication(a) ? a.createdAt.localeCompare(b.createdAt) : b.updatedAt.localeCompare(a.updatedAt)),
+    );
+  }
+
+  async getApplication(id: string): Promise<ProviderApplication> {
+    const application = await this.deps.bookingRepos.applications.get(id);
+    if (!application) throw new NotFoundError('Postulación');
+    return application;
+  }
+
+  private async openApplication(id: string) {
+    const application = await this.getApplication(id);
+    if (!isOpenApplication(application)) throw new Error('Esta postulación ya se cerró.');
+    return application;
+  }
+
+  /** Agenda (o cambia) la entrevista. Arku se la confirma por llamada o SMS; la persona también la ve al intentar ingresar. */
+  async scheduleInterview(id: string, interview: Interview): Promise<ProviderApplication> {
+    const application = await this.openApplication(id);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(interview.date) || interview.date < ecuadorClock(this.deps.now()).date) throw new Error('Elige un día de hoy en adelante.');
+    const hour = /^(\d{2}):(\d{2})$/.exec(interview.time);
+    if (!hour || Number(hour[1]) < 7 || Number(hour[1]) > 18 || Number(hour[2]) > 59) throw new Error('Elige una hora entre las 07:00 y las 18:00.');
+    if (!INTERVIEW_PLACES[interview.place]) throw new Error('Elige dónde será la entrevista.');
+    return this.deps.bookingRepos.applications.save({ ...application, status: 'interview', interview: { ...interview }, updatedAt: this.deps.now().toISOString() });
+  }
+
+  /**
+   * Después de la entrevista: crea su cuenta de Arku Pro con los datos de la postulación. Queda sin
+   * activar hasta que el equipo complete las seis comprobaciones en su ficha y lo active.
+   */
+  async approveApplication(id: string): Promise<Provider> {
+    const application = await this.openApplication(id);
+    if (application.status !== 'interview') throw new Error('Primero agenda y haz la entrevista.');
+    const provider = await this.saveProvider({
+      firstName: application.firstName,
+      lastName: application.lastName,
+      phone: application.phone,
+      bio: application.about,
+      yearsExperience: application.yearsExperience,
+      coverageZoneIds: application.coverageZoneIds,
+      workDays: [1, 2, 3, 4, 5, 6],
+      windows: ['manana', 'tarde'],
+      verified: false,
+      active: false,
+      idLast4: application.cedula.slice(-4),
+    });
+    const saved = await this.deps.bookingRepos.providers.save({ ...provider, skills: application.skills });
+    await this.deps.bookingRepos.applications.save({ ...application, status: 'approved', providerId: saved.id, updatedAt: this.deps.now().toISOString() });
+    return saved;
+  }
+
+  async declineApplication(id: string): Promise<ProviderApplication> {
+    const application = await this.openApplication(id);
+    return this.deps.bookingRepos.applications.save({ ...application, status: 'declined', updatedAt: this.deps.now().toISOString() });
+  }
+
+  /** Nota interna del equipo (cómo fue la llamada o la entrevista). */
+  async saveApplicationNote(id: string, note: string): Promise<ProviderApplication> {
+    const application = await this.getApplication(id);
+    return this.deps.bookingRepos.applications.save({ ...application, note: note.trim().slice(0, MAX_APPLICATION_NOTE) || undefined, updatedAt: this.deps.now().toISOString() });
   }
 
   // ── Clientes ──
