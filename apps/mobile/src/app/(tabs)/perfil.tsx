@@ -1,8 +1,9 @@
 import { color, radius, space, touchMin } from '@arku/ui';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { AppText, Icon, type IconName, StatusBanner, Toast } from '@arku/app-ui';
+import { cardLabel, type PaymentCard } from '@arku/domain';
+import { AppText, ConfirmDialog, Icon, type IconName, StatusBanner, Toast } from '@arku/app-ui';
 import { initialsOf, useCustomer, useServices } from '../../services';
 import { seedDemoGardens } from '../../services/demo';
 import { takeFlash } from '../../services/flash';
@@ -35,20 +36,34 @@ function Row({ icon, title, subtitle, onPress, last }: { icon: IconName; title: 
   );
 }
 
-/** P01 · Perfil. */
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={styles.section}>
+      <AppText variant="Label/14" tone="secondary" accessibilityRole="header">
+        {title}
+      </AppText>
+      <View style={styles.card}>{children}</View>
+    </View>
+  );
+}
+
+/** P01 · Perfil: cuenta, pagos, jardines, direcciones, ayuda y cerrar sesión. */
 export default function Perfil() {
   const router = useRouter();
   const customer = useCustomer();
-  const { gardens: service, bookingRepos, signOut, backend } = useServices();
+  const { gardens: service, bookingRepos, signOut, backend, payments } = useServices();
   const { gardens, addresses, retry } = useGardenList();
   const [seeding, setSeeding] = useState(false);
   const [toast, setToast] = useState<string>();
+  const [card, setCard] = useState<PaymentCard | null>();
+  const [leaving, setLeaving] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
       const flash = takeFlash();
       if (flash) setToast(flash);
-    }, []),
+      payments.defaultCard(customer.id).then((c) => setCard(c ?? null), () => setCard(null));
+    }, [payments, customer.id]),
   );
 
   useEffect(() => {
@@ -87,24 +102,24 @@ export default function Perfil() {
           </View>
         </View>
 
-        <View style={styles.card}>
-          <Row icon="user" title="Datos personales" subtitle="Nombre, apellido y cédula" onPress={() => router.push('/perfil/datos')} />
-          <Row icon="pin" title="Mis direcciones" subtitle={plural(addresses.length, 'dirección guardada', 'direcciones guardadas')} onPress={() => router.push('/perfil/direcciones')} />
-          <Row icon="calendar" title="Mis reservas" subtitle="Próximas visitas e historial" onPress={() => router.push('/reservas')} />
-          <Row icon="leaf" title="Mis jardines" subtitle={plural(gardens.length, 'jardín', 'jardines')} onPress={() => router.navigate('/jardines')} />
-          <Row icon="info" title="Ayuda y soporte" onPress={() => router.push('/perfil/ayuda')} />
-          <Row icon="shield" title="Términos y privacidad" onPress={() => soon('Términos y privacidad')} last />
-        </View>
+        <Section title="Tu cuenta">
+          <Row icon="user" title="Datos personales" subtitle="Nombre, apellido, cédula y celular" onPress={() => router.push('/perfil/datos')} />
+          <Row icon="card" title="Métodos de pago" subtitle={card ? cardLabel(card) : card === null ? 'Agrega una tarjeta de crédito o débito' : ' '} onPress={() => router.push('/perfil/pagos')} last />
+        </Section>
 
-        <Pressable
-          onPress={async () => {
-            await signOut();
-            router.replace('/');
-          }}
-          accessibilityRole="button"
-          style={styles.signOut}
-        >
-          <AppText variant="Label/14" tone="brand">
+        <Section title="Tus jardines">
+          <Row icon="leaf" title="Mis jardines" subtitle={plural(gardens.length, 'jardín', 'jardines')} onPress={() => router.navigate('/jardines')} />
+          <Row icon="pin" title="Mis direcciones" subtitle={plural(addresses.length, 'dirección guardada', 'direcciones guardadas')} onPress={() => router.push('/perfil/direcciones')} />
+          <Row icon="calendar" title="Mis reservas" subtitle="Próximas visitas e historial" onPress={() => router.push('/reservas')} last />
+        </Section>
+
+        <Section title="Ayuda">
+          <Row icon="chat" title="Ayuda y soporte" subtitle="Preguntas frecuentes y contacto con Arku" onPress={() => router.push('/perfil/ayuda')} />
+          <Row icon="shield" title="Términos y privacidad" onPress={() => soon('Términos y privacidad')} last />
+        </Section>
+
+        <Pressable onPress={() => setLeaving(true)} accessibilityRole="button" style={styles.signOut}>
+          <AppText variant="Label/14" tone="danger">
             Cerrar sesión
           </AppText>
         </Pressable>
@@ -123,6 +138,19 @@ export default function Perfil() {
         ) : null}
       </ScrollView>
       {toast ? <Toast icon="check" message={toast} /> : null}
+      <ConfirmDialog
+        visible={leaving}
+        title="¿Cerrar sesión?"
+        message="Tus jardines, direcciones y tarjetas quedan guardados. Para volver a entrar te enviaremos un código por SMS."
+        confirmLabel="Seguir conectado"
+        onConfirm={() => setLeaving(false)}
+        destructiveLabel="Cerrar sesión"
+        onDestructive={async () => {
+          setLeaving(false);
+          await signOut();
+          router.replace('/');
+        }}
+      />
     </View>
   );
 }
@@ -137,4 +165,5 @@ const styles = StyleSheet.create({
   rowBorder: { borderBottomWidth: 1, borderBottomColor: color['border/default'] },
   signOut: { minHeight: touchMin, justifyContent: 'center', paddingHorizontal: space.sm },
   demo: { marginTop: space.lg },
+  section: { gap: space.sm },
 });

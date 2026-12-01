@@ -6,7 +6,7 @@ import { Icon } from '@arku/app-ui';
 import { useServices } from '../../services';
 import { ReservaProvider, takeRebookProvider } from '../../services/reserva';
 
-const TITLES: Record<string, string> = { index: 'Reservar', profesional: 'Reservar', perfil: 'Profesional', resumen: 'Revisa tu reserva' };
+const TITLES: Record<string, string> = { index: 'Reservar', profesional: 'Reservar', perfil: 'Profesional', resumen: 'Revisa tu reserva', pago: 'Método de pago', tarjeta: 'Agregar tarjeta' };
 
 /** C09–C13 · Reservar: cuándo, quién y resumen. El borrador vive aquí hasta «Confirmar reserva». */
 export default function ReservarLayout() {

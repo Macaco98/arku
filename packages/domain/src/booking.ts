@@ -1,3 +1,4 @@
+import type { BookingPayment } from './payments';
 import type { Cents, GardenSnapshot, ISODate } from './types';
 
 /**
@@ -160,6 +161,8 @@ export interface Booking {
   reschedule?: RescheduleProposal;
   /** Jardín XL: precio que propone el profesional y que el cliente acepta antes de empezar. */
   priceAgreement?: PriceAgreement;
+  /** Tarjeta con que paga el cliente (solo marca y últimos 4 dígitos). En esta versión no se cobra. */
+  payment?: BookingPayment;
 }
 
 /**

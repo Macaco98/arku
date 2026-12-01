@@ -23,6 +23,9 @@ import {
   ratingSummary,
   reviewerName,
   seedDemoProviders,
+  DemoPaymentGateway,
+  PaymentMethodRequiredError,
+  PaymentService,
   type Booking,
   type Provider,
 } from '../src';
@@ -596,5 +599,21 @@ describe('Cambio de horario negociado', () => {
     const left = await bookings.startRoute(b.providerId!, b.id, 10);
     expect(left.reschedule).toBeUndefined();
     await expect(bookings.proposeReschedule(carlos, b.id, { date: TOMORROW, window: 'tarde' })).rejects.toThrow('ya salió');
+  });
+});
+
+describe('pago con tarjeta al reservar', () => {
+  it('pide una tarjeta para reservar y guarda solo su marca y últimos 4 dígitos', async () => {
+    const ctx = await setup();
+    let n = 0;
+    let svc: BookingService;
+    const payments = new PaymentService({ cards: ctx.repos.paymentCards, gateway: new DemoPaymentGateway(() => `t${++n}`), newId: () => `pc${++n}`, now: () => new Date(START), hasOpenBookings: (c) => svc.hasOpenBookings(c) });
+    svc = new BookingService({ repos: ctx.repos, gardens: ctx.gardens, newId: () => `b${++n}`, now: () => new Date(START), payments });
+    const input = { quoteId: ctx.quote.id, date: TOMORROW, window: 'manana' as const, mode: 'arku' as const };
+    await expect(svc.createBooking(ctx.customer.id, input)).rejects.toBeInstanceOf(PaymentMethodRequiredError);
+    const card = await payments.addCard(ctx.customer.id, { number: '4242424242424242', expiry: '08/28', cvv: '123', holderName: 'Ana Pérez' });
+    const booking = await svc.createBooking(ctx.customer.id, input);
+    expect(booking.payment).toEqual({ cardId: card.id, brand: 'visa', funding: 'credito', last4: '4242' });
+    await expect(payments.removeCard(ctx.customer.id, card.id)).rejects.toThrow('reserva en curso');
   });
 });

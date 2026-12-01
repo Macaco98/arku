@@ -1,5 +1,5 @@
 import type { GardenApi } from '@arku/api';
-import { BookingService, createDevBookingRepositories, seedDemoProviders, type BookingRepositories } from '@arku/domain';
+import { BookingService, createDevBookingRepositories, DemoPaymentGateway, PaymentService, seedDemoProviders, type BookingRepositories } from '@arku/domain';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 /**
@@ -7,7 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
  * los profesionales los crea Arku desde su panel, que todavía no existe. Las tablas de
  * reservas llegan con ese panel; las pantallas no cambian porque usan BookingService.
  */
-export function createBookings(gardens: GardenApi): { bookings: BookingService; bookingRepos: BookingRepositories } {
+export function createBookings(gardens: GardenApi): { bookings: BookingService; payments: PaymentService; bookingRepos: BookingRepositories } {
   let seq = 0;
   const bookingRepos = createDevBookingRepositories(AsyncStorage);
   const ready = seedDemoProviders(bookingRepos);
@@ -19,12 +19,18 @@ export function createBookings(gardens: GardenApi): { bookings: BookingService; 
         return typeof value === 'function' ? async (...args: unknown[]) => (await ready, value.apply(target, args)) : value;
       },
     });
-  const repos = { providers: waitFor(bookingRepos.providers), reviews: waitFor(bookingRepos.reviews), bookings: waitFor(bookingRepos.bookings), messages: waitFor(bookingRepos.messages), notifications: waitFor(bookingRepos.notifications) };
-  const bookings = new BookingService({
-    repos,
-    gardens,
-    newId: () => `${Date.now().toString(36)}-b${(seq++).toString(36)}`,
-    now: () => new Date(),
+  const repos = { providers: waitFor(bookingRepos.providers), reviews: waitFor(bookingRepos.reviews), bookings: waitFor(bookingRepos.bookings), messages: waitFor(bookingRepos.messages), notifications: waitFor(bookingRepos.notifications), paymentCards: bookingRepos.paymentCards };
+  const newId = () => `${Date.now().toString(36)}-b${(seq++).toString(36)}`;
+  const now = () => new Date();
+  // MOCK: procesador de prueba hasta que Arku elija uno. Nunca se guarda el número completo ni el CVV.
+  let bookings: BookingService;
+  const payments = new PaymentService({
+    cards: repos.paymentCards,
+    gateway: new DemoPaymentGateway(newId),
+    newId,
+    now,
+    hasOpenBookings: (customerId) => bookings.hasOpenBookings(customerId),
   });
-  return { bookings, bookingRepos: repos };
+  bookings = new BookingService({ repos, gardens, newId, now, payments });
+  return { bookings, payments, bookingRepos: repos };
 }

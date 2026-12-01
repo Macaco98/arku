@@ -51,6 +51,7 @@ import {
   type TimeBlock,
 } from './booking';
 import { NotFoundError } from './garden-service';
+import type { PaymentCard, PaymentService } from './payments';
 import { assertCents, formatUSD } from './money';
 import { StorageRepository, type KeyValueStorage, type Repository } from './repositories';
 import type { Address, Cents, Customer, Garden, Quote } from './types';
@@ -61,6 +62,8 @@ export interface BookingRepositories {
   bookings: Repository<Booking>;
   messages: Repository<BookingMessage>;
   notifications: Repository<AppNotification>;
+  /** MOCK hasta elegir procesador: tarjetas tokenizadas (sin número completo ni CVV). */
+  paymentCards: Repository<PaymentCard>;
 }
 
 const PREFIX = 'arku.dev.v1';
@@ -73,6 +76,7 @@ export function createDevBookingRepositories(storage: KeyValueStorage): BookingR
     bookings: new StorageRepository<Booking>(storage, `${PREFIX}.bookings`),
     messages: new StorageRepository<BookingMessage>(storage, `${PREFIX}.messages`),
     notifications: new StorageRepository<AppNotification>(storage, `${PREFIX}.notifications`),
+    paymentCards: new StorageRepository<PaymentCard>(storage, `${PREFIX}.paymentCards`),
   };
 }
 
@@ -90,6 +94,8 @@ export interface BookingDeps {
   now: () => Date;
   /** Código de llegada de 4 dígitos; aleatorio si no se indica. */
   newArrivalCode?: () => string;
+  /** App del cliente: tarjetas para reservar. Con él, reservar exige una tarjeta vigente. */
+  payments?: PaymentService;
 }
 
 /** Tarjeta de profesional para listas y perfil. */
@@ -119,6 +125,8 @@ export interface CreateBookingInput {
   mode: AssignmentMode;
   /** Obligatorio cuando el cliente elige. */
   providerId?: string;
+  /** Tarjeta con que paga; si falta, la principal. */
+  cardId?: string;
 }
 
 export class NoProvidersError extends Error {
@@ -244,6 +252,7 @@ export class BookingService {
     const existing = (await this.customerBookings(customerId)).find((b) => b.quoteId === quote.id && isOpenBooking(b));
     if (existing) throw new Error('Esta cotización ya tiene una reserva en curso.');
     if (input.mode === 'chosen' && !input.providerId) throw new Error('Elige un profesional o deja que Arku elija.');
+    const payment = this.deps.payments ? await this.deps.payments.cardForBooking(customerId, input.cardId) : undefined;
 
     const booking: Booking = {
       id: this.deps.newId(),
@@ -261,9 +270,15 @@ export class BookingService {
       declinedProviderIds: [],
       status: 'awaiting_acceptance',
       createdAt: now.toISOString(),
+      payment,
     };
     const providerId = await this.pickProvider(customerId, address, booking, input.mode === 'chosen' ? input.providerId : undefined);
     return this.offerTo({ ...booking, providerId, offerExpiresAt: offerExpiry(now) });
+  }
+
+  /** ¿Tiene reservas por atender? Para no quitar su única tarjeta. */
+  async hasOpenBookings(customerId: string): Promise<boolean> {
+    return (await this.customerBookings(customerId)).some(isOpenBooking);
   }
 
   /** La reserva, aplicando el vencimiento de la oferta (1 hora). */

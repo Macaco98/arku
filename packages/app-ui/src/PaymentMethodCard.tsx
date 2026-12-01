@@ -1,0 +1,82 @@
+import { CARD_BRAND_NAMES, isCardExpired, type PaymentCard } from '@arku/domain';
+import { color, radius, space, touchMin } from '@arku/ui';
+import { type ReactNode } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from './AppText';
+import { Chip } from './Chip';
+import { Icon } from './Icon';
+import { RadioMark } from './RadioMark';
+
+interface Props {
+  card: Pick<PaymentCard, 'brand' | 'funding' | 'last4' | 'expMonth' | 'expYear' | 'isDefault'>;
+  /** Con selección: muestra un radio y la tarjeta se puede elegir. */
+  selected?: boolean;
+  onPress?: () => void;
+  /** Acción a la derecha, p. ej. «Cambiar». */
+  action?: ReactNode;
+  now?: Date;
+}
+
+/** Ícono genérico de tarjeta: sin logotipos de las marcas. */
+function BrandMark() {
+  return (
+    <View style={styles.mark}>
+      <Icon name="card" size={20} color={color['text/primary']} />
+    </View>
+  );
+}
+
+/** Componente PaymentMethodCard: tarjeta guardada con marca, tipo, últimos 4 dígitos y vencimiento. */
+export function PaymentMethodCard({ card, selected, onPress, action, now = new Date() }: Props) {
+  const expired = isCardExpired(card, now);
+  const funding = card.funding === 'credito' ? 'Crédito' : 'Débito';
+  const exp = `${String(card.expMonth).padStart(2, '0')}/${String(card.expYear).slice(-2)}`;
+  const label = `${CARD_BRAND_NAMES[card.brand]} ${funding.toLowerCase()} terminada en ${card.last4}, vence ${exp}${card.isDefault ? ', principal' : ''}${expired ? ', vencida' : ''}`;
+  const body = (
+    <>
+      {selected !== undefined ? <RadioMark selected={selected} /> : null}
+      <BrandMark />
+      <View style={styles.texts}>
+        <AppText variant="Body/16 Strong" tone="primary">
+          {CARD_BRAND_NAMES[card.brand]} •••• {card.last4}
+        </AppText>
+        <AppText variant="Caption/12" tone={expired ? 'danger' : 'secondary'}>
+          {funding} · {expired ? `Venció ${exp}` : `Vence ${exp}`}
+        </AppText>
+        {card.isDefault || expired ? (
+          <View style={styles.chips}>
+            {card.isDefault ? <Chip label="Principal" tone="marca" /> : null}
+            {expired ? <Chip label="Vencida" tone="peligro" /> : null}
+          </View>
+        ) : null}
+      </View>
+      {action}
+    </>
+  );
+  if (!onPress) {
+    return (
+      <View style={[styles.card, selected && styles.selected]} accessible accessibilityLabel={label}>
+        {body}
+      </View>
+    );
+  }
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole={selected !== undefined ? 'radio' : 'button'}
+      accessibilityState={selected !== undefined ? { checked: selected, disabled: expired } : undefined}
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.card, selected && styles.selected, pressed && { backgroundColor: color['bg/subtle'] }]}
+    >
+      {body}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: touchMin, padding: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: color['border/default'], backgroundColor: color['bg/surface'] },
+  selected: { borderColor: color['action/primary'], borderWidth: 2 },
+  mark: { width: 44, height: 32, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: color['bg/subtle'] },
+  texts: { flex: 1, gap: 2 },
+  chips: { flexDirection: 'row', gap: space.xs, marginTop: 2 },
+});

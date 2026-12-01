@@ -34,6 +34,7 @@ const PATHS = {
   send: ['M22 2L11 13', 'M22 2L15 22L11 13L2 9L22 2Z'],
   navigation: ['M3 11L22 2L13 21L11 13L3 11Z'],
   bell: ['M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9', 'M10.3 21a1.94 1.94 0 0 0 3.4 0'],
+  card: ['M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z', 'M3 10h18', 'M7 15h4'],
 } as const;
 
 export type IconName = keyof typeof PATHS;

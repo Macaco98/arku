@@ -1,5 +1,5 @@
 import type { GardenApi } from '@arku/api';
-import type { BookingRepositories, BookingService, Customer, CustomerProfileInput } from '@arku/domain';
+import type { BookingRepositories, BookingService, Customer, CustomerProfileInput, PaymentService } from '@arku/domain';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createAuth, type AuthService, type AuthSession } from './auth';
 import { backend, createGardens, supabase } from './backend';
@@ -10,6 +10,8 @@ interface ServicesValue {
   gardens: GardenApi;
   /** Reservas y profesionales (mock en el dispositivo por ahora). */
   bookings: BookingService;
+  /** Tarjetas de crédito y débito del cliente. */
+  payments: PaymentService;
   /** Solo para cargar datos de ejemplo. */
   bookingRepos: BookingRepositories;
   auth: AuthService;
@@ -33,7 +35,7 @@ const ServicesContext = createContext<ServicesValue | null>(null);
 
 export function ServicesProvider({ children }: { children: ReactNode }) {
   const gardens = useMemo(createGardens, []);
-  const { bookings, bookingRepos } = useMemo(() => createBookings(gardens), [gardens]);
+  const { bookings, payments, bookingRepos } = useMemo(() => createBookings(gardens), [gardens]);
   const auth = useMemo(createAuth, []);
   const [session, setSession] = useState<AuthSession | null>(null);
   const [customer, setCustomer] = useState<Customer | null>(null);
@@ -96,8 +98,8 @@ export function ServicesProvider({ children }: { children: ReactNode }) {
   }, [auth]);
 
   const value = useMemo(
-    () => ({ gardens, bookings, bookingRepos, auth, backend, sessionStatus, session, customer, verifyCode, completeProfile, updateCustomer: setCustomer, signOut }),
-    [gardens, bookings, bookingRepos, auth, sessionStatus, session, customer, verifyCode, completeProfile, signOut],
+    () => ({ gardens, bookings, payments, bookingRepos, auth, backend, sessionStatus, session, customer, verifyCode, completeProfile, updateCustomer: setCustomer, signOut }),
+    [gardens, bookings, payments, bookingRepos, auth, sessionStatus, session, customer, verifyCode, completeProfile, signOut],
   );
   return <ServicesContext.Provider value={value}>{children}</ServicesContext.Provider>;
 }

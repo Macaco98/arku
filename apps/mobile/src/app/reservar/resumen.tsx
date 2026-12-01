@@ -1,9 +1,9 @@
-import { ecuadorClock, formatUSD, WINDOW_INFO, type ProviderProfile, type Quote } from '@arku/domain';
+import { ecuadorClock, formatUSD, isCardExpired, WINDOW_INFO, type PaymentCard, type ProviderProfile, type Quote } from '@arku/domain';
 import { color, elevation, radius, space } from '@arku/ui';
-import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { AppText, Chip, Icon, type IconName, InfoList, LoadingSkeleton, PrimaryButton, ProviderAvatar, providerName, RatingStars, serviceDay, StatusBanner, StepLayout } from '@arku/app-ui';
+import { AppText, Chip, Icon, type IconName, InfoList, LoadingSkeleton, PaymentMethodCard, PrimaryButton, ProviderAvatar, providerName, RatingStars, serviceDay, StatusBanner, StepLayout } from '@arku/app-ui';
 import { sizeLabel } from '../../components/GardenCard';
 import { useCustomer, useServices } from '../../services';
 import { INCLUYE } from '../../services/alcance';
@@ -13,13 +13,23 @@ import { RESERVA_STEPS, useReserva } from '../../services/reserva';
 export default function Resumen() {
   const router = useRouter();
   const customer = useCustomer();
-  const { bookings, gardens } = useServices();
+  const { bookings, gardens, payments } = useServices();
   const { draft } = useReserva();
   const [quote, setQuote] = useState<Quote>();
   const [pro, setPro] = useState<ProviderProfile>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const today = ecuadorClock(new Date()).date;
+  const [cards, setCards] = useState<PaymentCard[]>();
+
+  // Al volver de agregar o elegir tarjeta, se vuelve a leer.
+  useFocusEffect(
+    useCallback(() => {
+      payments.listCards(customer.id).then(setCards, () => setCards([]));
+    }, [payments, customer.id]),
+  );
+  const card = cards?.find((c) => c.id === draft.cardId) ?? cards?.find((c) => c.isDefault) ?? cards?.[0];
+  const cardExpired = card ? isCardExpired(card, new Date()) : false;
 
   useEffect(() => {
     gardens.getQuote(customer.id, draft.quoteId).then(setQuote, () => setError('No pudimos cargar la cotización.'));
@@ -41,6 +51,7 @@ export default function Resumen() {
         window: draft.window,
         mode: draft.mode,
         providerId: draft.mode === 'chosen' ? draft.providerId : undefined,
+        cardId: card?.id,
       });
       router.replace({ pathname: '/reserva/[id]', params: { id: booking.id } });
     } catch (e) {
@@ -60,7 +71,13 @@ export default function Resumen() {
       title="Revisa tu reserva"
       footer={
         <>
-          <PrimaryButton label="Confirmar reserva" onPress={confirm} loading={busy} disabled={!quote || !draft.date} />
+          {cards && !card ? (
+            <PrimaryButton label="Agregar tarjeta para reservar" onPress={() => router.push('/reservar/tarjeta')} />
+          ) : cardExpired ? (
+            <PrimaryButton label="Elegir otra tarjeta" onPress={() => router.push('/reservar/pago')} />
+          ) : (
+            <PrimaryButton label="Confirmar reserva" onPress={confirm} loading={busy} disabled={!quote || !draft.date || !card} />
+          )}
           <AppText variant="Caption/12" tone="secondary" style={styles.center}>
             No se hará ningún cobro en esta versión de prueba.
           </AppText>
@@ -93,6 +110,27 @@ export default function Resumen() {
                 <Edit onPress={() => router.navigate('/reservar/profesional')} />
               </View>
             ) : null}
+          </View>
+
+          <View style={styles.pay}>
+            <AppText variant="Label/14" tone="secondary" accessibilityRole="header">
+              Método de pago
+            </AppText>
+            {!cards ? (
+              <LoadingSkeleton count={1} />
+            ) : card ? (
+              <PaymentMethodCard card={card} action={<Edit onPress={() => router.push('/reservar/pago')} />} />
+            ) : (
+              <View style={styles.noCard}>
+                <AppText variant="Body/16 Strong" tone="primary">
+                  Agrega una tarjeta para reservar
+                </AppText>
+                <AppText variant="Body/14" tone="secondary">
+                  Crédito o débito. Se guarda para tus próximas reservas y no se cobra nada ahora.
+                </AppText>
+              </View>
+            )}
+            {cardExpired ? <StatusBanner tipo="Error" title="Tu tarjeta venció" message="Elige otra tarjeta o agrega una nueva para confirmar." /> : null}
           </View>
 
           {quote.price ? (
@@ -180,4 +218,6 @@ const styles = StyleSheet.create({
   soft: { opacity: 0.85 },
   amount: { alignItems: 'flex-end', gap: space.xs },
   policy: { flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' },
+  pay: { gap: space.sm },
+  noCard: { gap: space.xs, padding: space.md, borderRadius: radius.lg, borderWidth: 1, borderStyle: 'dashed', borderColor: color['border/strong'], backgroundColor: color['bg/surface'] },
 });

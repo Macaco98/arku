@@ -29,6 +29,7 @@ export { LoadingSkeleton } from './LoadingSkeleton';
 export { Logo } from './Logo';
 export { NotificationItem } from './NotificationItem';
 export { PayBox } from './PayBox';
+export { PaymentMethodCard } from './PaymentMethodCard';
 export { PriceSummary } from './PriceSummary';
 export { PrimaryButton } from './PrimaryButton';
 export { ProgressSteps } from './ProgressSteps';

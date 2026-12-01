@@ -97,9 +97,26 @@ Registro de decisiones tomadas por Bernardo. Complementa al documento maestro; s
 - Perfil muestra las últimas reseñas de sus clientes.
 - Fecha exacta de pago mensual: pendiente.
 
+## Pagos con tarjeta y perfil del cliente (2026-12-01)
+
+Bernardo (2026-11-30):
+- Se cobra con tarjeta de crédito o débito. El procesador de pagos aún no está decidido.
+- En su primera reserva el cliente registra su tarjeta. Después, cada reserva muestra con qué tarjeta paga.
+- El perfil permite editar los datos del registro, jardines, direcciones y métodos de pago, además de soporte y cerrar sesión.
+
+Elegido por Claude (pendiente de confirmar con Bernardo):
+- Arku guarda solo marca, tipo (crédito o débito), últimos 4 dígitos, vencimiento, nombre y el token del procesador. Nunca el número completo ni el código de seguridad.
+- Se aceptan Visa, Mastercard, American Express y Diners Club. Discover no.
+- Hasta 5 tarjetas por cliente; no se repite la misma tarjeta. La primera queda como principal; al quitar la principal pasa a serlo la más reciente vigente.
+- No se puede quitar la única tarjeta vigente si hay una reserva en curso.
+- Cada reserva usa la principal o la que el cliente elija en el resumen. Una tarjeta vencida no sirve para reservar.
+- En esta versión no se hace ningún cobro. El procesador de demostración tiene números de prueba para rechazos (banco, fondos, vencida, código, sin conexión).
+- El celular no se cambia desde la app: es el usuario con que se ingresa por SMS.
+
 ## Pendientes (no decididos)
 
 - Día del mes en que Arku paga a los profesionales.
+- Procesador de pagos y en qué momento se cobra (al confirmar, al terminar el servicio o mensual).
 
 - Plazo para calificar o reportar un problema después del servicio.
 - Umbrales de tamaño.

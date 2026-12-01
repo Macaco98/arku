@@ -13,6 +13,8 @@ export interface ReservaDraft {
   providerId?: string;
   /** «Volver a pedir»: el profesional que el cliente quiere repetir. */
   rebookProviderId?: string;
+  /** Tarjeta elegida para esta reserva; si falta, la principal. */
+  cardId?: string;
 }
 
 interface ReservaValue {
