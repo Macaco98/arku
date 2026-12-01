@@ -1,8 +1,8 @@
 import { formatUSD, WINDOW_INFO, type Booking } from '@arku/domain';
 import { color, radius, space, touchMin } from '@arku/ui';
-import { type ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { AppText, Chip, Icon, bookingStatus, serviceDay, type IconName } from '@arku/app-ui';
+import { AppText, Chip, Icon, TextField, bookingStatus, serviceDay, type IconName } from '@arku/app-ui';
 import { ecuadorClock, type AdminBookingRow } from '@arku/domain';
 
 /** Estado de la reserva con las palabras del equipo de Arku. */
@@ -142,6 +142,26 @@ export function ListRow({ title, detail, right, onPress, last }: { title: string
   );
 }
 
+/** Contraseña con «Mostrar» / «Ocultar», como en otros paneles. */
+export function PasswordField(props: Omit<ComponentProps<typeof TextField>, 'secureTextEntry' | 'trailing'>) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <TextField
+      {...props}
+      secureTextEntry={!visible}
+      autoCapitalize="none"
+      autoCorrect={false}
+      trailing={
+        <Pressable onPress={() => setVisible((v) => !v)} accessibilityRole="button" accessibilityLabel={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'} style={styles.reveal}>
+          <AppText variant="Label/14" tone="brand">
+            {visible ? 'Ocultar' : 'Mostrar'}
+          </AppText>
+        </Pressable>
+      }
+    />
+  );
+}
+
 /** Dato con su etiqueta, para fichas de detalle. */
 export function Field({ label, value }: { label: string; value: string }) {
   return (
@@ -193,6 +213,7 @@ const styles = StyleSheet.create({
   rowMain: { flex: 1, gap: 2, minWidth: 0 },
   amount: { minWidth: 64, textAlign: 'right' },
   field: { gap: 2 },
+  reveal: { minHeight: touchMin, minWidth: touchMin, paddingHorizontal: space.md, alignItems: 'center', justifyContent: 'center' },
   tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   tab: { minHeight: touchMin, paddingHorizontal: space.md, borderRadius: radius.full, justifyContent: 'center', borderWidth: 1, borderColor: color['border/default'], backgroundColor: color['bg/surface'] },
   tabOn: { backgroundColor: color['action/primary'], borderColor: color['action/primary'] },

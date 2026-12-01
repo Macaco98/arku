@@ -6,18 +6,16 @@ import { AppText, Chip, ChoiceChip, ConfirmDialog, EmptyState, LoadingSkeleton, 
 import { Card, ListRow, Page } from '../../components/ui';
 import { useAdmin, useLive } from '../../services';
 
-const formatPhone = (v: string) => [v.slice(0, 3), v.slice(3, 6), v.slice(6)].filter(Boolean).join(' ');
-
 interface Form {
   id?: string;
   firstName: string;
   lastName: string;
-  phone: string;
+  email: string;
   role: TeamRole;
 }
-const EMPTY: Form = { firstName: '', lastName: '', phone: '', role: 'operator' };
+const EMPTY: Form = { firstName: '', lastName: '', email: '', role: 'operator' };
 
-/** A11 · Equipo: quién entra al panel y qué puede hacer. Solo un administrador lo cambia. */
+/** A12 · Equipo: quién entra al panel y qué puede hacer. Solo un administrador da acceso y registra personas. */
 export default function Equipo() {
   const { admin, member, allowed } = useAdmin();
   const { data, error: loadError, refresh } = useLive(useCallback(() => admin.listTeam(), [admin]));
@@ -27,6 +25,9 @@ export default function Equipo() {
   const [error, setError] = useState<string>();
   const [toast, setToast] = useState<string>();
   const [removing, setRemoving] = useState<TeamMember>();
+  const [resetting, setResetting] = useState<TeamMember>();
+  /** Contraseña temporal recién creada: se muestra una sola vez. */
+  const [temp, setTemp] = useState<{ name: string; email: string; password: string }>();
 
   const done = (message: string) => {
     refresh();
@@ -51,7 +52,7 @@ export default function Equipo() {
   return (
     <Page
       title="Equipo"
-      subtitle="Cada persona entra al panel con su celular. Lo que puede hacer depende de su rol."
+      subtitle="Cada persona entra al panel con su correo y su contraseña. Lo que puede hacer depende de su rol."
       action={manage && !form ? <PrimaryButton label="Agregar persona" onPress={() => setForm(EMPTY)} /> : undefined}
     >
       <View style={styles.roles}>
@@ -75,12 +76,14 @@ export default function Equipo() {
             </View>
             <View style={styles.cell}>
               <TextField
-                label="Celular"
-                placeholder="099 123 4567"
-                keyboardType="phone-pad"
-                value={formatPhone(form.phone)}
-                onChangeText={(v) => setForm({ ...form, phone: v.replace(/\D/g, '').slice(0, 10) })}
-                helper="Con este número entra al panel."
+                label="Correo"
+                placeholder="nombre@arku.ec"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                value={form.email}
+                onChangeText={(v) => setForm({ ...form, email: v })}
+                helper={form.id ? 'Con este correo entra al panel.' : 'Con este correo entra al panel. Te daremos una contraseña temporal para entregarle.'}
               />
             </View>
           </View>
@@ -95,7 +98,13 @@ export default function Equipo() {
           {error ? <StatusBanner tipo="Error" title="Revisa los datos" message={error} /> : null}
           <View style={styles.actions}>
             <View style={styles.button}>
-              <PrimaryButton label={form.id ? 'Guardar cambios' : 'Agregar persona'} loading={busy} disabled={busy} onPress={() => run(() => admin.saveTeamMember(form), form.id ? 'Cambios guardados.' : 'Persona agregada. Ya puede entrar con su celular.')} />
+              <PrimaryButton label={form.id ? 'Guardar cambios' : 'Agregar persona'} loading={busy} disabled={busy} onPress={() =>
+                  run(async () => {
+                    const { member: saved, temporaryPassword } = await admin.saveTeamMember(form);
+                    if (temporaryPassword) setTemp({ name: saved.firstName, email: saved.email, password: temporaryPassword });
+                  }, form.id ? 'Cambios guardados.' : 'Persona registrada.')
+                }
+              />
             </View>
             <SecondaryButton
               tipo="Texto"
@@ -110,6 +119,20 @@ export default function Equipo() {
         </Card>
       ) : null}
 
+      {temp ? (
+        <Card title={`Contraseña temporal de ${temp.name}`}>
+          <AppText variant="Body/14" tone="secondary">
+            Entrégasela en persona o por un mensaje privado. Con ella entra una vez como {temp.email} y crea su propia contraseña. No la volverás a ver aquí.
+          </AppText>
+          <AppText variant="Title/20" tone="primary" selectable style={styles.temp}>
+            {temp.password}
+          </AppText>
+          <View style={styles.button}>
+            <SecondaryButton label="Ya la entregué" onPress={() => setTemp(undefined)} />
+          </View>
+        </Card>
+      ) : null}
+
       {loadError && !data ? (
         <EmptyState tone="peligro" icon="alert" title="No pudimos cargar el equipo" message="Revisa tu conexión e inténtalo de nuevo." actionLabel="Reintentar" onAction={refresh} />
       ) : !data ? (
@@ -120,7 +143,7 @@ export default function Equipo() {
             <ListRow
               key={m.id}
               title={`${m.firstName} ${m.lastName}${m.id === member?.id ? ' (tú)' : ''}`}
-              detail={`${formatPhone(m.phone)} · ${TEAM_ROLES[m.role].label}`}
+              detail={`${m.email} · ${TEAM_ROLES[m.role].label}`}
               last={i === data.length - 1}
               right={
                 <View style={styles.rowRight}>
@@ -129,7 +152,8 @@ export default function Equipo() {
                   </View>
                   {manage ? (
                     <>
-                      <SecondaryButton tipo="Texto" label="Editar" disabled={busy} onPress={() => setForm({ id: m.id, firstName: m.firstName, lastName: m.lastName, phone: m.phone, role: m.role })} />
+                      <SecondaryButton tipo="Texto" label="Editar" disabled={busy} onPress={() => setForm({ id: m.id, firstName: m.firstName, lastName: m.lastName, email: m.email, role: m.role })} />
+                      {m.id !== member?.id && m.active ? <SecondaryButton tipo="Texto" label="Restablecer contraseña" disabled={busy} onPress={() => setResetting(m)} /> : null}
                       {m.id !== member?.id ? (
                         <SecondaryButton
                           tipo="Texto"
@@ -149,7 +173,7 @@ export default function Equipo() {
 
       {!manage ? (
         <AppText variant="Caption/12" tone="secondary">
-          Solo un administrador puede agregar personas o cambiar su rol.
+          Solo un administrador puede registrar personas, darles acceso o cambiar su rol.
         </AppText>
       ) : null}
       {error && !form ? <StatusBanner tipo="Error" title="No se pudo guardar" message={error} /> : null}
@@ -167,6 +191,19 @@ export default function Equipo() {
           run(() => admin.setTeamMemberActive(m.id, false), `${m.firstName} ya no tiene acceso.`);
         }}
       />
+      <ConfirmDialog
+        visible={!!resetting}
+        title={`¿Restablecer la contraseña de ${resetting?.firstName ?? ''}?`}
+        message="Su contraseña actual deja de funcionar. Te daremos una temporal para entregarle."
+        confirmLabel="Volver"
+        onConfirm={() => setResetting(undefined)}
+        destructiveLabel="Restablecer contraseña"
+        onDestructive={() => {
+          const m = resetting!;
+          setResetting(undefined);
+          run(async () => setTemp({ name: m.firstName, email: m.email, password: await admin.resetTeamPassword(m.id) }), 'Contraseña restablecida.');
+        }}
+      />
       {toast ? <Toast icon="check" message={toast} bottom={32} /> : null}
     </Page>
   );
@@ -180,5 +217,6 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, alignItems: 'center' },
   button: { minWidth: 240, alignSelf: 'flex-start' },
   center: { justifyContent: 'center' },
+  temp: { letterSpacing: 1, paddingVertical: space.sm },
   rowRight: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: space.sm },
 });

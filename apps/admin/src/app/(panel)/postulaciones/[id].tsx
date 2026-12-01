@@ -321,7 +321,7 @@ export default function Postulacion() {
             </View>
           ) : (
             <AppText variant="Caption/12" tone="secondary">
-              Solo un administrador puede aprobar o cerrar la postulación. Cuando esté todo listo, avísale.
+              Para aprobar o cerrar la postulación, entra al panel con tu cuenta.
             </AppText>
           )}
         </Card>
