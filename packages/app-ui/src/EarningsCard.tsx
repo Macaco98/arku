@@ -20,7 +20,7 @@ export function EarningsCard({ earnings, current }: { earnings: Pick<ProviderEar
       </AppText>
       <View style={styles.rows}>
         <Row label="Jardines" value={earnings.workCents} />
-        <Row label="Extras aprobados" value={earnings.extrasCents} />
+        <Row label="Extras aprobados (tu 90 %)" value={earnings.extrasCents} />
         <Row label="Propinas (100 % tuyas)" value={earnings.tipsCents} />
       </View>
     </View>

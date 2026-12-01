@@ -128,7 +128,7 @@ export interface Booking {
   /** Profesionales que rechazaron o no respondieron; no se les vuelve a ofrecer. */
   declinedProviderIds: string[];
   /** Por qué el último profesional no aceptó. */
-  lastIssue?: 'declined' | 'timeout' | 'no_providers' | 'provider_cancelled' | 'reschedule_declined';
+  lastIssue?: 'declined' | 'timeout' | 'no_providers' | 'provider_cancelled' | 'reschedule_declined' | 'reschedule_expired';
   /** Profesional que no respondió o canceló, para «volver a ofrecérsela». */
   lastProviderId?: string;
   status: BookingStatus;
@@ -165,6 +165,8 @@ export interface Booking {
   issueReport?: IssueReport;
   /** Cambio de horario propuesto que espera respuesta del otro lado. */
   reschedule?: RescheduleProposal;
+  /** Propuestas de horario hechas en la negociación en curso (máximo `MAX_RESCHEDULE_PROPOSALS`). */
+  rescheduleCount?: number;
   /** Jardín XL: precio que propone el profesional y que el cliente acepta antes de empezar. */
   priceAgreement?: PriceAgreement;
   /** Tarjeta con que paga el cliente (solo marca y últimos 4 dígitos). En esta versión no se cobra. */
@@ -214,6 +216,29 @@ export function canReschedule(b: Booking) {
   return b.status === 'confirmed' && (b.stage === undefined || b.stage === 'scheduled');
 }
 
+/**
+ * Límite de la negociación (propuesto por Claude, 2026-12-01; pendiente de confirmar con Bernardo):
+ * cada propuesta vence en 1 hora y hay hasta 3 propuestas entre los dos. Si vence o se agotan sin
+ * acuerdo, el cliente elige a otro profesional o deja que Arku elija, para su horario original.
+ */
+export const RESCHEDULE_TIMEOUT_MINUTES = 60;
+export const MAX_RESCHEDULE_PROPOSALS = 3;
+
+/** Hasta cuándo se puede responder una propuesta de horario. */
+export function rescheduleExpiresAt(p: Pick<RescheduleProposal, 'createdAt'>): ISODate {
+  return new Date(new Date(p.createdAt).getTime() + RESCHEDULE_TIMEOUT_MINUTES * 60_000).toISOString();
+}
+
+/** La propuesta de horario pendiente pasó 1 hora sin respuesta. */
+export function isRescheduleExpired(b: Booking, now: Date) {
+  return !!b.reschedule && canReschedule(b) && new Date(rescheduleExpiresAt(b.reschedule)).getTime() <= now.getTime();
+}
+
+/** Cuántas propuestas quedan en la negociación (0 = solo se puede aceptar la última o buscar a otro profesional). */
+export function rescheduleProposalsLeft(b: Pick<Booking, 'rescheduleCount'>) {
+  return Math.max(0, MAX_RESCHEDULE_PROPOSALS - (b.rescheduleCount ?? 0));
+}
+
 export type IssueCategory = 'quality' | 'scope' | 'damage' | 'behavior' | 'other';
 
 export const ISSUE_CATEGORIES: Record<IssueCategory, string> = {
@@ -251,9 +276,9 @@ export type VisitStage = 'scheduled' | 'en_route' | 'arrived' | 'in_progress';
 export interface ExtraRequest {
   id: string;
   description: string;
-  /** Precio al cliente: el del profesional más el 10 % de Arku, redondeado. */
+  /** Precio al cliente. Lo pone el profesional, sin redondeo (Bernardo, 2026-12-01). */
   priceCents: Cents;
-  /** Lo que pidió el profesional (lo que recibe). */
+  /** Lo que recibe el profesional: el 90 % del precio. En extras anteriores, lo que pidió (su precio sin el 10 %). */
   providerPriceCents?: Cents;
   isDemoPrice: boolean;
   status: 'proposed' | 'approved' | 'rejected';
@@ -460,6 +485,27 @@ export function providerPriceFromClient(clientCents: Cents): Cents {
   return Math.round(clientCents / (100 + ARKU_MARKUP_PERCENT)) * 100;
 }
 
+/**
+ * Extras (Bernardo, 2026-12-01): el profesional pone el precio que paga el cliente, sin redondeo.
+ * El profesional recibe el 90 % y Arku el 10 %; el profesional ve ese desglose en sus ganancias.
+ */
+export const EXTRA_PROVIDER_SHARE_PERCENT = 90;
+/** Precio mínimo de un extra ($1) y máximo, para evitar errores de tipeo. */
+export const MIN_EXTRA_PRICE_CENTS: Cents = 100;
+export const MAX_EXTRA_PRICE_CENTS: Cents = 100_000;
+
+/** Reparto de un extra: el profesional recibe el 90 % (redondeado al centavo) y Arku el resto. */
+export function splitExtraPrice(priceCents: Cents): { providerCents: Cents; arkuCents: Cents } {
+  const providerCents = Math.round((priceCents * EXTRA_PROVIDER_SHARE_PERCENT) / 100);
+  return { providerCents, arkuCents: priceCents - providerCents };
+}
+
+/** Desglose de un extra para el profesional: precio al cliente, parte de Arku y lo que recibe. */
+export function extraPayBreakdown(e: Pick<ExtraRequest, 'priceCents' | 'providerPriceCents'>) {
+  const providerCents = e.providerPriceCents ?? providerPriceFromClient(e.priceCents);
+  return { priceCents: e.priceCents, providerCents, arkuCents: e.priceCents - providerCents };
+}
+
 type PayInput = Pick<Booking, 'priceCents' | 'providerPriceCents' | 'extras' | 'tipCents'>;
 
 /** Lo que recibe el profesional por el jardín, los extras aprobados y la propina completa. */
@@ -467,7 +513,7 @@ export function providerPayBreakdown(b: PayInput) {
   const workCents = b.providerPriceCents ?? providerPriceFromClient(b.priceCents);
   const extrasCents = (b.extras ?? [])
     .filter((e) => e.status === 'approved')
-    .reduce((sum, e) => sum + (e.providerPriceCents ?? providerPriceFromClient(e.priceCents)), 0);
+    .reduce((sum, e) => sum + extraPayBreakdown(e).providerCents, 0);
   const tipCents = b.tipCents ?? 0;
   return { workCents, extrasCents, tipCents, totalCents: workCents + extrasCents + tipCents };
 }
@@ -501,6 +547,7 @@ export type NotificationKind =
   | 'reschedule_proposed'
   | 'reschedule_accepted'
   | 'reschedule_declined'
+  | 'reschedule_expired'
   | 'price_proposed'
   | 'price_decided'
   | 'cancelled_by_arku'

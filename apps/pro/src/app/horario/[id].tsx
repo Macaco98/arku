@@ -1,7 +1,7 @@
 import { type DayAvailability, type ProviderJob, type ServiceWindow } from '@arku/domain';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { AppText, EmptyState, FooterLayout, LoadingSkeleton, PrimaryButton, SlotPicker, StatusBanner, whenLabel } from '@arku/app-ui';
+import { AppText, EmptyState, FooterLayout, LoadingSkeleton, PrimaryButton, proposalHint, SlotPicker, StatusBanner, whenLabel } from '@arku/app-ui';
 import { usePro, useProvider } from '../../services';
 
 /** P13 · Proponer otro horario antes de cancelar. El cliente lo acepta o propone otro día. */
@@ -55,7 +55,7 @@ export default function ProponerHorario() {
         Proponer otro horario
       </AppText>
       <AppText variant="Body/14" tone="secondary">
-        {job ? `Le preguntaremos a ${job.customerName}; hasta que acepte, el trabajo sigue ${whenLabel(job.booking).toLowerCase()}.` : 'Elige un día y una franja en que sí puedas ir.'}
+        {job ? `Le preguntaremos a ${job.customerName}; hasta que acepte, el trabajo sigue ${whenLabel(job.booking).toLowerCase()}. ${proposalHint(job.booking)}` : 'Elige un día y una franja en que sí puedas ir.'}
       </AppText>
       {counter ? <StatusBanner tipo="Info" title={`${job?.customerName} propuso ${whenLabel(counter).toLowerCase()}`} message="Si no te sirve, elige otro horario aquí." /> : null}
       {error ? <StatusBanner tipo="Error" title="No se pudo completar" message={error} /> : null}

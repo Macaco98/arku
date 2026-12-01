@@ -14,6 +14,11 @@ import {
   ecuadorClock,
   providerPayCents,
   clientPriceFromProvider,
+  extraPayBreakdown,
+  MAX_RESCHEDULE_PROPOSALS,
+  rescheduleExpiresAt,
+  rescheduleProposalsLeft,
+  splitExtraPrice,
   PROVIDER_TARIFFS_CENTS,
   FixtureCoverageService,
   GardenService,
@@ -276,16 +281,17 @@ describe('seguimiento de la visita', () => {
     const { bookings, booking, customer } = await confirmed();
     await bookings.startRoute(booking.providerId!, booking.id);
     await bookings.arrive(booking.providerId!, booking.id);
-    await expect(bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Podar el seto', providerPriceCents: 1000, isDemoPrice: true })).rejects.toThrow('durante el trabajo');
+    await expect(bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Podar el seto', priceCents: 1000, isDemoPrice: true })).rejects.toThrow('durante el trabajo');
     await bookings.startWork(booking.providerId!, booking.id, booking.arrivalCode!);
-    const a = await bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Podar el seto del frente', providerPriceCents: 1000, isDemoPrice: true });
-    await expect(bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Otro', providerPriceCents: 500, isDemoPrice: true })).rejects.toThrow('esperando');
+    const a = await bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Podar el seto del frente', priceCents: 1000, isDemoPrice: true });
+    await expect(bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Otro', priceCents: 500, isDemoPrice: true })).rejects.toThrow('esperando');
     await expect(bookings.finish(booking.providerId!, booking.id, PHOTOS)).rejects.toThrow('responda el extra');
     await bookings.decideExtra(customer.id, booking.id, a.extras![0]!.id, 'approve');
-    const b = await bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Limpiar la canaleta', providerPriceCents: 800, isDemoPrice: true });
+    const b = await bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Limpiar la canaleta', priceCents: 800, isDemoPrice: true });
     await bookings.decideExtra(customer.id, booking.id, b.extras![1]!.id, 'reject');
     await expect(bookings.decideExtra(customer.id, booking.id, b.extras![1]!.id, 'approve')).rejects.toThrow('Ya respondiste');
-    await expect(bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Gratis', providerPriceCents: 0, isDemoPrice: true })).rejects.toThrow('precio');
+    await expect(bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Gratis', priceCents: 0, isDemoPrice: true })).rejects.toThrow('al menos $1');
+    await expect(bookings.proposeExtra(booking.providerId!, booking.id, { description: 'Error de tipeo', priceCents: 150_000, isDemoPrice: true })).rejects.toThrow('$1.000');
     const done = await bookings.finish(booking.providerId!, booking.id, PHOTOS);
     expect(done.status).toBe('completed');
     expect(done.finalPriceCents).toBe(booking.priceCents + 1000);
@@ -337,12 +343,12 @@ describe('seguimiento de la visita', () => {
     await bookings.startRoute(pro, booking.id);
     await bookings.arrive(pro, booking.id);
     await bookings.startWork(pro, booking.id, booking.arrivalCode!);
-    const withExtra = await bookings.proposeExtra(pro, booking.id, { description: 'Podar el seto', providerPriceCents: 1000, isDemoPrice: false });
+    const withExtra = await bookings.proposeExtra(pro, booking.id, { description: 'Podar el seto', priceCents: 1000, isDemoPrice: false });
     await bookings.decideExtra(customer.id, booking.id, withExtra.extras![0]!.id, 'approve');
     await bookings.finish(pro, booking.id, PHOTOS);
     await bookings.rate(customer.id, booking.id, { rating: 5, comment: 'Excelente', tipCents: 300 });
     const dec = await bookings.earnings(pro);
-    expect(dec).toMatchObject({ month: '2026-12', months: ['2026-12'], workCents: 6000, extrasCents: 1000, tipsCents: 300, totalCents: 7300 });
+    expect(dec).toMatchObject({ month: '2026-12', months: ['2026-12'], workCents: 6000, extrasCents: 900, tipsCents: 300, totalCents: 7200 });
     expect(dec.jobs).toHaveLength(1);
     expect(dec.jobs[0]!.review?.rating).toBe(5);
     expect((await bookings.earnings(pro, '2026-11')).totalCents).toBe(0);
@@ -603,6 +609,51 @@ describe('Cambio de horario negociado', () => {
     const left = await bookings.startRoute(b.providerId!, b.id, 10);
     expect(left.reschedule).toBeUndefined();
     await expect(bookings.proposeReschedule(carlos, b.id, { date: TOMORROW, window: 'tarde' })).rejects.toThrow('ya salió');
+  });
+
+  it('hasta 3 propuestas entre los dos; después solo se acepta la última o se busca a otro', async () => {
+    const { bookings, b, me } = await confirmed();
+    await bookings.proposeReschedule(carlos, b.id, { date: TOMORROW, window: 'tarde' });
+    await bookings.proposeReschedule(me, b.id, { date: '2026-12-03', window: 'manana' });
+    const third = await bookings.proposeReschedule(carlos, b.id, { date: '2026-12-03', window: 'tarde' });
+    expect(third.rescheduleCount).toBe(MAX_RESCHEDULE_PROPOSALS);
+    expect(rescheduleProposalsLeft(third)).toBe(0);
+    await expect(bookings.proposeReschedule(me, b.id, { date: '2026-12-04', window: 'manana' })).rejects.toThrow('Acepta el último o elige a otro profesional');
+    await expect(bookings.proposeReschedule(carlos, b.id, { date: '2026-12-04', window: 'manana' })).rejects.toThrow('Espera la respuesta');
+    const moved = await bookings.acceptReschedule(me, b.id);
+    expect(moved).toMatchObject({ date: '2026-12-03', window: 'tarde', reschedule: undefined, rescheduleCount: undefined });
+  });
+
+  it('una propuesta sin respuesta vence en 1 hora y el cliente elige a otro profesional', async () => {
+    const { bookings, b, me, advance } = await confirmed();
+    const proposed = await bookings.proposeReschedule(carlos, b.id, { date: TOMORROW, window: 'tarde' });
+    expect(rescheduleExpiresAt(proposed.reschedule!)).toBe(new Date(new Date(proposed.reschedule!.createdAt).getTime() + 3_600_000).toISOString());
+    advance(59 * 60_000);
+    expect((await bookings.getBooking(me.id, b.id)).status).toBe('confirmed');
+    advance(60_000);
+    const expired = await bookings.getBooking(me.id, b.id);
+    expect(expired).toMatchObject({ status: 'reassignment_pending', lastIssue: 'reschedule_expired', lastProviderId: carlos.id, window: 'manana', reschedule: undefined });
+    expect((await bookings.listNotifications(me))[0]).toMatchObject({ kind: 'reschedule_expired' });
+    expect((await bookings.listNotifications(carlos))[0]).toMatchObject({ kind: 'reschedule_expired' });
+    await expect(bookings.acceptReschedule(me, b.id)).rejects.toThrow();
+    expect(await bookings.agenda(carlos.id)).toHaveLength(0);
+    const next = await bookings.reassign(me.id, b.id, { mode: 'arku' });
+    expect(next.providerId).not.toBe(carlos.id);
+  });
+});
+
+describe('extras: precio del profesional, 90 % para él y 10 % para Arku', () => {
+  it('no redondea: el cliente paga el precio que puso el profesional', () => {
+    expect(splitExtraPrice(1000)).toEqual({ providerCents: 900, arkuCents: 100 });
+    expect(splitExtraPrice(700)).toEqual({ providerCents: 630, arkuCents: 70 });
+    expect(splitExtraPrice(1250)).toEqual({ providerCents: 1125, arkuCents: 125 });
+    expect(splitExtraPrice(105)).toEqual({ providerCents: 95, arkuCents: 10 }); // 94,5 → 95 centavos
+    expect(splitExtraPrice(100)).toEqual({ providerCents: 90, arkuCents: 10 }); // sin mínimo de $5
+  });
+
+  it('el desglose respeta los extras anteriores, guardados con lo que pidió el profesional', () => {
+    expect(extraPayBreakdown({ priceCents: 1500, providerPriceCents: 1200 })).toEqual({ priceCents: 1500, providerCents: 1200, arkuCents: 300 });
+    expect(extraPayBreakdown({ priceCents: 1000, providerPriceCents: 900 })).toEqual({ priceCents: 1000, providerCents: 900, arkuCents: 100 });
   });
 });
 
