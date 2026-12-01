@@ -1,10 +1,10 @@
 import { WINDOW_INFO, type VisitPass } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import Head from 'expo-router/head';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { AppText, ArrivalCode, Chip, EmptyState, Icon, LoadingSkeleton, Logo, serviceDay } from '@arku/app-ui';
+import { AppText, ArrivalCode, Chip, EmptyState, Icon, LoadingSkeleton, Logo, SecondaryButton, serviceDay } from '@arku/app-ui';
 import { useAdmin } from '../../services';
 
 /** Cada cuánto se vuelve a leer el estado de la visita. */
@@ -24,7 +24,8 @@ const STAGE: Record<VisitPass['stage'], { label: string; tone: 'marca' | 'acento
  * En el piloto, los datos vienen del servidor con el mismo código del enlace.
  */
 export default function Visita() {
-  const { bookings } = useAdmin();
+  const { bookings, signedIn } = useAdmin();
+  const router = useRouter();
   const { token } = useLocalSearchParams<{ token: string }>();
   const [pass, setPass] = useState<VisitPass>();
   const [status, setStatus] = useState<'loading' | 'ready' | 'gone'>('loading');
@@ -56,6 +57,8 @@ export default function Visita() {
       </Head>
       <View style={styles.column}>
         <Logo height={28} />
+        {/* Solo el equipo de Arku, con sesión abierta, ve cómo volver al panel. */}
+        {signedIn ? <SecondaryButton tipo="Texto" label="Volver al panel" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/reservas'))} /> : null}
         {status === 'loading' ? (
           <LoadingSkeleton count={2} />
         ) : status === 'gone' || !pass || !stage ? (
