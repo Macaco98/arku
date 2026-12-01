@@ -255,5 +255,5 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 
 - Arku Admin › Reportes (A17): números de las últimas 8 semanas (de lunes a domingo, hora de Ecuador): reservas, trabajos terminados, lo cobrado (jardín y extras, sin propina), cancelaciones, cancelaciones del profesional, ofertas sin respuesta, tiempo para aceptar (mediana), calificación, problemas y visitas de garantía.
 - Cada reserva guarda qué hizo cada profesional con su oferta (ofrecida, aceptada, rechazada, vencida o cancelada después de aceptar). De ahí salen el tiempo para aceptar y las alertas.
-- Alertas por profesional, mirando los últimos 30 días. Elegido por Claude, pendiente de confirmar: calificación menor a 4,0 con al menos 3 reseñas, o 2 reseñas de 1 o 2 estrellas; 2 cancelaciones después de aceptar; 3 ofertas sin responder; 2 problemas reportados; 2 visitas de garantía. Las alertas solo avisan: no suspenden a nadie.
+- Alertas por profesional, mirando los últimos 30 días. Propuestos por Claude y confirmados por Bernardo (2026-12-01): calificación menor a 4,0 con al menos 3 reseñas, o 2 reseñas de 1 o 2 estrellas; 2 cancelaciones después de aceptar; 3 ofertas sin responder; 2 problemas reportados; 2 visitas de garantía. Las alertas solo avisan: no suspenden a nadie.
 - Ambos roles ven los reportes. El Resumen y el menú muestran cuántos profesionales tienen alertas.
