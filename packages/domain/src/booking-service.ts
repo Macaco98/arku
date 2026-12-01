@@ -376,6 +376,7 @@ export class BookingService {
       offerExpiresAt: undefined,
       reschedule: undefined,
       cancelledAt: this.deps.now().toISOString(),
+      cancelledBy: 'customer',
       cancellationFeeCents: CANCELLATION_FEE_CENTS,
     });
     if (booking.providerId && (booking.status === 'awaiting_acceptance' || booking.status === 'confirmed')) {
@@ -1079,6 +1080,89 @@ export class BookingService {
     const quote = await this.deps.gardens.getQuote(customerId, quoteId);
     const { garden, address } = await this.deps.gardens.getGarden(customerId, quote.gardenId);
     return { quote, garden, address };
+  }
+
+  // ── Panel de Arku: el equipo ve todas las reservas y actúa sobre ellas ──
+
+  /** Todas las reservas, con las ofertas vencidas ya resueltas. */
+  async listAllBookings(): Promise<Booking[]> {
+    const all = await this.deps.repos.bookings.list();
+    const fresh = await Promise.all(all.map((b) => (isOfferExpired(b, this.deps.now()) ? this.notAccepted(b, 'timeout') : b)));
+    return fresh.sort((a, b) => `${b.date}${b.window}${b.createdAt}`.localeCompare(`${a.date}${a.window}${a.createdAt}`));
+  }
+
+  async getAnyBooking(bookingId: string): Promise<Booking> {
+    const booking = await this.deps.repos.bookings.get(bookingId);
+    if (!booking) throw new NotFoundError('Reserva');
+    if (isOfferExpired(booking, this.deps.now())) return this.notAccepted(booking, 'timeout');
+    return this.withVisit(booking);
+  }
+
+  /** Arku cancela una reserva abierta que todavía no empezó y avisa al cliente y al profesional. */
+  async cancelByArku(bookingId: string, reason: string): Promise<Booking> {
+    const booking = await this.getAnyBooking(bookingId);
+    if (!isOpenBooking(booking)) throw new Error('Esta reserva ya no está abierta.');
+    if (booking.stage === 'in_progress') throw new Error('El trabajo ya empezó. Habla con el profesional y el cliente antes de cancelar.');
+    const text = reason.trim();
+    if (text.length < 5 || text.length > 200) throw new Error('Escribe el motivo en 5 a 200 caracteres. El cliente lo va a leer.');
+    const saved = await this.deps.repos.bookings.save({
+      ...booking,
+      status: 'cancelled',
+      offerExpiresAt: undefined,
+      reschedule: undefined,
+      cancelledAt: this.deps.now().toISOString(),
+      cancelledBy: 'arku',
+      cancelReason: text,
+      cancellationFeeCents: 0,
+    });
+    await this.notify({ kind: 'customer', id: saved.customerId }, 'cancelled_by_arku', 'Arku canceló tu reserva', `${text} No se te cobra nada.`, saved.id);
+    if (booking.providerId && (booking.status === 'awaiting_acceptance' || booking.status === 'confirmed')) {
+      await this.notify({ kind: 'provider', id: booking.providerId }, 'cancelled_by_arku', 'Arku canceló un trabajo', `Se canceló el trabajo de ${whenText(booking)}. Ese horario quedó libre.`, booking.id);
+    }
+    return saved;
+  }
+
+  /** Profesionales activos que pueden tomar esta reserva: cubren la zona y están libres en ese horario. */
+  async freeProvidersFor(bookingId: string): Promise<Provider[]> {
+    const booking = await this.getAnyBooking(bookingId);
+    const slot = { coverageZoneId: booking.coverageZoneId, date: booking.date, window: booking.window };
+    const others = (await this.deps.repos.bookings.list()).filter((b) => b.id !== booking.id);
+    const holder = booking.status === 'awaiting_acceptance' ? booking.providerId : undefined;
+    return (await this.deps.repos.providers.list()).filter((p) => p.id !== holder && p.verifiedAt && isProviderFree(p, slot, others));
+  }
+
+  /** Arku le ofrece la reserva a un profesional (nadie aceptó, o el elegido no puede). Tiene 1 hora para responder. */
+  async assignByArku(bookingId: string, providerId: string): Promise<Booking> {
+    const booking = await this.getAnyBooking(bookingId);
+    if (booking.status !== 'reassignment_pending' && booking.status !== 'awaiting_acceptance') throw new Error('Solo se reasignan reservas que todavía no tienen profesional confirmado.');
+    if (booking.status === 'awaiting_acceptance' && booking.providerId === providerId) throw new Error('La oferta ya la tiene ese profesional.');
+    if (!(await this.freeProvidersFor(bookingId)).some((p) => p.id === providerId)) throw new Error('Ese profesional no cubre la zona o no está libre en ese horario.');
+    const previous = booking.status === 'awaiting_acceptance' ? booking.providerId : undefined;
+    const saved = await this.offerTo({
+      ...booking,
+      mode: 'arku',
+      providerId,
+      status: 'awaiting_acceptance',
+      offerExpiresAt: offerExpiry(this.deps.now()),
+      declinedProviderIds: booking.declinedProviderIds.filter((id) => id !== providerId),
+      lastIssue: undefined,
+      lastProviderId: undefined,
+    });
+    if (previous) await this.notify({ kind: 'provider', id: previous }, 'cancelled_by_arku', 'La oferta ya no está disponible', `Arku le ofreció el trabajo de ${whenText(booking)} a otro profesional.`, booking.id);
+    const name = await this.providerFirstName(providerId);
+    await this.notify({ kind: 'customer', id: saved.customerId }, 'assigned_by_arku', 'Arku te buscó un profesional', `Le ofrecimos tu reserva a ${name}. Te avisamos apenas acepte; el precio no cambia.`, saved.id);
+    return saved;
+  }
+
+  /** Arku cierra un problema reportado con lo que hizo; el cliente recibe el aviso. */
+  async resolveIssue(bookingId: string, resolution: string): Promise<Booking> {
+    const booking = await this.getAnyBooking(bookingId);
+    if (booking.issueReport?.status !== 'open') throw new Error('Este reporte ya está resuelto.');
+    const text = maskContactInfo(resolution.trim()).text;
+    if (text.length < 5 || text.length > 500) throw new Error('Escribe qué hizo Arku en 5 a 500 caracteres. El cliente lo va a leer.');
+    const saved = await this.deps.repos.bookings.save({ ...booking, issueReport: { ...booking.issueReport, status: 'resolved', resolution: text, resolvedAt: this.deps.now().toISOString() } });
+    await this.notify({ kind: 'customer', id: saved.customerId }, 'issue_resolved', 'Arku revisó tu reporte', text, saved.id);
+    return saved;
   }
 
   private customerBookings(customerId: string) {

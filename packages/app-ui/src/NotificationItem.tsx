@@ -24,6 +24,9 @@ const ICONS: Record<NotificationKind, { icon: IconName; tone: 'marca' | 'acento'
   reschedule_declined: { icon: 'close', tone: 'peligro' },
   price_proposed: { icon: 'sparkle', tone: 'acento' },
   price_decided: { icon: 'check', tone: 'marca' },
+  cancelled_by_arku: { icon: 'alert', tone: 'peligro' },
+  assigned_by_arku: { icon: 'calendar', tone: 'marca' },
+  issue_resolved: { icon: 'check', tone: 'marca' },
 };
 
 const TONES = {

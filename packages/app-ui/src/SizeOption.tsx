@@ -14,11 +14,12 @@ const DESCRIPTIONS: Record<SizeBand, string> = {
   XL: 'Terreno grande, quinta o áreas comunales',
 };
 
-/** Qué pasa al cotizar según la regla del dominio (S/M automático, L con foto, XL manual). */
+/** Qué pasa al cotizar según la regla del dominio (S/M automático, L con foto, XL con precio «desde»). */
 export function quoteHint(size: SizeBand): { icon: IconName; text: string } {
+  if (size === 'XL') return { icon: 'chat', text: 'Desde $90; se confirma al ver tu jardín' };
   if (determineQuoteRoute(size, 0) === 'automatic') return { icon: 'check', text: 'Precio inmediato' };
   if (determineQuoteRoute(size, 1) === 'automatic') return { icon: 'camera', text: 'Precio inmediato con al menos 1 foto' };
-  return { icon: 'clock', text: 'Cotización con revisión manual' };
+  return { icon: 'camera', text: 'Necesita al menos 1 foto' };
 }
 
 /** Área relativa del jardín en la miniatura (Figma › opción S/M/L/XL). */

@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "Arku Admin",
+    "slug": "arku-admin",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "single"
+    },
+    "scheme": "arkuadmin",
+    "plugins": [
+      "expo-router",
+      "expo-font"
+    ],
+    "platforms": [
+      "web"
+    ]
+  }
+}

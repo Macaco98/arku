@@ -1,0 +1,127 @@
+import { color, radius, space, touchMin } from '@arku/ui';
+import { Redirect, Slot, usePathname, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AppText, ConfirmDialog, Icon, Logo, type IconName } from '@arku/app-ui';
+import { useAdmin, useLive } from '../../services';
+
+const NAV: { href: '/resumen' | '/reservas' | '/profesionales' | '/clientes' | '/problemas'; label: string; icon: IconName }[] = [
+  { href: '/resumen', label: 'Resumen', icon: 'home' },
+  { href: '/reservas', label: 'Reservas', icon: 'calendar' },
+  { href: '/profesionales', label: 'Profesionales', icon: 'user' },
+  { href: '/clientes', label: 'Clientes', icon: 'leaf' },
+  { href: '/problemas', label: 'Problemas', icon: 'alert' },
+];
+
+/** Marco del panel: menú a la izquierda en computadora, arriba en pantallas angostas. */
+export default function PanelLayout() {
+  const { sessionStatus, signedIn, signOut, admin } = useAdmin();
+  const router = useRouter();
+  const path = usePathname();
+  const { width } = useWindowDimensions();
+  const wide = width >= 900;
+  const [leaving, setLeaving] = useState(false);
+  const { data: o } = useLive(useCallback(() => admin.overview(), [admin]));
+
+  if (sessionStatus === 'loading') return null;
+  if (!signedIn) return <Redirect href="/ingresar" />;
+
+  const badge = (href: string) => (href === '/reservas' ? o?.unassigned.length : href === '/problemas' ? o?.openIssues : undefined);
+  const items = NAV.map((n) => {
+    const on = path === n.href || path.startsWith(`${n.href}/`);
+    const count = badge(n.href);
+    return (
+      <Pressable
+        key={n.href}
+        onPress={() => router.navigate(n.href)}
+        accessibilityRole="link"
+        accessibilityState={{ selected: on }}
+        accessibilityLabel={count ? `${n.label}, ${count} por atender` : n.label}
+        style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [styles.item, !wide && styles.itemTop, on ? styles.itemOn : hovered ? styles.itemHover : null]}
+      >
+        <Icon name={n.icon} size={20} color={on ? color['text/on-brand'] : color['text/body']} />
+        <AppText variant="Label/14" style={[styles.itemLabel, { color: on ? color['text/on-brand'] : color['text/body'] }]}>
+          {n.label}
+        </AppText>
+        {count ? (
+          <View style={styles.badge}>
+            <AppText variant="Caption/12" style={{ color: color['text/on-brand'] }}>
+              {count}
+            </AppText>
+          </View>
+        ) : null}
+      </Pressable>
+    );
+  });
+
+  return (
+    <View style={[styles.shell, !wide && styles.shellTop]}>
+      {wide ? (
+        <View style={styles.side}>
+          <View style={styles.brand}>
+            <Logo height={28} />
+            <AppText variant="Caption/12" tone="secondary">
+              Panel del equipo
+            </AppText>
+          </View>
+          <View style={styles.nav}>{items}</View>
+          <Pressable onPress={() => setLeaving(true)} accessibilityRole="button" style={styles.item}>
+            <Icon name="close" size={20} color={color['text/danger']} />
+            <AppText variant="Label/14" tone="danger">
+              Cerrar sesión
+            </AppText>
+          </Pressable>
+        </View>
+      ) : (
+        <View style={styles.top}>
+          <View style={styles.topBar}>
+            <Logo height={24} />
+            <Pressable onPress={() => setLeaving(true)} accessibilityRole="button" accessibilityLabel="Cerrar sesión" style={styles.topExit}>
+              <AppText variant="Label/14" tone="danger">
+                Salir
+              </AppText>
+            </Pressable>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.topNav}>
+            {items}
+          </ScrollView>
+        </View>
+      )}
+      <View style={styles.main}>
+        <Slot />
+      </View>
+      <ConfirmDialog
+        visible={leaving}
+        title="¿Cerrar sesión?"
+        message="Para volver a entrar necesitarás el código de acceso."
+        confirmLabel="Seguir en el panel"
+        onConfirm={() => setLeaving(false)}
+        destructiveLabel="Cerrar sesión"
+        onDestructive={async () => {
+          setLeaving(false);
+          await signOut();
+          router.replace('/ingresar');
+        }}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  shell: { flex: 1, flexDirection: 'row', backgroundColor: color['bg/canvas'] },
+  shellTop: { flexDirection: 'column' },
+  side: { width: 240, padding: space.lg, gap: space.xl, borderRightWidth: 1, borderRightColor: color['border/default'], backgroundColor: color['bg/surface'] },
+  brand: { gap: space.xs },
+  nav: { flex: 1, gap: space.xs },
+  item: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: touchMin, paddingHorizontal: space.md, borderRadius: radius.md },
+  itemTop: { paddingHorizontal: space.md },
+  itemOn: { backgroundColor: color['action/primary'] },
+  itemHover: { backgroundColor: color['bg/subtle'] },
+  itemLabel: { flex: 1 },
+  badge: { minWidth: 22, height: 22, paddingHorizontal: 6, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: color['text/danger'] },
+  top: { backgroundColor: color['bg/surface'], borderBottomWidth: 1, borderBottomColor: color['border/default'] },
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingTop: space.md },
+  topExit: { minHeight: touchMin, justifyContent: 'center', paddingHorizontal: space.sm },
+  topNav: { gap: space.xs, padding: space.sm, paddingHorizontal: space.lg },
+  main: { flex: 1 },
+});

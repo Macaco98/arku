@@ -72,8 +72,8 @@ export default function Fotos() {
           {lWithoutPhotos ? (
             <StatusBanner
               tipo="Advertencia"
-              title="Sin fotos, tu jardín L pasará a revisión manual"
-              message="Con al menos 1 foto te damos el precio al instante."
+              title="Tu jardín L necesita al menos 1 foto"
+              message="Con una foto te damos el precio al instante. Si no tienes una ahora, podrás agregarla después."
             />
           ) : null}
           <PrimaryButton

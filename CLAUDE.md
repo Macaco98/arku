@@ -19,6 +19,7 @@ Lee primero `docs/ARKU_CONTEXT_MASTER.md` (fuente de verdad) y `docs/DECISIONS.m
 - Componentes compartidos: `packages/app-ui` (`@arku/app-ui`), con los mismos nombres que en Figma (PrimaryButton, TextField, BookingCard…). Los usan la app de clientes y Arku Pro. Solo quedan en `apps/mobile/src/components` los que dependen de servicios de esa app (fotos, ubicación).
 - Pantallas: `apps/mobile/src/app` (Expo Router), la app de clientes «Arku». Ver también `apps/mobile/AGENTS.md` para reglas de Expo.
 - Arku Pro, la app de los profesionales: `apps/pro/src/app`. Usa el mismo `BookingService` y, en modo demostración, las mismas claves del dispositivo que la app de clientes.
+- Arku Admin, el panel web del equipo de Arku: `apps/admin/src/app`. Sus reglas viven en `AdminService` (`packages/domain/src/admin.ts`).
 
 ## Antes de terminar una tarea
 

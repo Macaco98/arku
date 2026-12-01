@@ -157,7 +157,9 @@ export default function Reserva() {
       case 'completed':
         return { icon: 'leaf' as IconName, title: 'Servicio terminado', text: `${name} terminó el trabajo en tu jardín.` };
       case 'cancelled':
-        return { icon: 'close' as IconName, title: 'Reserva cancelada', text: 'Se canceló sin costo.' };
+        return booking.cancelledBy === 'arku'
+          ? { icon: 'close' as IconName, title: 'Arku canceló tu reserva', text: `${booking.cancelReason ?? ''} No se te cobra nada.`.trim() }
+          : { icon: 'close' as IconName, title: 'Reserva cancelada', text: 'Se canceló sin costo.' };
     }
   })();
 
@@ -227,6 +229,9 @@ export default function Reserva() {
           title="Reportaste un problema"
           message={`${ISSUE_CATEGORIES[booking.issueReport.category]}. El equipo de Arku lo está revisando y te responderá por la app.`}
         />
+      ) : null}
+      {booking.issueReport?.status === 'resolved' && booking.issueReport.resolution ? (
+        <StatusBanner tipo="Éxito" title="Arku revisó tu reporte" message={booking.issueReport.resolution} />
       ) : null}
 
       {booking.evidence ? <BeforeAfter before={booking.evidence.before} after={booking.evidence.after} /> : null}

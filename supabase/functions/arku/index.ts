@@ -25,7 +25,6 @@ function determineQuoteRoute(size, photoCount) {
   if (!Number.isInteger(photoCount) || photoCount < 0) {
     throw new Error(`N\xFAmero de fotos inv\xE1lido: ${photoCount}`);
   }
-  if (size === "XL") return "manual_review";
   if (size === "L" && photoCount === 0) return "manual_review";
   return "automatic";
 }
@@ -120,12 +119,12 @@ function clientPriceFromProvider(providerCents) {
 }
 
 // ../domain/src/pricing-demo.ts
-var PROVIDER_TARIFFS_CENTS = { S: 4e3, M: 6e3, L: 8e3 };
+var PROVIDER_TARIFFS_CENTS = { S: 4e3, M: 6e3, L: 8e3, XL: 8e3 };
 var DEMO_PRICING = {
   version: "bernardo-2026-11-30-pro-mas-10",
   arkuMinimumCents: 4500,
   isDemo: false,
-  tariffs: ["S", "M", "L"].map((sizeBand) => ({ sizeBand, amountCents: clientPriceFromProvider(PROVIDER_TARIFFS_CENTS[sizeBand]) }))
+  tariffs: ["S", "M", "L", "XL"].map((sizeBand) => ({ sizeBand, amountCents: clientPriceFromProvider(PROVIDER_TARIFFS_CENTS[sizeBand]) }))
 };
 
 // ../domain/src/cedula.ts

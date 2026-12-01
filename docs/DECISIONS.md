@@ -148,3 +148,13 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 - La dirección se escribe con calle principal y calle secundaria; se muestra como «Principal y Secundaria». Las direcciones anteriores conservan su texto y piden la secundaria al editarlas.
 - Precios al cliente «de momento»: S $40, M $60, L $80 (mínimo $40). Reemplazan a los de demostración. XL: precio acordado entre profesional y cliente.
 - Vista previa web: como el navegador no ubica direcciones escritas, se usa un punto de ejemplo en Cumbayá y se avisa. En el teléfono se ubica la dirección real.
+
+### Panel de Arku y jardines XL (Bernardo, 2026-11-30)
+
+- Arku Admin es una app web (`apps/admin`) que usan al inicio Bernardo y su tío, y más adelante una persona encargada. Debe ser muy fácil de usar.
+- Desde el panel el equipo ve todas las reservas, busca otro profesional cuando nadie aceptó, cancela una reserva con un motivo (sin cobro al cliente), da de alta y edita profesionales (zonas, días, franjas, verificado, activo), ve clientes y resuelve problemas reportados. El cliente y el profesional reciben aviso de cada acción.
+- Arku no pone precio a los jardines. El precio final de un jardín grande lo decide el profesional al verlo y lo negocia con el cliente.
+- XL se reserva con precio de referencia «desde $90» (la tarifa de L). Al llegar, el profesional propone el precio final y el trabajo empieza solo si el cliente lo acepta (el acuerdo XL que ya existía). Esto reemplaza «XL siempre manual» del doc maestro §7.
+- L sin fotos no pasa a revisión de Arku: se le pide al cliente al menos 1 foto para darle el precio al instante.
+- Elegido por Claude, pendiente de confirmar: en la vista previa se entra al panel con un código de demostración (123456). En el piloto real el panel usará cuentas del equipo con permisos de administrador en el servidor.
+- Un profesional solo se puede desactivar si no tiene trabajos pendientes, y solo se activa si está marcado como verificado.

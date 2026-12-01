@@ -187,7 +187,7 @@ describe('cotización (S07/S08)', () => {
   });
 
   it('no deja aceptar una cotización en revisión ni una vencida', async () => {
-    const { service, garden, advance } = await gardenWith('XL');
+    const { service, garden, advance } = await gardenWith('L');
     const pending = await service.requestQuote('c1', garden.id);
     await expect(service.respondToQuote('c1', pending.id, 'accepted')).rejects.toThrow('todavía no tiene un precio');
     const ready = await service.completeReview(pending.id, 6000);

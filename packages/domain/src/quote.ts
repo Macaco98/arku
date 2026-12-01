@@ -14,12 +14,15 @@ const HOUR_MS = 3_600_000;
 /** Vigencia provisional de una cotización con precio. Pendiente de definir. */
 export const DEFAULT_QUOTE_VALIDITY_HOURS = 72;
 
-/** Doc maestro §7: S/M automáticas; L automática solo con ≥1 foto; XL siempre manual. */
+/**
+ * S, M y XL salen con precio al instante (XL como precio «desde», que el profesional confirma en el sitio).
+ * L sin fotos queda pendiente hasta que el cliente suba una foto. Arku no revisa precios a mano
+ * (Bernardo, 2026-11-30; reemplaza el doc maestro §7).
+ */
 export function determineQuoteRoute(size: SizeBand, photoCount: number): QuoteRoute {
   if (!Number.isInteger(photoCount) || photoCount < 0) {
     throw new Error(`Número de fotos inválido: ${photoCount}`);
   }
-  if (size === 'XL') return 'manual_review';
   if (size === 'L' && photoCount === 0) return 'manual_review';
   return 'automatic';
 }
