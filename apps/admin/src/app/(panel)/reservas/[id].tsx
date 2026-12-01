@@ -1,4 +1,4 @@
-import { cardLabel, finalPriceCents, ISSUE_CATEGORIES, providerPayBreakdown, type Provider } from '@arku/domain';
+import { cardLabel, extraPayBreakdown, finalPriceCents, ISSUE_CATEGORIES, providerPayBreakdown, type ExtraRequest, type Provider } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -170,8 +170,9 @@ export default function Reserva() {
           <Field label="Recibe el profesional" value={`${money(pay.workCents + pay.extrasCents)}${pay.tipCents ? ` + ${money(pay.tipCents)} de propina` : ''}`} />
           <Field label="Queda para Arku" value={money(clientCents - pay.workCents - pay.extrasCents)} />
           {(b.extras ?? []).map((e) => (
-            <Field key={e.id} label={`Extra · ${e.status === 'approved' ? 'aprobado' : e.status === 'rejected' ? 'rechazado' : 'esperando'}`} value={`${e.description}: cliente ${money(e.priceCents)}`} />
+            <Field key={e.id} label={`Extra · ${e.status === 'approved' ? 'aprobado' : e.status === 'rejected' ? 'rechazado' : 'esperando'}`} value={extraLine(e)} />
           ))}
+          {b.status === 'completed' ? <Field label="Pago al profesional" value="Se le transfiere cuando el procesador acredite el cobro en la cuenta de Arku." /> : null}
           <Field label="Tarjeta" value={b.payment ? cardLabel(b.payment) : 'Sin tarjeta (reserva anterior a los pagos)'} />
         </Card>
       </View>
@@ -266,3 +267,9 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full },
 });
+
+/** «Podar el seto: cliente $10,00 · profesional $9,00 · Arku $1,00» (extras: 90 % y 10 %, sin redondeo). */
+function extraLine(e: ExtraRequest) {
+  const x = extraPayBreakdown(e);
+  return `${e.description}: cliente ${money(x.priceCents)} · profesional ${money(x.providerCents)} · Arku ${money(x.arkuCents)}`;
+}

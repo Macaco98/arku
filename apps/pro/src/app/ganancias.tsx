@@ -3,7 +3,7 @@ import { space } from '@arku/ui';
 import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { AppText, ChoiceChip, EarningsCard, EmptyState, JobCard, LoadingSkeleton, monthLabel } from '@arku/app-ui';
+import { AppText, ChoiceChip, EarningsCard, EmptyState, JobCard, LoadingSkeleton, monthLabel, PAYOUT_NOTE } from '@arku/app-ui';
 import { usePro, useProvider } from '../services';
 import { usePolling } from '../services/usePolling';
 import { jobPay, jobPlace } from '../services/zones';
@@ -49,7 +49,7 @@ export default function Ganancias() {
 
       <EarningsCard earnings={data} current={data.month === current} />
       <AppText variant="Caption/12" tone="secondary">
-        Recibes tu precio por cada jardín terminado y por los extras aprobados, más todas las propinas. La fecha de pago se confirmará cuando Arku elija su procesador de pagos.
+        Recibes tu precio por cada jardín, el 90 % de cada extra aprobado y todas las propinas. {`Abre un trabajo para ver su desglose. ${PAYOUT_NOTE}`}
       </AppText>
 
       <View style={styles.section}>

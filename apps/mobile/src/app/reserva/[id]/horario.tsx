@@ -1,7 +1,7 @@
 import { type Booking, type DayAvailability, type ServiceWindow } from '@arku/domain';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { AppText, EmptyState, FooterLayout, LoadingSkeleton, PrimaryButton, SlotPicker, StatusBanner, whenLabel } from '@arku/app-ui';
+import { AppText, EmptyState, FooterLayout, LoadingSkeleton, PrimaryButton, proposalHint, SlotPicker, StatusBanner, whenLabel } from '@arku/app-ui';
 import { useCustomer, useServices } from '../../../services';
 
 /** C41 · Proponer otro día al profesional, como respuesta a su propuesta de horario. */
@@ -58,7 +58,7 @@ export default function ProponerDia() {
         Propón otro día
       </AppText>
       <AppText variant="Body/14" tone="secondary">
-        Te mostramos solo los horarios en que {name} está libre. Mismo profesional y mismo precio.
+        Te mostramos solo los horarios en que {name} está libre. Mismo profesional y mismo precio.{booking ? ` ${proposalHint(booking)}` : ''}
       </AppText>
       {theirs ? <StatusBanner tipo="Info" title={`${name} propuso ${whenLabel(theirs).toLowerCase()}`} message="Si ese no te sirve, elige otro aquí." /> : null}
       {error ? <StatusBanner tipo="Error" title="No se pudo completar" message={error} /> : null}

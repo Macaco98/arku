@@ -67,3 +67,6 @@ export function monthLabel(month: string) {
   const name = MONTHS_LONG[(m ?? 1) - 1] ?? '';
   return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${y}`;
 }
+
+/** Cuándo se le paga al profesional (Bernardo, 2026-12-01): cuando el procesador acredita el cobro, no en una fecha fija del mes. */
+export const PAYOUT_NOTE = 'Te pagamos apenas el procesador de pagos acredite el cobro en la cuenta de Arku.';

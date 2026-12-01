@@ -47,11 +47,11 @@ export default function Resumen() {
             <View style={styles.stats}>
               <Money label="Pagaron los clientes" value={money(o.month.clientCents)} detail={`${o.month.completed} ${o.month.completed === 1 ? 'jardín' : 'jardines'}, con extras`} />
               <Money label="Reciben los profesionales" value={money(o.month.providerCents)} detail="Sin contar propinas" />
-              <Money label="Queda para Arku" value={money(o.month.arkuCents)} detail="El 10 % y el redondeo" strong />
+              <Money label="Queda para Arku" value={money(o.month.arkuCents)} detail="Margen de los jardines y el 10 % de los extras" strong />
               <Money label="Propinas" value={money(o.month.tipsCents)} detail="100 % para los profesionales" />
             </View>
             <AppText variant="Caption/12" tone="secondary">
-              Versión de prueba: todavía no se cobra con tarjeta. Se cobra cuando el profesional termina el trabajo.
+              Versión de prueba: todavía no se cobra con tarjeta. Al cliente se le cobra cuando el profesional termina; al profesional se le paga cuando el procesador acredita ese cobro en la cuenta de Arku.
             </AppText>
           </Card>
         </>
