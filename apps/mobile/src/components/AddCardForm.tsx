@@ -75,7 +75,7 @@ export function AddCardForm({ submitLabel, onAdded, askDefault }: { submitLabel:
         </View>
         <View style={styles.flex}>
           <TextField
-            label="Código de seguridad"
+            label="CVV"
             placeholder={brand === 'amex' ? '4 dígitos' : '3 dígitos'}
             keyboardType="number-pad"
             autoComplete="cc-csc"

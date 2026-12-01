@@ -41,8 +41,16 @@ export function ProviderProfileView({ profile }: { profile: ProviderProfile }) {
       ) : null}
 
       <View style={styles.stats}>
-        <Stat value={String(provider.jobsCompleted)} label="trabajos con Arku" />
-        <Stat value={String(provider.yearsExperience)} label={provider.yearsExperience === 1 ? 'año de experiencia' : 'años de experiencia'} />
+        <Stat
+          value={String(provider.jobsCompleted)}
+          label={provider.jobsCompleted === 1 ? 'trabajo' : 'trabajos'}
+          a11y={`${provider.jobsCompleted} ${provider.jobsCompleted === 1 ? 'trabajo' : 'trabajos'} con Arku`}
+        />
+        <Stat
+          value={String(provider.yearsExperience)}
+          label={provider.yearsExperience === 1 ? 'año' : 'años'}
+          a11y={`${provider.yearsExperience} ${provider.yearsExperience === 1 ? 'año' : 'años'} de experiencia`}
+        />
         <Stat value={String(rating.count)} label={rating.count === 1 ? 'reseña' : 'reseñas'} />
       </View>
 
@@ -79,9 +87,9 @@ export function ProviderProfileView({ profile }: { profile: ProviderProfile }) {
   );
 }
 
-function Stat({ value, label }: { value: string; label: string }) {
+function Stat({ value, label, a11y }: { value: string; label: string; a11y?: string }) {
   return (
-    <View style={styles.stat}>
+    <View style={styles.stat} accessible accessibilityLabel={a11y ?? `${value} ${label}`}>
       <AppText variant="Title/20" tone="primary">
         {value}
       </AppText>

@@ -18,7 +18,7 @@ export const BOOKING_STATUS: Record<BookingStatus, { label: string; tone: 'marca
 
 const STAGE_STATUS: Record<NonNullable<Booking['stage']>, string> = {
   scheduled: 'Confirmada',
-  en_route: 'En camino',
+  en_route: 'En ruta',
   arrived: 'Llegó',
   in_progress: 'Trabajando',
 };
