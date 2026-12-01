@@ -2,6 +2,7 @@ import {
   APPLICATION_SKILLS,
   applicationErrors,
   FIXTURE_COVERAGE_ZONES,
+  type CoverageZone,
   DOCUMENT_ORDER,
   MAX_APPLICATION_ABOUT,
   REFERENCE_RELATIONS,
@@ -16,7 +17,7 @@ import {
 } from '@arku/domain';
 import { color, radius, space, touchMin } from '@arku/ui';
 import { useRouter } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { AppText, ChoiceChip, DEMO_DOCUMENT_KEYS, DocumentUpload, FooterLayout, Icon, PrimaryButton, StatusBanner, TextField } from '@arku/app-ui';
 import { usePro } from '../services';
@@ -27,7 +28,6 @@ function formatPhone(value: string) {
   return [d.slice(0, 3), d.slice(3, 6), d.slice(6)].filter(Boolean).join(' ');
 }
 
-const ZONE_IDS = FIXTURE_COVERAGE_ZONES.map((z) => z.id);
 
 /**
  * P00 · «Quiero trabajar con Arku» (Bernardo, 2026-12-01). Sin cuenta: deja sus datos y el equipo
@@ -58,6 +58,12 @@ export default function Postular() {
   const [tried, setTried] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
+  // Solo los sectores que Arku tiene encendidos en el panel.
+  const [zones, setZones] = useState<CoverageZone[]>(FIXTURE_COVERAGE_ZONES);
+  useEffect(() => {
+    bookings.activeZones().then(setZones, () => undefined);
+  }, [bookings]);
+  const ZONE_IDS = zones.map((z) => z.id);
 
   const input = { ...form, yearsExperience: years.trim() === '' ? Number.NaN : Number(years) };
   const errors = tried ? applicationErrors(input, ZONE_IDS) : {};
@@ -126,7 +132,7 @@ export default function Postular() {
 
         <Section title="Tu trabajo">
           <Question label="¿En qué sectores puedes trabajar?" error={errors.coverageZoneIds}>
-            {FIXTURE_COVERAGE_ZONES.map((z) => (
+            {zones.map((z) => (
               <ChoiceChip key={z.id} multiple label={z.name} selected={form.coverageZoneIds.includes(z.id)} onPress={() => toggle('coverageZoneIds', z.id)} />
             ))}
           </Question>

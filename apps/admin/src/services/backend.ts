@@ -3,8 +3,7 @@ import {
   BookingService,
   createDevBookingRepositories,
   createDevRepositories,
-  DEMO_PRICING,
-  FixtureCoverageService,
+  settingsSources,
   GardenService,
   seedDemoProviders,
   seedDemoTeam,
@@ -50,8 +49,8 @@ export function createAdmin() {
   const newId = () => `${Date.now().toString(36)}-a${(seq++).toString(36)}`;
   const now = () => new Date();
   const gardenRepos = createDevRepositories(AsyncStorage);
-  const gardens = new GardenService({ repos: gardenRepos, coverage: new FixtureCoverageService(), pricing: DEMO_PRICING, newId, now });
   const repos = createDevBookingRepositories(AsyncStorage);
+  const gardens = new GardenService({ repos: gardenRepos, ...settingsSources(repos.settings), newId, now });
   const credentials = new StorageRepository<TeamCredential>(AsyncStorage, 'arku.dev.v1.teamCredentials');
   const auth = new TeamAuthService({ team: repos.team, credentials, hasher: browserHasher, now });
   const ready = Promise.all([seedDemoProviders(repos), seedDemoTeam(repos, auth)]);

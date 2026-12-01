@@ -51,9 +51,13 @@ export function snapshotGarden(garden: Garden, address: Address): GardenSnapshot
   };
 }
 
-function priceFor(tariffCents: Cents, pricing: PricingRule) {
+/** `providerCents`: lo que recibe el profesional, si el precio salió de su tarifa. Queda guardado en la cotización. */
+function priceFor(tariffCents: Cents, pricing: PricingRule, sizeBand: SizeBand) {
+  const provider = pricing.providerTariffs?.[sizeBand];
+  const fromTariff = provider !== undefined && pricing.tariffs.some((t) => t.sizeBand === sizeBand && t.amountCents === tariffCents);
   return {
     tariffCents,
+    ...(fromTariff ? { providerCents: provider } : {}),
     minimumCents: pricing.arkuMinimumCents,
     baseCents: basePriceCents(tariffCents, pricing.arkuMinimumCents),
     pricingVersion: pricing.version,
@@ -97,7 +101,7 @@ export function buildQuote({
     ...base,
     status: 'automatic',
     expiresAt: new Date(now.getTime() + validityHours * HOUR_MS).toISOString(),
-    price: priceFor(tariffFor(pricing, snapshot.sizeBand), pricing),
+    price: priceFor(tariffFor(pricing, snapshot.sizeBand), pricing, snapshot.sizeBand),
   };
 }
 
@@ -114,7 +118,7 @@ export function completeManualReview(
     ...quote,
     status: 'ready',
     expiresAt: new Date(now.getTime() + validityHours * HOUR_MS).toISOString(),
-    price: priceFor(reviewedTariffCents, pricing),
+    price: priceFor(reviewedTariffCents, pricing, quote.snapshot.sizeBand),
   };
 }
 

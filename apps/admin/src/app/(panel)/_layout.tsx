@@ -6,7 +6,7 @@ import { TEAM_ROLES } from '@arku/domain';
 import { AppText, ConfirmDialog, Icon, Logo, type IconName } from '@arku/app-ui';
 import { useAdmin, useLive } from '../../services';
 
-const NAV: { href: '/resumen' | '/reservas' | '/profesionales' | '/postulaciones' | '/clientes' | '/problemas' | '/pagos' | '/equipo' | '/actividad'; label: string; icon: IconName }[] = [
+const NAV: { href: '/resumen' | '/reservas' | '/profesionales' | '/postulaciones' | '/clientes' | '/problemas' | '/pagos' | '/precios' | '/equipo' | '/actividad'; label: string; icon: IconName }[] = [
   { href: '/resumen', label: 'Resumen', icon: 'home' },
   { href: '/reservas', label: 'Reservas', icon: 'calendar' },
   { href: '/profesionales', label: 'Profesionales', icon: 'user' },
@@ -14,6 +14,7 @@ const NAV: { href: '/resumen' | '/reservas' | '/profesionales' | '/postulaciones
   { href: '/clientes', label: 'Clientes', icon: 'leaf' },
   { href: '/problemas', label: 'Problemas', icon: 'alert' },
   { href: '/pagos', label: 'Pagos', icon: 'card' },
+  { href: '/precios', label: 'Precios y zonas', icon: 'pin' },
   { href: '/equipo', label: 'Equipo', icon: 'shield' },
   { href: '/actividad', label: 'Actividad', icon: 'clock' },
 ];

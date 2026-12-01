@@ -84,7 +84,7 @@ export default function Ingresar() {
         </View>
         <View style={styles.demo}>
           <AppText variant="Caption/12" tone="secondary" style={styles.demoLabel}>
-            Versión de prueba: entra como (contraseña {DEMO_TEAM_PASSWORD})
+            Versión de prueba: elige una cuenta para entrar (contraseña {DEMO_TEAM_PASSWORD}).
           </AppText>
           {DEMO_TEAM.map((m) => (
             <ChoiceChip

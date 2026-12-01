@@ -48,9 +48,12 @@ function snapshotGarden(garden, address) {
     arrivalInstructions: address.arrivalInstructions ?? ""
   };
 }
-function priceFor(tariffCents, pricing) {
+function priceFor(tariffCents, pricing, sizeBand) {
+  const provider = pricing.providerTariffs?.[sizeBand];
+  const fromTariff = provider !== void 0 && pricing.tariffs.some((t) => t.sizeBand === sizeBand && t.amountCents === tariffCents);
   return {
     tariffCents,
+    ...fromTariff ? { providerCents: provider } : {},
     minimumCents: pricing.arkuMinimumCents,
     baseCents: basePriceCents(tariffCents, pricing.arkuMinimumCents),
     pricingVersion: pricing.version,
@@ -81,7 +84,7 @@ function buildQuote({
     ...base,
     status: "automatic",
     expiresAt: new Date(now.getTime() + validityHours * HOUR_MS).toISOString(),
-    price: priceFor(tariffFor(pricing, snapshot.sizeBand), pricing)
+    price: priceFor(tariffFor(pricing, snapshot.sizeBand), pricing, snapshot.sizeBand)
   };
 }
 function completeManualReview(quote, reviewedTariffCents, pricing, now, validityHours = DEFAULT_QUOTE_VALIDITY_HOURS) {
@@ -90,7 +93,7 @@ function completeManualReview(quote, reviewedTariffCents, pricing, now, validity
     ...quote,
     status: "ready",
     expiresAt: new Date(now.getTime() + validityHours * HOUR_MS).toISOString(),
-    price: priceFor(reviewedTariffCents, pricing)
+    price: priceFor(reviewedTariffCents, pricing, quote.snapshot.sizeBand)
   };
 }
 function withExpiry(quote, now) {
@@ -133,7 +136,8 @@ var DEMO_PRICING = {
   version: "bernardo-2026-11-30-pro-mas-10",
   arkuMinimumCents: 4500,
   isDemo: false,
-  tariffs: ["S", "M", "L", "XL"].map((sizeBand) => ({ sizeBand, amountCents: clientPriceFromProvider(PROVIDER_TARIFFS_CENTS[sizeBand]) }))
+  tariffs: ["S", "M", "L", "XL"].map((sizeBand) => ({ sizeBand, amountCents: clientPriceFromProvider(PROVIDER_TARIFFS_CENTS[sizeBand]) })),
+  providerTariffs: PROVIDER_TARIFFS_CENTS
 };
 
 // ../domain/src/cedula.ts
@@ -190,6 +194,17 @@ var FIXTURE_COVERAGE_ZONES = [
     ]
   },
   {
+    // Barrio de Cumbayá, en la ladera hacia Lumbisí. Dentro del rectángulo de Cumbayá: gana por ser más pequeño.
+    id: "zone-miravalle",
+    name: "Miravalle",
+    polygon: [
+      [-78.45, -0.225],
+      [-78.435, -0.225],
+      [-78.435, -0.205],
+      [-78.45, -0.205]
+    ]
+  },
+  {
     id: "zone-tumbaco",
     name: "Tumbaco",
     polygon: [
@@ -198,15 +213,33 @@ var FIXTURE_COVERAGE_ZONES = [
       [-78.37, -0.19],
       [-78.415, -0.19]
     ]
+  },
+  {
+    id: "zone-puembo",
+    name: "Puembo",
+    polygon: [
+      [-78.37, -0.21],
+      [-78.33, -0.21],
+      [-78.33, -0.15],
+      [-78.37, -0.15]
+    ]
   }
 ];
+function polygonArea(polygon) {
+  let sum = 0;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) sum += (polygon[j][0] + polygon[i][0]) * (polygon[j][1] - polygon[i][1]);
+  return Math.abs(sum / 2);
+}
+function zoneAt(point, zones) {
+  return zones.filter((z2) => pointInPolygon(point, z2.polygon)).sort((a, b) => polygonArea(a.polygon) - polygonArea(b.polygon))[0];
+}
 var FixtureCoverageService = class {
   constructor(zones = FIXTURE_COVERAGE_ZONES) {
     this.zones = zones;
   }
   zones;
   async check(point) {
-    const zone = this.zones.find((z2) => pointInPolygon(point, z2.polygon));
+    const zone = zoneAt(point, this.zones);
     return zone ? { covered: true, zone } : { covered: false };
   }
 };
@@ -285,6 +318,10 @@ var GardenService = class {
     this.deps = deps;
   }
   deps;
+  async pricing() {
+    const p = this.deps.pricing;
+    return typeof p === "function" ? p() : p;
+  }
   /** A03. Con backend, `id` es el del usuario que verificó su celular por SMS. */
   async registerCustomer(phoneInput, profile, id) {
     const phone = phoneSchema.parse(phoneInput);
@@ -426,7 +463,7 @@ var GardenService = class {
   async requestQuote(customerId, gardenId) {
     const garden = await this.requireGarden(customerId, gardenId);
     const address = await this.requireAddress(customerId, garden.addressId);
-    const quote = buildQuote({ id: this.deps.newId(), garden, address, pricing: this.deps.pricing, now: this.deps.now() });
+    const quote = buildQuote({ id: this.deps.newId(), garden, address, pricing: await this.pricing(), now: this.deps.now() });
     return this.deps.repos.quotes.save(quote);
   }
   async listQuotes(customerId, gardenId) {
@@ -455,7 +492,7 @@ var GardenService = class {
   async completeReview(quoteId, reviewedTariffCents) {
     const quote = await this.deps.repos.quotes.get(quoteId);
     if (!quote) throw new NotFoundError("Cotizaci\xF3n");
-    return this.deps.repos.quotes.save(completeManualReview(quote, reviewedTariffCents, this.deps.pricing, this.deps.now()));
+    return this.deps.repos.quotes.save(completeManualReview(quote, reviewedTariffCents, await this.pricing(), this.deps.now()));
   }
   async requireQuote(customerId, quoteId) {
     const quote = await this.deps.repos.quotes.get(quoteId);
@@ -472,6 +509,13 @@ var GardenService = class {
     if (!address || address.customerId !== customerId) throw new NotFoundError("Direcci\xF3n");
     return address;
   }
+};
+
+// ../domain/src/settings.ts
+var DEFAULT_SERVICE_SETTINGS = {
+  id: "current",
+  providerTariffsCents: { S: PROVIDER_TARIFFS_CENTS.S, M: PROVIDER_TARIFFS_CENTS.M, L: PROVIDER_TARIFFS_CENTS.L },
+  inactiveZoneIds: []
 };
 
 // ../domain/src/providers-demo.ts

@@ -1,4 +1,4 @@
-import type { CoverageService } from './coverage';
+import { zoneNames, type CoverageService } from './coverage';
 import { buildQuote, completeManualReview, respondToQuote, withExpiry } from './quote';
 import type { Repositories } from './repositories';
 import {
@@ -31,7 +31,7 @@ export interface GardenEdits extends GardenUpdate {
 
 export class OutOfCoverageError extends Error {
   constructor() {
-    super('Por ahora atendemos solo en Cumbayá y Tumbaco.');
+    super(`Por ahora atendemos solo en ${zoneNames()}.`);
     this.name = 'OutOfCoverageError';
   }
 }
@@ -46,7 +46,8 @@ export class NotFoundError extends Error {
 export interface ServiceDeps {
   repos: Repositories;
   coverage: CoverageService;
-  pricing: PricingRule;
+  /** Fijo, o leído en cada cotización (precios que el equipo cambia en el panel). */
+  pricing: PricingRule | (() => Promise<PricingRule>);
   newId: () => string;
   now: () => Date;
 }
@@ -54,6 +55,11 @@ export interface ServiceDeps {
 /** Casos de uso de Sprint 01: registrar, guardar, editar, reutilizar y cotizar jardines. */
 export class GardenService {
   constructor(private readonly deps: ServiceDeps) {}
+
+  private async pricing(): Promise<PricingRule> {
+    const p = this.deps.pricing;
+    return typeof p === 'function' ? p() : p;
+  }
 
   /** A03. Con backend, `id` es el del usuario que verificó su celular por SMS. */
   async registerCustomer(phoneInput: string, profile: CustomerProfileInput, id?: string): Promise<Customer> {
@@ -216,7 +222,7 @@ export class GardenService {
   async requestQuote(customerId: string, gardenId: string): Promise<Quote> {
     const garden = await this.requireGarden(customerId, gardenId);
     const address = await this.requireAddress(customerId, garden.addressId);
-    const quote = buildQuote({ id: this.deps.newId(), garden, address, pricing: this.deps.pricing, now: this.deps.now() });
+    const quote = buildQuote({ id: this.deps.newId(), garden, address, pricing: await this.pricing(), now: this.deps.now() });
     return this.deps.repos.quotes.save(quote);
   }
 
@@ -251,7 +257,7 @@ export class GardenService {
   async completeReview(quoteId: string, reviewedTariffCents: number): Promise<Quote> {
     const quote = await this.deps.repos.quotes.get(quoteId);
     if (!quote) throw new NotFoundError('Cotización');
-    return this.deps.repos.quotes.save(completeManualReview(quote, reviewedTariffCents, this.deps.pricing, this.deps.now()));
+    return this.deps.repos.quotes.save(completeManualReview(quote, reviewedTariffCents, await this.pricing(), this.deps.now()));
   }
 
   private async requireQuote(customerId: string, quoteId: string) {

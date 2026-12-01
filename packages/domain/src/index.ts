@@ -16,3 +16,4 @@ export * from './applications';
 export * from './team';
 export * from './payouts';
 export * from './activity';
+export * from './settings';
