@@ -85,7 +85,7 @@ Registro de decisiones tomadas por Bernardo. Complementa al documento maestro; s
 ## Día del servicio en Arku Pro (bloque P3, 2026-11-30)
 
 - El profesional marca «Salí» (elige 10, 20, 30 o 45 min), «Llegué», escribe el código de 4 dígitos que le da el cliente y empieza.
-- Durante el trabajo propone extras con su descripción y precio. **El precio de los extras lo define el profesional** (Bernardo, 2026-11-30); el cliente los aprueba o rechaza. El profesional escribe lo que recibe; el cliente ve ese precio más 10 %, redondeado.
+- Durante el trabajo propone extras con su descripción y precio. **El precio de los extras lo define el profesional** (Bernardo, 2026-11-30); el cliente los aprueba o rechaza. Desde 2026-12-01 el profesional escribe el precio que paga el cliente, sin redondeo, y recibe el 90 % (ver «Extras y pago a los profesionales»).
 - Para terminar sube fotos de antes (opcional) y de después (al menos 1). En la vista previa son fotos de ejemplo; en el teléfono se tomarán con la cámara y se guardarán privadas.
 - Chat dentro de Arku entre los dos, sin teléfonos ni correos.
 - La app del cliente ya no tiene botones «Simular» del día del servicio: todo lo hace el profesional en Arku Pro.
@@ -95,7 +95,7 @@ Registro de decisiones tomadas por Bernardo. Complementa al documento maestro; s
 - Inicio muestra «Este mes ganaste» y abre Ganancias e historial.
 - Ganancias por mes (hora de Ecuador, según el día en que terminó el trabajo): total, lo que recibe por los jardines, por los extras aprobados y las propinas (100 %). Lista de trabajos terminados; cada uno abre el detalle con fotos, calificación y propina.
 - Perfil muestra las últimas reseñas de sus clientes.
-- Fecha exacta de pago mensual: pendiente.
+- Ya no hay pago mensual: ver «Extras y pago a los profesionales» (2026-12-01).
 
 ## Pagos con tarjeta y perfil del cliente (2026-12-01)
 
@@ -114,8 +114,8 @@ Bernardo (2026-11-30, después):
 
 - El profesional recibe S $40, M $60, L $80 y nunca ve la comisión ni el precio al cliente (ya no se le habla del 80 %).
 - El cliente paga el precio del profesional más el 10 % de Arku, redondeado al valor terminado en 0 o 5 más cercano: S $45, M $65, L $90.
-- Lo mismo con los extras y el precio XL: el profesional escribe lo que recibe y el cliente ve el precio redondeado ($12 → $15; $10 → $10). La propina es 100 % del profesional.
-- Elegido por Claude: el precio al cliente nunca baja de $5. Reemplaza al 80/20 y a los precios al cliente $40/$60/$80.
+- Lo mismo con el precio XL: el profesional escribe lo que recibe y el cliente ve el precio redondeado. La propina es 100 % del profesional.
+- ~~Extras con +10 % redondeado y mínimo de $5~~: reemplazado el 2026-12-01 (ver abajo). Reemplaza al 80/20 y a los precios al cliente $40/$60/$80.
 
 Elegido por Claude (pendiente de confirmar con Bernardo):
 - Arku guarda solo marca, tipo (crédito o débito), últimos 4 dígitos, vencimiento, nombre y el token del procesador. Nunca el número completo ni el código de seguridad.
@@ -127,7 +127,7 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 
 ## Pendientes (no decididos)
 
-- Procesador de pagos (se elige con la integración de tarjetas) y el día en que se paga a los profesionales.
+- Procesador de pagos (se elige con la integración de tarjetas).
 
 - Plazo para calificar o reportar un problema después del servicio.
 - Umbrales de tamaño.
@@ -140,7 +140,7 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 - Antes de cancelar, el profesional puede proponer otro horario. El cliente lo acepta, propone otro día o prefiere a otro profesional (vuelve a C33 con su horario original). Las propuestas se alternan hasta que uno acepta.
 - Solo se proponen horarios de los próximos 7 días en que ese profesional está libre. Mientras se negocia, la reserva sigue en su horario original; se puede negociar hasta que el profesional sale («Salí»).
 - Al aceptar cambia solo el día y la franja: mismo profesional, mismo precio y mismo código de llegada. Cada propuesta y respuesta llega como notificación.
-- Pendiente de Bernardo: si hay un límite de propuestas o un plazo para responder.
+- Límite y plazo: ver «Límite de la negociación de horario» (2026-12-01).
 
 ### Dirección y precios (Bernardo, 2026-11-30)
 
@@ -159,7 +159,24 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 - Elegido por Claude, pendiente de confirmar: en la vista previa se entra al panel con un código de demostración (123456). En el piloto real el panel usará cuentas del equipo con permisos de administrador en el servidor.
 - Un profesional solo se puede desactivar si no tiene trabajos pendientes, y solo se activa si está marcado como verificado.
 
-### Mejoras con referentes (Bernardo, 2026-12-01)
+## Extras y pago a los profesionales (Bernardo, 2026-12-01)
+
+- El precio de los extras lo pone el profesional: escribe el precio que ve y paga el cliente. No se redondea.
+- Del precio de cada extra, el profesional recibe el 90 % y Arku el 10 % (al centavo: $10 → $9,00 y $1,00). Se acabó el mínimo de $5 para extras pequeños.
+- El profesional ve ese desglose en el detalle de cada trabajo (precio, 10 % de Arku y lo que recibe) y en Ganancias («Extras aprobados (tu 90 %)»). Del jardín sigue viendo solo lo que recibe.
+- Los extras propuestos antes de este cambio conservan lo que se guardó.
+- A los profesionales no se les paga a fin de mes ni en un día fijo: se les transfiere apenas el procesador acredita el cobro en la cuenta de Arku.
+- Elegido por Claude: un extra cuesta entre $1 y $1.000; el 90 % se redondea al centavo y Arku se queda con el resto.
+- Lectura de Claude, pendiente de confirmar: el 90/10 se calcula sobre el precio que paga el cliente (no sobre el precio del profesional más 10 %).
+
+## Límite de la negociación de horario (2026-12-01, propuesto por Claude, pendiente de confirmar con Bernardo)
+
+- Cada propuesta de horario vence en 1 hora. Hay hasta 3 propuestas entre los dos (cambiar la propia también cuenta).
+- Con la tercera, el otro solo puede aceptarla; el cliente también puede preferir a otro profesional y el profesional cancelar el trabajo.
+- Si una propuesta vence sin respuesta, se termina la negociación: el cliente elige a otro profesional o deja que Arku elija, para su horario original y al mismo precio. Los dos reciben aviso.
+- Al aceptar un horario, la cuenta vuelve a cero.
+
+## Mejoras con referentes (Bernardo, 2026-12-01)
 
 - **Garantía «Bien hecho o lo volvemos a hacer»:** el cliente reporta hasta 5 días después de la visita. Si el trabajo no quedó bien o faltó algo, elige si vuelve el mismo profesional o si Arku envía a otro, y el día que le sirve. Arku asigna al profesional desde el panel y el cliente recibe el aviso en la app. La visita de garantía no se cobra al cliente y no admite extras.
 - Elegido por Claude, pendiente de confirmar: el profesional tampoco recibe pago por la visita de garantía.

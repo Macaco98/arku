@@ -3,6 +3,11 @@ import {
   ecuadorClock,
   canCancel,
   canReschedule,
+  isRescheduleExpired,
+  MAX_EXTRA_PRICE_CENTS,
+  MAX_RESCHEDULE_PROPOSALS,
+  MIN_EXTRA_PRICE_CENTS,
+  splitExtraPrice,
   CANCELLATION_FEE_CENTS,
   DEFAULT_ETA_MINUTES,
   finalPriceCents,
@@ -330,14 +335,13 @@ export class BookingService {
   async getBooking(customerId: string, bookingId: string): Promise<Booking> {
     const booking = await this.deps.repos.bookings.get(bookingId);
     if (!booking || booking.customerId !== customerId) throw new NotFoundError('Reserva');
-    if (isOfferExpired(booking, this.deps.now())) return this.notAccepted(booking, 'timeout');
-    return this.withVisit(booking);
+    return this.withVisit(await this.refresh(booking));
   }
 
   /** Reservas del cliente: abiertas primero (por fecha), luego el historial. */
   async listBookings(customerId: string): Promise<Booking[]> {
     const all = await this.customerBookings(customerId);
-    const fresh = await Promise.all(all.map((b) => (isOfferExpired(b, this.deps.now()) ? this.notAccepted(b, 'timeout') : b)));
+    const fresh = await Promise.all(all.map((b) => this.refresh(b)));
     const open = fresh.filter(isOpenBooking).sort((a, b) => `${a.date}${a.window}`.localeCompare(`${b.date}${b.window}`));
     const past = fresh.filter((b) => !isOpenBooking(b)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return [...open, ...past];
@@ -416,6 +420,7 @@ export class BookingService {
       status: 'cancelled',
       offerExpiresAt: undefined,
       reschedule: undefined,
+      rescheduleCount: undefined,
       cancelledAt: this.deps.now().toISOString(),
       cancelledBy: 'customer',
       cancellationFeeCents: CANCELLATION_FEE_CENTS,
@@ -447,7 +452,7 @@ export class BookingService {
   async listOffers(providerId: string): Promise<ProviderJob[]> {
     const mine = (await this.deps.repos.bookings.list()).filter((b) => b.providerId === providerId);
     const now = this.deps.now();
-    const fresh = await Promise.all(mine.map((b) => (isOfferExpired(b, now) ? this.notAccepted(b, 'timeout') : b)));
+    const fresh = await Promise.all(mine.map((b) => this.refresh(b)));
     const offers = fresh.filter((b) => b.status === 'awaiting_acceptance' && b.providerId === providerId);
     return Promise.all(offers.sort((a, b) => (a.offerExpiresAt ?? '').localeCompare(b.offerExpiresAt ?? '')).map((b) => this.toJob(b)));
   }
@@ -455,7 +460,8 @@ export class BookingService {
   /** P04 · Agenda: trabajos confirmados desde hoy, en orden de fecha y franja. */
   async agenda(providerId: string): Promise<ProviderJob[]> {
     const today = ecuadorClock(this.deps.now()).date;
-    const jobs = (await this.deps.repos.bookings.list()).filter((b) => b.providerId === providerId).filter((b) => b.status === 'confirmed' && b.date >= today);
+    const mine = (await this.deps.repos.bookings.list()).filter((b) => b.providerId === providerId);
+    const jobs = (await Promise.all(mine.map((b) => this.refresh(b)))).filter((b) => b.providerId === providerId && b.status === 'confirmed' && b.date >= today);
     const order = (b: Booking) => `${b.date}${b.window === 'manana' ? 0 : 1}`;
     return Promise.all(jobs.sort((a, b) => order(a).localeCompare(order(b))).map((b) => this.toJob(b)));
   }
@@ -490,8 +496,10 @@ export class BookingService {
   async getJob(providerId: string, bookingId: string): Promise<ProviderJob> {
     let booking = await this.deps.repos.bookings.get(bookingId);
     if (!booking || booking.providerId !== providerId) throw new NotFoundError('Trabajo');
-    if (isOfferExpired(booking, this.deps.now())) booking = await this.notAccepted(booking, 'timeout');
-    if (booking.providerId !== providerId) throw new Error('Esta oferta venció y se le ofreció a otro profesional.');
+    booking = await this.refresh(booking);
+    if (booking.providerId !== providerId) {
+      throw new Error(booking.lastIssue === 'reschedule_expired' ? 'La propuesta de horario venció sin respuesta. El cliente buscará a otro profesional.' : 'Esta oferta venció y se le ofreció a otro profesional.');
+    }
     return this.toJob(await this.withVisit(booking));
   }
 
@@ -523,6 +531,7 @@ export class BookingService {
       etaAt: undefined,
       arrivedAt: undefined,
       reschedule: undefined,
+      rescheduleCount: undefined,
       priceAgreement: undefined,
     });
     const name = await this.providerFirstName(providerId);
@@ -565,12 +574,19 @@ export class BookingService {
    */
   async proposeReschedule(as: Recipient, bookingId: string, slot: { date: string; window: ServiceWindow; reason?: 'rain' }): Promise<Booking> {
     const booking = await this.negotiable(as, bookingId);
+    const count = booking.rescheduleCount ?? 0;
+    if (count >= MAX_RESCHEDULE_PROPOSALS) {
+      const pending = booking.reschedule && booking.reschedule.by !== as.kind;
+      const otherwise = as.kind === 'provider' ? 'o cancela el trabajo' : 'o elige a otro profesional';
+      throw new Error(`Ya se propusieron ${MAX_RESCHEDULE_PROPOSALS} horarios. ${pending ? `Acepta el último ${otherwise}.` : 'Espera la respuesta a tu última propuesta.'}`);
+    }
     if (slot.date === booking.date && slot.window === booking.window) throw new Error('Ese ya es el horario de la reserva. Elige otro.');
     await this.assertProviderFreeFor(booking, slot, as);
     const rain = slot.reason === 'rain';
     const saved = await this.deps.repos.bookings.save({
       ...booking,
       reschedule: { by: as.kind, date: slot.date, window: slot.window, reason: rain ? 'rain' : undefined, createdAt: this.deps.now().toISOString() },
+      rescheduleCount: count + 1,
     });
     if (as.kind === 'provider') {
       const name = await this.providerFirstName(as.id);
@@ -601,7 +617,7 @@ export class BookingService {
     const proposal = booking.reschedule;
     if (!proposal || proposal.by === as.kind) throw new Error('No hay una propuesta de horario para aceptar.');
     await this.assertProviderFreeFor(booking, proposal, as);
-    const saved = await this.deps.repos.bookings.save({ ...booking, date: proposal.date, window: proposal.window, reschedule: undefined });
+    const saved = await this.deps.repos.bookings.save({ ...booking, date: proposal.date, window: proposal.window, reschedule: undefined, rescheduleCount: undefined });
     const to: Recipient = as.kind === 'customer' ? { kind: 'provider', id: saved.providerId! } : { kind: 'customer', id: saved.customerId };
     const title = as.kind === 'customer' ? 'El cliente aceptó el cambio' : `${await this.providerFirstName(as.id)} aceptó tu horario`;
     await this.notify(to, 'reschedule_accepted', title, `Nuevo horario para ${saved.snapshot.gardenName}: ${whenText(saved)}.`, saved.id);
@@ -627,6 +643,7 @@ export class BookingService {
       stage: undefined,
       arrivalCode: undefined,
       reschedule: undefined,
+      rescheduleCount: undefined,
     });
     await this.notify(
       { kind: 'provider', id: providerId },
@@ -643,8 +660,9 @@ export class BookingService {
     const booking = await this.deps.repos.bookings.get(bookingId);
     const mine = booking && (as.kind === 'customer' ? booking.customerId === as.id : booking.providerId === as.id);
     if (!booking || !mine) throw new NotFoundError(as.kind === 'customer' ? 'Reserva' : 'Trabajo');
-    const current = await this.withVisit(booking);
+    const current = await this.withVisit(await this.refresh(booking));
     if (!canReschedule(current)) {
+      if (current.lastIssue === 'reschedule_expired' && current.status === 'reassignment_pending') throw new Error('La propuesta de horario venció sin respuesta.');
       throw new Error(current.status === 'confirmed' ? 'El profesional ya salió hacia la casa; ya no se puede cambiar el horario.' : 'Esta reserva ya no está confirmada.');
     }
     return current;
@@ -800,6 +818,7 @@ export class BookingService {
       stage: 'en_route',
       // Si sale en el horario original, la propuesta de cambio ya no aplica.
       reschedule: undefined,
+      rescheduleCount: undefined,
       enRouteAt: now.toISOString(),
       etaAt: new Date(now.getTime() + etaMinutes * 60_000).toISOString(),
     });
@@ -826,19 +845,20 @@ export class BookingService {
   }
 
   /** C18 · El profesional propone un extra. No se hace ni se cobra sin la aprobación del cliente. */
-  async proposeExtra(providerId: string, bookingId: string, input: { description: string; providerPriceCents: number; isDemoPrice: boolean }): Promise<Booking> {
+  async proposeExtra(providerId: string, bookingId: string, input: { description: string; priceCents: number; isDemoPrice: boolean }): Promise<Booking> {
     const booking = await this.visit(providerId, bookingId, 'in_progress', 'Los extras se proponen durante el trabajo.');
     if (booking.redoOf) throw new Error('En una visita de garantía no se proponen extras.');
     if (pendingExtra(booking)) throw new Error('Ya hay un extra esperando la respuesta del cliente.');
     const description = input.description.trim();
     if (description.length < 3 || description.length > 120) throw new Error('Describe el extra en 3 a 120 caracteres.');
-    assertCents(input.providerPriceCents);
-    if (input.providerPriceCents === 0) throw new Error('El extra necesita un precio.');
+    assertCents(input.priceCents);
+    if (input.priceCents < MIN_EXTRA_PRICE_CENTS) throw new Error('El extra necesita un precio de al menos $1.');
+    if (input.priceCents > MAX_EXTRA_PRICE_CENTS) throw new Error('Revisa el precio: no puede pasar de $1.000.');
     const extra: ExtraRequest = {
       id: this.deps.newId(),
       description,
-      priceCents: clientPriceFromProvider(input.providerPriceCents),
-      providerPriceCents: input.providerPriceCents,
+      priceCents: input.priceCents,
+      providerPriceCents: splitExtraPrice(input.priceCents).providerCents,
       isDemoPrice: input.isDemoPrice,
       status: 'proposed',
       proposedAt: this.deps.now().toISOString(),
@@ -1174,6 +1194,50 @@ export class BookingService {
     return current;
   }
 
+  /** Aplica los plazos vencidos: la oferta de 1 hora y la propuesta de horario de 1 hora. */
+  private async refresh(booking: Booking): Promise<Booking> {
+    const now = this.deps.now();
+    if (isOfferExpired(booking, now)) return this.notAccepted(booking, 'timeout');
+    if (isRescheduleExpired(booking, now)) return this.rescheduleExpired(booking);
+    return booking;
+  }
+
+  /**
+   * Nadie respondió la propuesta de horario en 1 hora: se termina la negociación. Como cuando el
+   * profesional cancela, el cliente elige a otro profesional o deja que Arku elija, para su horario original.
+   */
+  private async rescheduleExpired(booking: Booking): Promise<Booking> {
+    const providerId = booking.providerId!;
+    const saved = await this.deps.repos.bookings.save({
+      ...booking,
+      status: 'reassignment_pending',
+      providerId: undefined,
+      lastProviderId: providerId,
+      lastIssue: 'reschedule_expired',
+      declinedProviderIds: [...booking.declinedProviderIds, providerId],
+      confirmedAt: undefined,
+      stage: undefined,
+      arrivalCode: undefined,
+      reschedule: undefined,
+      rescheduleCount: undefined,
+    });
+    await this.notify(
+      { kind: 'customer', id: saved.customerId },
+      'reschedule_expired',
+      'Venció el cambio de horario',
+      `Pasó 1 hora sin respuesta. Elige a otro profesional para ${whenText(booking)} o deja que Arku elija. El precio no cambia.`,
+      saved.id,
+    );
+    await this.notify(
+      { kind: 'provider', id: providerId },
+      'reschedule_expired',
+      'Venció el cambio de horario',
+      `Pasó 1 hora sin respuesta. Ya no tienes que ir ${whenText(booking)}; el cliente buscará a otro profesional.`,
+      saved.id,
+    );
+    return saved;
+  }
+
   /** Reservas confirmadas antes del seguimiento (datos de prueba guardados): reciben etapa y código. */
   private async withVisit(booking: Booking): Promise<Booking> {
     if (booking.status !== 'confirmed' || booking.stage) return booking;
@@ -1264,15 +1328,14 @@ export class BookingService {
   /** Todas las reservas, con las ofertas vencidas ya resueltas. */
   async listAllBookings(): Promise<Booking[]> {
     const all = await this.deps.repos.bookings.list();
-    const fresh = await Promise.all(all.map((b) => (isOfferExpired(b, this.deps.now()) ? this.notAccepted(b, 'timeout') : b)));
+    const fresh = await Promise.all(all.map((b) => this.refresh(b)));
     return fresh.sort((a, b) => `${b.date}${b.window}${b.createdAt}`.localeCompare(`${a.date}${a.window}${a.createdAt}`));
   }
 
   async getAnyBooking(bookingId: string): Promise<Booking> {
     const booking = await this.deps.repos.bookings.get(bookingId);
     if (!booking) throw new NotFoundError('Reserva');
-    if (isOfferExpired(booking, this.deps.now())) return this.notAccepted(booking, 'timeout');
-    return this.withVisit(booking);
+    return this.withVisit(await this.refresh(booking));
   }
 
   /** Arku cancela una reserva abierta que todavía no empezó y avisa al cliente y al profesional. */
@@ -1287,6 +1350,7 @@ export class BookingService {
       status: 'cancelled',
       offerExpiresAt: undefined,
       reschedule: undefined,
+      rescheduleCount: undefined,
       cancelledAt: this.deps.now().toISOString(),
       cancelledBy: 'arku',
       cancelReason: text,

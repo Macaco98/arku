@@ -1,4 +1,4 @@
-import { canReschedule, formatUSD, providerPriceFromClient, isValidArrivalCode, needsPriceAgreement, parseUSD, pendingExtra, type ProviderJob } from '@arku/domain';
+import { canReschedule, extraPayBreakdown, formatUSD, providerPriceFromClient, isValidArrivalCode, needsPriceAgreement, parseUSD, pendingExtra, rescheduleProposalsLeft, type ProviderJob } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -126,7 +126,8 @@ export default function Trabajo() {
   const approved = (booking.extras ?? []).filter((e) => e.status === 'approved');
   const canCancelJob = confirmed && (stage === 'scheduled' || stage === 'en_route' || (stage === 'arrived' && xlPending));
   const proposal = booking.reschedule;
-  const canPropose = canReschedule(booking) && !proposal;
+  const proposalsLeft = rescheduleProposalsLeft(booking);
+  const canPropose = canReschedule(booking) && !proposal && proposalsLeft > 0;
   const howToArrive = [address.reference && `Referencia: ${address.reference}`, address.arrivalInstructions].filter(Boolean).join('\n');
   const customer = job.customerName;
 
@@ -175,14 +176,14 @@ export default function Trabajo() {
       {error ? <StatusBanner tipo="Error" title="No se pudo completar" message={error} /> : null}
 
       {proposal?.by === 'provider' ? (
-        <RescheduleCard booking={booking} proposal={proposal} title={`Esperando respuesta de ${customer}`} message="Le propusiste otro horario. Te avisaremos cuando responda; mientras tanto sigue el horario actual.">
-          <SecondaryButton tipo="Texto" label="Cambiar mi propuesta" disabled={!!busy} onPress={proposeTime} />
+        <RescheduleCard booking={booking} proposal={proposal} title={`Esperando respuesta de ${customer}`} message="Le propusiste otro horario; mientras tanto sigue el horario actual. Si no responde en 1 hora, Arku le pedirá que elija a otro profesional.">
+          {proposalsLeft > 0 ? <SecondaryButton tipo="Texto" label="Cambiar mi propuesta" disabled={!!busy} onPress={proposeTime} /> : null}
         </RescheduleCard>
       ) : null}
       {proposal?.by === 'customer' ? (
-        <RescheduleCard booking={booking} proposal={proposal} title={`${customer} propone otro horario`} message="Acéptalo si puedes ir, o propón otro que te sirva.">
+        <RescheduleCard booking={booking} proposal={proposal} title={`${customer} propone otro horario`} message={proposalsLeft > 0 ? 'Acéptalo si puedes ir, o propón otro que te sirva. Si no respondes en 1 hora, el cliente buscará a otro profesional.' : 'Fue la última propuesta: acéptala si puedes ir o cancela el trabajo. Si no respondes en 1 hora, el cliente buscará a otro profesional.'}>
           <PrimaryButton label="Aceptar nuevo horario" loading={busy === 'reschedule'} disabled={!!busy} onPress={() => run('reschedule', () => bookings.acceptReschedule({ kind: 'provider', id: provider.id }, id))} />
-          <SecondaryButton label="Proponer otro horario" disabled={!!busy} onPress={proposeTime} />
+          {proposalsLeft > 0 ? <SecondaryButton label="Proponer otro horario" disabled={!!busy} onPress={proposeTime} /> : null}
         </RescheduleCard>
       ) : null}
 
@@ -249,7 +250,7 @@ export default function Trabajo() {
 
       {/* P19 · Trabajando: extras y fotos. */}
       {stage === 'in_progress' && extra ? (
-        <StatusBanner tipo="Advertencia" title={`Esperando que ${customer} responda el extra`} message={`${extra.description} · +${formatUSD(extra.providerPriceCents ?? providerPriceFromClient(extra.priceCents))}. No lo hagas hasta que lo apruebe. Podrás terminar cuando responda.`} />
+        <StatusBanner tipo="Advertencia" title={`Esperando que ${customer} responda el extra`} message={`${extra.description} · ${formatUSD(extra.priceCents)} (recibes ${formatUSD(extraPayBreakdown(extra).providerCents)}). No lo hagas hasta que lo apruebe. Podrás terminar cuando responda.`} />
       ) : null}
       {stage === 'in_progress' && !extra ? (
         <StatusBanner
@@ -265,7 +266,7 @@ export default function Trabajo() {
             ¡Trabajo terminado!
           </AppText>
           <AppText variant="Body/14" tone="secondary">
-            {job.review ? 'Así calificó tu trabajo:' : `Le pedimos a ${customer} que califique tu trabajo.`} Arku te paga después de que terminas el trabajo.
+            {job.review ? 'Así calificó tu trabajo:' : `Le pedimos a ${customer} que califique tu trabajo.`}
           </AppText>
           {booking.evidence ? (
             <View style={styles.photos}>
@@ -299,7 +300,7 @@ export default function Trabajo() {
         <DetailRow icon="pin" label="Dirección" value={address.line} note={howToArrive || undefined} />
         <DetailRow icon="leaf" label="Jardín" value={`${garden.name} · ${SIZE_NAMES[booking.snapshot.sizeBand]}`} note={garden.accessNotes || undefined} />
         {approved.map((e) => (
-          <DetailRow key={e.id} icon="sparkle" label="Extra aprobado" value={`${e.description} · +${formatUSD(e.providerPriceCents ?? providerPriceFromClient(e.priceCents))}`} />
+          <DetailRow key={e.id} icon="sparkle" label="Extra aprobado" value={`${e.description} · ${formatUSD(e.priceCents)}`} note={`Recibes ${formatUSD(extraPayBreakdown(e).providerCents)} (90 %)`} />
         ))}
         {stage === 'scheduled' || stage === 'en_route' ? (
           <DetailRow icon="key" label="Código de llegada" value="Pídeselo al cliente al llegar" note="Son 4 dígitos que el cliente ve en su app. Con ese código empiezas el trabajo." />

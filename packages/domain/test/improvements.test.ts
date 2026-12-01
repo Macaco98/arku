@@ -188,7 +188,7 @@ describe('garantía «Bien hecho o lo volvemos a hacer»', () => {
     await expect(
       bookings.proposeExtra('demo-pro-rosa', redo.id, {
         description: 'Poda',
-        providerPriceCents: 1000,
+        priceCents: 1000,
         isDemoPrice: true,
       }),
     ).rejects.toThrow('garantía');
