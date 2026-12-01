@@ -1,15 +1,18 @@
-import { canCancel, cardLabel, etaMinutesLeft, formatUSD, ISSUE_CATEGORIES, needsPriceAgreement, pendingExtra, rescheduleProposalsLeft, routeProgress, totalPaidCents, type Booking, type ProviderProfile, type Review } from '@arku/domain';
+import { canCancel, cardLabel, etaMinutesLeft, formatUSD, guaranteeEndsAt, ISSUE_CATEGORIES, isUnderGuarantee, needsPriceAgreement, REDO_PREFERENCES, REMINDER_WEEKS, pendingExtra, rescheduleProposalsLeft, routeProgress, totalPaidCents, type Booking, type ProviderProfile, type Review } from '@arku/domain';
 import { color, elevation, radius, space } from '@arku/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { AppText, ArrivalCode, bookingStatus, Chip, ConfirmDialog, EmptyState, ExtraCard, FooterLayout, Icon, type IconName, LoadingSkeleton, countdown, PriceProposalCard, PrimaryButton, ProviderCard, providerName, RescheduleCard, ReviewCard, SecondaryButton, StatusBanner, StatusTimeline, TrackingMap, whenLabel } from '@arku/app-ui';
+import { Share, StyleSheet, View } from 'react-native';
+import { AppText, ArrivalCode, bookingStatus, Chip, ChoiceChip, ConfirmDialog, dayMonth, EmptyState, ExtraCard, FooterLayout, Icon, type IconName, LoadingSkeleton, countdown, PriceProposalCard, PrimaryButton, ProviderCard, providerName, RescheduleCard, ReviewCard, SecondaryButton, StatusBanner, StatusTimeline, TrackingMap, whenLabel } from '@arku/app-ui';
 import { BeforeAfter } from '../../../components/BeforeAfter';
 import { useCustomer, useServices } from '../../../services';
 import { setRebookProvider } from '../../../services/reserva';
 
 /** Cada cuánto se vuelve a leer la reserva mientras está abierta. */
 const POLL_MS = 3000;
+
+/** Página web del enlace para quien abre la puerta (Arku Admin, sin inicio de sesión). Dominio por definir. */
+const VISIT_URL = process.env.EXPO_PUBLIC_VISIT_URL ?? 'https://arku.ec/visita';
 
 /** Índice en la línea de estados para cada etapa. */
 const STAGE_INDEX = { scheduled: 0, en_route: 1, arrived: 2, in_progress: 3 } as const;
@@ -32,6 +35,7 @@ export default function Reserva() {
   const [calling, setCalling] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [review, setReview] = useState<Review>();
+  const [sharedLink, setSharedLink] = useState<string>();
 
   const show = useCallback(
     async (b: Booking) => {
@@ -111,6 +115,24 @@ export default function Reserva() {
   const approved = (booking.extras ?? []).filter((e) => e.status === 'approved');
   const xlPending = booking.status === 'confirmed' && needsPriceAgreement(booking);
   const hidePro = booking.status === 'awaiting_acceptance' && booking.mode === 'arku';
+  const underGuarantee = isUnderGuarantee(booking, new Date(now));
+  const guaranteeEnd = guaranteeEndsAt(booking);
+  const redo = booking.issueReport?.redo;
+  const share = async () => {
+    setBusy('share');
+    setError(undefined);
+    let link: string | undefined;
+    try {
+      link = `${VISIT_URL}/${await bookings.shareVisit(customer.id, booking.id)}`;
+      await Share.share({ message: `Viene ${pro ? providerName(pro.provider) : 'un profesional'} de Arku a cuidar el jardín (${whenLabel(booking)}). Mira quién es y el código de llegada: ${link}` });
+    } catch (e) {
+      // Sin menú para compartir (algunos navegadores), se muestra el enlace para copiarlo.
+      if (link) setSharedLink(link);
+      else setError(e instanceof Error && e.message ? e.message : 'No se pudo crear el enlace. Inténtalo de nuevo.');
+    } finally {
+      setBusy(undefined);
+    }
+  };
   const openProfile = () => pro && router.push({ pathname: '/profesional/[id]', params: { id: pro.provider.id, direccion: booking.addressId } });
 
   const hero = (() => {
@@ -156,10 +178,13 @@ export default function Reserva() {
           default:
             if (booking.reschedule?.by === 'customer') return { icon: 'calendar' as IconName, title: 'Propusiste otro día', text: `Esperamos la respuesta de ${name}. Mientras tanto sigue tu horario actual.` };
             if (booking.reschedule?.by === 'provider') return { icon: 'calendar' as IconName, title: `${name} necesita cambiar el horario`, text: 'No puede ir en tu horario actual. Revisa su propuesta.' };
+            if (booking.redoOf) return { icon: 'shield' as IconName, title: 'Visita de garantía confirmada', text: `${name} va a arreglar lo que no quedó bien. No tiene costo. Te avisaremos cuando salga hacia tu casa.` };
             return { icon: 'check' as IconName, title: '¡Reserva confirmada!', text: `${name} aceptó tu reserva. Te avisaremos cuando salga hacia tu casa.` };
         }
       case 'completed':
-        return { icon: 'leaf' as IconName, title: 'Servicio terminado', text: `${name} terminó el trabajo en tu jardín.` };
+        return booking.redoOf
+          ? { icon: 'shield' as IconName, title: 'Garantía cumplida', text: `${name} arregló lo que no quedó bien, sin costo.` }
+          : { icon: 'leaf' as IconName, title: 'Servicio terminado', text: `${name} terminó el trabajo en tu jardín.` };
       case 'cancelled':
         return booking.cancelledBy === 'arku'
           ? { icon: 'close' as IconName, title: 'Arku canceló tu reserva', text: `${booking.cancelReason ?? ''} No se te cobra nada.`.trim() }
@@ -199,7 +224,7 @@ export default function Reserva() {
               <SecondaryButton label={`Pedir de nuevo a ${pro.provider.firstName}`} onPress={rebook} />
             </>
           )}
-          {booking.issueReport?.status !== 'open' ? (
+          {underGuarantee && !booking.issueReport ? (
             <SecondaryButton tipo="Texto" label="Reportar un problema" onPress={() => router.push({ pathname: '/reserva/[id]/problema', params: { id: booking.id } })} />
           ) : null}
         </>
@@ -227,18 +252,80 @@ export default function Reserva() {
 
       {stage || booking.status === 'completed' ? <StatusTimeline current={stage ? STAGE_INDEX[stage] : 4} /> : null}
 
+      {booking.status === 'completed' && !booking.redoOf && underGuarantee && !booking.issueReport && guaranteeEnd ? (
+        <StatusBanner
+          tipo="Info"
+          title="Bien hecho o lo volvemos a hacer"
+          message={`Si algo no quedó bien, repórtalo hasta el ${dayMonth(guaranteeEnd.toISOString().slice(0, 10))} y lo arreglamos sin costo.`}
+        />
+      ) : null}
       {booking.issueReport?.status === 'open' ? (
         <StatusBanner
           tipo="Info"
-          title="Reportaste un problema"
-          message={`${ISSUE_CATEGORIES[booking.issueReport.category]}. El equipo de Arku lo está revisando y te responderá por la app.`}
+          title={redo ? 'Pediste que se vuelva a hacer' : 'Reportaste un problema'}
+          message={
+            redo
+              ? `${REDO_PREFERENCES[redo.preference]}. Día que prefieres: ${whenLabel(redo)}. Te avisamos por la app cuando Arku asigne al profesional.`
+              : `${ISSUE_CATEGORIES[booking.issueReport.category]}. El equipo de Arku lo está revisando y te responderá por la app.`
+          }
         />
       ) : null}
       {booking.issueReport?.status === 'resolved' && booking.issueReport.resolution ? (
-        <StatusBanner tipo="Éxito" title="Arku revisó tu reporte" message={booking.issueReport.resolution} />
+        <StatusBanner
+          tipo="Éxito"
+          title={redo?.bookingId ? 'Arku asignó tu visita de garantía' : 'Arku revisó tu reporte'}
+          message={booking.issueReport.resolution}
+          actionLabel={redo?.bookingId ? 'Ver visita de garantía' : undefined}
+          onAction={redo?.bookingId ? () => router.push({ pathname: '/reserva/[id]', params: { id: redo.bookingId! } }) : undefined}
+        />
       ) : null}
 
       {booking.evidence ? <BeforeAfter before={booking.evidence.before} after={booking.evidence.after} /> : null}
+
+      {booking.providerNote ? (
+        <View style={styles.note}>
+          <AppText variant="Label/14" tone="primary">
+            Nota de {name}
+          </AppText>
+          <AppText variant="Body/14" tone="body">
+            {booking.providerNote}
+          </AppText>
+          <AppText variant="Caption/12" tone="secondary">
+            Queda guardada en el historial de {booking.snapshot.gardenName}.
+          </AppText>
+        </View>
+      ) : null}
+
+      {booking.status === 'completed' ? (
+        <View style={styles.stack}>
+          <AppText variant="Title/20" tone="primary" accessibilityRole="header">
+            Próximo mantenimiento
+          </AppText>
+          {booking.reminder ? (
+            <>
+              <AppText variant="Body/14" tone="secondary">
+                {booking.reminder.sentAt
+                  ? 'Ya te avisamos. Reserva cuando quieras.'
+                  : `Te avisaremos el ${dayMonth(booking.reminder.remindAt.slice(0, 10))}, en ${booking.reminder.weeks} semanas.`}
+              </AppText>
+              {!booking.reminder.sentAt ? (
+                <SecondaryButton tipo="Texto" label="Quitar recordatorio" disabled={!!busy} onPress={() => run('reminder', () => bookings.cancelReminder(customer.id, booking.id))} />
+              ) : null}
+            </>
+          ) : (
+            <>
+              <AppText variant="Body/14" tone="secondary">
+                ¿Te recordamos cuándo toca volver a cuidarlo?
+              </AppText>
+              <View style={styles.chips}>
+                {REMINDER_WEEKS.map((w) => (
+                  <ChoiceChip key={w} label={`En ${w} semanas`} selected={false} onPress={() => run('reminder', () => bookings.remindMe(customer.id, booking.id, w))} />
+                ))}
+              </View>
+            </>
+          )}
+        </View>
+      ) : null}
 
       {review ? (
         <View style={styles.rated}>
@@ -259,7 +346,7 @@ export default function Reserva() {
       ) : null}
 
       {booking.reschedule?.by === 'provider' && stage === 'scheduled' ? (
-        <RescheduleCard booking={booking} proposal={booking.reschedule} now={now} title={`${name} propone otro horario`} message={`Mismo profesional, mismo precio y el mismo código de llegada. ${rescheduleProposalsLeft(booking) > 0 ? '¿Te sirve?' : 'Fue la última propuesta: acéptala o elige a otro profesional.'}`}>
+        <RescheduleCard booking={booking} proposal={booking.reschedule} now={now} title={`${name} propone otro horario${booking.reschedule.reason === 'rain' ? ' por lluvia' : ''}`} message={`Mismo profesional, mismo precio y el mismo código de llegada. ${rescheduleProposalsLeft(booking) > 0 ? '¿Te sirve?' : 'Fue la última propuesta: acéptala o elige a otro profesional.'}`}>
           <PrimaryButton label="Aceptar nuevo horario" loading={busy === 'reschedule'} disabled={!!busy} onPress={() => run('reschedule', () => bookings.acceptReschedule({ kind: 'customer', id: customer.id }, booking.id))} />
           {rescheduleProposalsLeft(booking) > 0 ? <SecondaryButton label="Proponer otro día" disabled={!!busy} onPress={() => router.push({ pathname: '/reserva/[id]/horario', params: { id: booking.id } })} /> : null}
           <SecondaryButton tipo="Texto" label="Prefiero otro profesional" disabled={!!busy} onPress={() => run('decline', () => bookings.declineReschedule(customer.id, booking.id))} />
@@ -305,6 +392,20 @@ export default function Reserva() {
 
       {pro && !hidePro ? <ProviderCard card={pro} onPress={openProfile} /> : null}
 
+      {stage === 'scheduled' || stage === 'en_route' ? (
+        <View style={styles.stack}>
+          <SecondaryButton label={busy === 'share' ? 'Preparando enlace…' : 'Avisar a quien abre la puerta'} disabled={!!busy} onPress={share} />
+          <AppText variant="Caption/12" tone="secondary">
+            Envía un enlace al guardia o a quien esté en casa. Lo abre en el navegador, sin la app, y ve quién llega y tu código. Deja de funcionar al terminar la visita.
+          </AppText>
+          {sharedLink ? (
+            <AppText variant="Body/14" tone="primary" selectable>
+              Copia y envía este enlace: {sharedLink}
+            </AppText>
+          ) : null}
+        </View>
+      ) : null}
+
       {stage ? (
         <View style={styles.contact}>
           <View style={styles.flex}>
@@ -324,6 +425,9 @@ export default function Reserva() {
         ))}
         {booking.tipCents ? <Detail icon="star" title={`Propina · +${formatUSD(booking.tipCents)}`} detail={`100 % para ${name}.`} /> : null}
         {booking.payment ? <Detail icon="card" title={`Pagas con ${cardLabel(booking.payment)}`} detail="Se cobra cuando el profesional termine el trabajo." /> : null}
+        {booking.redoOf ? (
+          <Detail icon="shield" title="Sin costo · garantía de Arku" detail="Esta visita arregla lo que no quedó bien. No se cobra nada." last />
+        ) : (
         <Detail
           icon="shield"
           title={approved.length || booking.tipCents ? `${formatUSD(totalPaidCents(booking))} · total` : xlPending ? `${formatUSD(booking.priceCents)} · precio de referencia` : `${formatUSD(booking.priceCents)} · precio ${booking.priceAgreement?.status === 'accepted' ? 'acordado' : 'garantizado'}`}
@@ -332,6 +436,7 @@ export default function Reserva() {
           }`}
           last
         />
+        )}
       </View>
 
       {error ? <StatusBanner tipo="Error" title="No se pudo completar" message={error} /> : null}
@@ -394,4 +499,7 @@ const styles = StyleSheet.create({
   last: { borderBottomWidth: 0 },
   contact: { flexDirection: 'row', gap: space.sm },
   rated: { gap: space.sm },
+  note: { gap: space.xs, padding: space.md, borderRadius: radius.lg, backgroundColor: color['bg/brand-soft'] },
+  stack: { gap: space.sm },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
 });

@@ -9,6 +9,7 @@ import {
   GardenService,
   MemoryStorage,
   seedDemoProviders,
+  VERIFICATION_ORDER,
 } from '../src';
 
 // Lunes 30 de noviembre de 2026, 9:00 en Ecuador.
@@ -102,11 +103,13 @@ describe('panel de Arku', () => {
 
   it('da de alta y desactiva profesionales con validaciones', async () => {
     const { admin, book } = await setup();
-    const base = { firstName: 'Pedro', lastName: 'Lema', phone: '099 888 7766', bio: '', yearsExperience: 3, coverageZoneIds: ['zone-cumbaya'], workDays: [1, 2, 3], windows: ['manana' as const], verified: true, active: true };
+    const base = { firstName: 'Pedro', lastName: 'Lema', phone: '099 888 7766', bio: '', yearsExperience: 3, coverageZoneIds: ['zone-cumbaya'], workDays: [1, 2, 3], windows: ['manana' as const], verified: true, active: true, verification: [...VERIFICATION_ORDER], idLast4: '1234', vehicle: 'Moto negra' };
+    await expect(admin.saveProvider({ ...base, verification: ['identity', 'tools'] })).rejects.toThrow('seis comprobaciones');
+    await expect(admin.saveProvider({ ...base, idLast4: '12' })).rejects.toThrow('últimos 4 dígitos');
     await expect(admin.saveProvider({ ...base, phone: '12345' })).rejects.toThrow('10 dígitos');
     await expect(admin.saveProvider({ ...base, coverageZoneIds: [] })).rejects.toThrow('zona');
     const pedro = await admin.saveProvider(base);
-    expect(pedro).toMatchObject({ phone: '0998887766', active: true });
+    expect(pedro).toMatchObject({ phone: '0998887766', active: true, idLast4: '1234', vehicle: 'Moto negra' });
     expect(pedro.verifiedAt).toBeDefined();
     await expect(admin.saveProvider({ ...base, firstName: 'Otro' })).rejects.toThrow('Ya hay un profesional con ese celular');
     await book();

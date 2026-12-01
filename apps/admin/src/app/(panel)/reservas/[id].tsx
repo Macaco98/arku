@@ -1,4 +1,4 @@
-import { cardLabel, extraPayBreakdown, finalPriceCents, ISSUE_CATEGORIES, providerPayBreakdown, type ExtraRequest, type Provider } from '@arku/domain';
+import { cardLabel, extraPayBreakdown, finalPriceCents, ISSUE_CATEGORIES, providerPayBreakdown, REDO_PREFERENCES, type ExtraRequest, type Provider, type RedoPreference, type ServiceWindow } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -6,6 +6,9 @@ import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { AppText, Chip, EmptyState, Icon, LoadingSkeleton, PrimaryButton, SecondaryButton, StatusBanner, TextField, Toast } from '@arku/app-ui';
 import { adminStatus, Card, Field, ListRow, money, Page, when } from '../../../components/ui';
 import { useAdmin, useLive } from '../../../services';
+
+/** Primero lo que pidió el cliente: el mismo profesional, o cualquiera menos él. */
+const redoRank = (p: Provider, original: string | undefined, preference: RedoPreference) => ((p.id === original) === (preference === 'same') ? 0 : 1);
 
 const phone = (p?: string) => (p ? `${p.slice(0, 3)} ${p.slice(3, 6)} ${p.slice(6)}` : '—');
 
@@ -16,6 +19,8 @@ export default function Reserva() {
   const { admin, bookings } = useAdmin();
   const { data: row, error, refresh } = useLive(useCallback(() => admin.getBooking(id), [admin, id]));
   const [free, setFree] = useState<Provider[]>();
+  /** Profesionales libres para la visita de garantía. */
+  const [redoFree, setRedoFree] = useState<Provider[]>();
   const [dialog, setDialog] = useState<'cancel' | 'resolve'>();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState<string>();
@@ -30,6 +35,7 @@ export default function Reserva() {
       setDialog(undefined);
       setText('');
       setFree(undefined);
+      setRedoFree(undefined);
       setToast(done);
       setTimeout(() => setToast(undefined), 4000);
       refresh();
@@ -45,6 +51,18 @@ export default function Reserva() {
     setActionError(undefined);
     try {
       setFree(await bookings.freeProvidersFor(id));
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : 'No pudimos buscar profesionales.');
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  const loadRedoFree = async (slot: { date: string; window: ServiceWindow }) => {
+    setBusy('redo');
+    setActionError(undefined);
+    try {
+      setRedoFree(await bookings.freeProvidersForRedo(id, slot));
     } catch (e) {
       setActionError(e instanceof Error ? e.message : 'No pudimos buscar profesionales.');
     } finally {
@@ -84,6 +102,7 @@ export default function Reserva() {
       <View style={styles.statusRow}>
         <Chip label={s.label} tone={s.tone} />
         {b.mode === 'arku' ? <Chip label="Arku eligió al profesional" /> : <Chip label="El cliente eligió al profesional" />}
+        {b.redoOf ? <Chip label="Visita de garantía · sin costo" tone="marca" /> : null}
         {b.snapshot.sizeBand === 'XL' ? <Chip label={b.priceAgreement?.status === 'accepted' ? 'Precio XL acordado' : 'Precio XL por acordar'} tone="acento" /> : null}
       </View>
 
@@ -133,7 +152,45 @@ export default function Reserva() {
       {issue ? (
         <Card title={issue.status === 'open' ? 'Problema reportado · abierto' : 'Problema reportado · resuelto'} action={issue.status === 'open' ? <SecondaryButton tipo="Texto" label="Resolver" onPress={() => setDialog('resolve')} /> : undefined}>
           <Field label={ISSUE_CATEGORIES[issue.category]} value={issue.detail} />
+          {issue.redo ? <Field label="Garantía: volver a hacer sin costo" value={`${REDO_PREFERENCES[issue.redo.preference]} · ${when(issue.redo)}`} /> : null}
           {issue.resolution ? <Field label="Lo que hizo Arku" value={issue.resolution} /> : null}
+          {issue.redo?.bookingId ? <SecondaryButton tipo="Texto" label="Ver visita de garantía" onPress={() => router.push(`/reservas/${issue.redo!.bookingId}`)} /> : null}
+          {issue.status === 'open' && issue.redo ? (
+            <View style={styles.actions}>
+              <View style={styles.action}>
+                <PrimaryButton label="Asignar visita de garantía" loading={busy === 'redo'} onPress={() => loadRedoFree(issue.redo!)} />
+              </View>
+            </View>
+          ) : null}
+          {issue.status === 'open' && issue.redo && redoFree ? (
+            redoFree.length ? (
+              <View>
+                <AppText variant="Label/14" tone="secondary">
+                  Libres en {row.zoneName}, {when(issue.redo)}:
+                </AppText>
+                {[...redoFree]
+                  .sort((x, y) => redoRank(x, b.providerId, issue.redo!.preference) - redoRank(y, b.providerId, issue.redo!.preference))
+                  .map((p, i) => (
+                    <ListRow
+                      key={p.id}
+                      title={`${p.firstName} ${p.lastName}${p.id === b.providerId ? ' · hizo el trabajo' : ''}`}
+                      detail={`${p.yearsExperience} años de experiencia · ${p.jobsCompleted} trabajos con Arku`}
+                      last={i === redoFree.length - 1}
+                      right={
+                        <SecondaryButton
+                          tipo="Texto"
+                          label={busy === `redo-${p.id}` ? 'Asignando…' : 'Asignar'}
+                          disabled={!!busy}
+                          onPress={() => run(`redo-${p.id}`, () => bookings.assignRedo(b.id, { providerId: p.id, date: issue.redo!.date, window: issue.redo!.window }), `Asignamos a ${p.firstName}. Avisamos al cliente y al profesional.`)}
+                        />
+                      }
+                    />
+                  ))}
+              </View>
+            ) : (
+              <AppText tone="secondary">Nadie está libre en el día que pidió el cliente. Escríbele para acordar otro día y resuelve el reporte con lo que acuerden.</AppText>
+            )
+          ) : null}
         </Card>
       ) : null}
 
@@ -164,6 +221,9 @@ export default function Reserva() {
           <Field label="Zona" value={row.zoneName} />
           {b.snapshot.accessNotes ? <Field label="Notas" value={b.snapshot.accessNotes} /> : null}
           {b.arrivalCode ? <Field label="Código de llegada" value={b.arrivalCode} /> : null}
+          {b.shareToken && b.status === 'confirmed' ? (
+            <SecondaryButton tipo="Texto" label="Ver lo que ve quien abre la puerta" onPress={() => router.push(`/visita/${b.shareToken}`)} />
+          ) : null}
         </Card>
         <Card title="Montos" half>
           <Field label="Paga el cliente" value={`${money(clientCents)}${b.tipCents ? ` + ${money(b.tipCents)} de propina` : ''}`} />

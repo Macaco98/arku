@@ -7,6 +7,9 @@ import {
   providerPayBreakdown,
   ratingSummary,
   reviewerName,
+  isFullyVerified,
+  VERIFICATION_ORDER,
+  type VerificationCheck,
   type Booking,
   type Provider,
   type RatingSummary,
@@ -85,6 +88,11 @@ export interface ProviderInput {
   windows: ServiceWindow[];
   verified: boolean;
   active: boolean;
+  /** Comprobaciones hechas en la verificación presencial. Las seis son necesarias para marcarlo verificado. */
+  verification?: VerificationCheck[];
+  /** Últimos 4 dígitos de la cédula. */
+  idLast4?: string;
+  vehicle?: string;
 }
 
 export interface AdminCustomerRow {
@@ -208,6 +216,11 @@ export class AdminService {
     if (!Number.isInteger(input.yearsExperience) || input.yearsExperience < 0 || input.yearsExperience > 60) throw new Error('Años de experiencia inválidos.');
     const all = await this.deps.bookingRepos.providers.list();
     if (all.some((p) => p.phone === phone && p.id !== input.id)) throw new Error('Ya hay un profesional con ese celular.');
+    const verification = VERIFICATION_ORDER.filter((c) => input.verification?.includes(c));
+    if (input.verified && !isFullyVerified({ verification })) throw new Error('Para marcarlo verificado, completa las seis comprobaciones.');
+    const idLast4 = (input.idLast4 ?? '').trim();
+    if (idLast4 && !/^\d{4}$/.test(idLast4)) throw new Error('Escribe solo los últimos 4 dígitos de la cédula.');
+    const vehicle = (input.vehicle ?? '').trim().slice(0, 60);
     const existing = input.id ? all.find((p) => p.id === input.id) : undefined;
     if (input.id && !existing) throw new NotFoundError('Profesional');
     if (existing?.active && !input.active) await this.assertNoUpcoming(existing.id);
@@ -223,6 +236,9 @@ export class AdminService {
       workDays: [...new Set(input.workDays)].sort(),
       windows: [...new Set(input.windows)],
       verifiedAt: input.verified ? (existing?.verifiedAt ?? now) : undefined,
+      verification,
+      idLast4: idLast4 || undefined,
+      vehicle: vehicle || undefined,
       active: input.active,
     });
   }

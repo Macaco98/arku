@@ -111,6 +111,15 @@ function respondToQuote(quote, answer, now) {
 
 // ../domain/src/booking.ts
 var ECUADOR_OFFSET_MS = -5 * 36e5;
+var VERIFICATION_CHECKS = {
+  identity: "Identidad",
+  background: "Antecedentes",
+  references: "Referencias",
+  tools: "Herramientas",
+  vehicle: "Veh\xEDculo",
+  skills: "Habilidades"
+};
+var VERIFICATION_ORDER = Object.keys(VERIFICATION_CHECKS);
 var ARKU_MARKUP_PERCENT = 10;
 var CLIENT_PRICE_STEP_CENTS = 500;
 function clientPriceFromProvider(providerCents) {
@@ -466,6 +475,7 @@ var GardenService = class {
 };
 
 // ../domain/src/providers-demo.ts
+var ALL_CHECKS = [...VERIFICATION_ORDER];
 var r = (id, providerId, authorName, rating, comment, createdAt) => ({
   id,
   providerId,

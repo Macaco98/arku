@@ -22,7 +22,7 @@ export default function PerfilEnReserva() {
       .catch(() => undefined);
   }, [gardens, customer.id, draft.quoteId]);
 
-  const { profile, status, retry } = useProviderProfile(addressId ? id : undefined, addressId);
+  const { profile, status, retry, toggleFavorite } = useProviderProfile(addressId ? id : undefined, addressId);
 
   if (status === 'error') {
     return (
@@ -51,7 +51,7 @@ export default function PerfilEnReserva() {
         />
       }
     >
-      <ProviderProfileView profile={profile} />
+      <ProviderProfileView profile={profile} onToggleFavorite={toggleFavorite} />
     </FooterLayout>
   );
 }

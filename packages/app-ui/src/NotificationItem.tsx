@@ -28,6 +28,8 @@ const ICONS: Record<NotificationKind, { icon: IconName; tone: 'marca' | 'acento'
   cancelled_by_arku: { icon: 'alert', tone: 'peligro' },
   assigned_by_arku: { icon: 'calendar', tone: 'marca' },
   issue_resolved: { icon: 'check', tone: 'marca' },
+  redo_assigned: { icon: 'shield', tone: 'marca' },
+  maintenance_reminder: { icon: 'leaf', tone: 'acento' },
 };
 
 const TONES = {

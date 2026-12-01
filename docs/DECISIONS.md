@@ -175,3 +175,14 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 - Con la tercera, el otro solo puede aceptarla; el cliente también puede preferir a otro profesional y el profesional cancelar el trabajo.
 - Si una propuesta vence sin respuesta, se termina la negociación: el cliente elige a otro profesional o deja que Arku elija, para su horario original y al mismo precio. Los dos reciben aviso.
 - Al aceptar un horario, la cuenta vuelve a cero.
+
+## Mejoras con referentes (Bernardo, 2026-12-01)
+
+- **Garantía «Bien hecho o lo volvemos a hacer»:** el cliente reporta hasta 5 días después de la visita. Si el trabajo no quedó bien o faltó algo, elige si vuelve el mismo profesional o si Arku envía a otro, y el día que le sirve. Arku asigna al profesional desde el panel y el cliente recibe el aviso en la app. La visita de garantía no se cobra al cliente y no admite extras.
+- Elegido por Claude, pendiente de confirmar: el profesional tampoco recibe pago por la visita de garantía.
+- **Bitácora del jardín:** cada visita terminada guarda fecha, profesional, fotos de después y una nota opcional del profesional (hasta 300 caracteres, sin teléfonos ni correos). Se ve en el detalle del jardín.
+- **Enlace para quien abre la puerta:** el cliente comparte un enlace con el guardia o quien esté en casa. Se abre en el navegador, sin la app, en una página pública del sitio de Arku Admin (`/visita/<código>`), sin inicio de sesión. Muestra solo nombre e inicial del apellido, si está verificado, los últimos 4 dígitos de la cédula, el vehículo, la franja, el estado y el código de llegada. Nunca teléfonos, dirección completa ni precio. Deja de funcionar cuando la visita termina o se cancela. El dominio está por definir.
+- **Verificación visible:** Arku verifica identidad, antecedentes, referencias, herramientas, vehículo y habilidades. Un profesional solo se marca «Verificado por Arku» con las seis comprobaciones, y el cliente las ve en el perfil.
+- **Profesional de confianza:** el cliente puede marcar favoritos. Al reservar, si un favorito o quien ya vino a esa casa está libre, queda preseleccionado; «Arku elige por mí» también los prefiere.
+- **Recordatorio:** al terminar, el cliente puede pedir que le recuerden el próximo mantenimiento en 2, 3 o 4 semanas.
+- **Lluvia:** cliente o profesional pueden proponer otro horario marcando «Es por lluvia». Como todo cambio de horario, no cuesta nada.

@@ -145,7 +145,7 @@ export default function Trabajo() {
         return (
           <>
             <PrimaryButton label="Terminar trabajo" disabled={!!busy || !!extra} onPress={() => router.push({ pathname: '/terminar/[id]', params: { id } })} />
-            {!extra ? <SecondaryButton label="Proponer un extra" disabled={!!busy} onPress={() => router.push({ pathname: '/extra/[id]', params: { id } })} /> : null}
+            {!extra && !booking.redoOf ? <SecondaryButton label="Proponer un extra" disabled={!!busy} onPress={() => router.push({ pathname: '/extra/[id]', params: { id } })} /> : null}
           </>
         );
       default:
@@ -240,12 +240,24 @@ export default function Trabajo() {
         </View>
       ) : null}
 
+      {booking.redoOf && !cancelled ? (
+        <StatusBanner
+          tipo="Advertencia"
+          title="Visita de garantía"
+          message={`${customer} reportó que algo no quedó bien. Arréglalo sin costo: esta visita no se cobra al cliente ni se paga, y no se proponen extras.`}
+        />
+      ) : null}
+
       {/* P19 · Trabajando: extras y fotos. */}
       {stage === 'in_progress' && extra ? (
         <StatusBanner tipo="Advertencia" title={`Esperando que ${customer} responda el extra`} message={`${extra.description} · ${formatUSD(extra.priceCents)} (recibes ${formatUSD(extraPayBreakdown(extra).providerCents)}). No lo hagas hasta que lo apruebe. Podrás terminar cuando responda.`} />
       ) : null}
       {stage === 'in_progress' && !extra ? (
-        <StatusBanner tipo="Info" title="Al terminar, sube las fotos" message="Necesitas al menos una foto de cómo quedó el jardín. Si ves algo más que hacer, propón un extra: solo lo haces si el cliente lo aprueba." />
+        <StatusBanner
+          tipo="Info"
+          title="Al terminar, sube las fotos"
+          message={`Necesitas al menos una foto de cómo quedó el jardín.${booking.redoOf ? '' : ' Si ves algo más que hacer, propón un extra: solo lo haces si el cliente lo aprueba.'}`}
+        />
       ) : null}
 
       {completed ? (
@@ -274,7 +286,7 @@ export default function Trabajo() {
         </View>
       ) : null}
 
-      {!cancelled ? <PayBox job={job} /> : null}
+      {!cancelled && !booking.redoOf ? <PayBox job={job} /> : null}
       {xlPending ? (
         <AppText variant="Caption/12" tone="secondary">
           Tu pago se calcula con el precio que acuerden.

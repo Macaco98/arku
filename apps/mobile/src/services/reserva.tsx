@@ -15,6 +15,8 @@ export interface ReservaDraft {
   rebookProviderId?: string;
   /** Tarjeta elegida para esta reserva; si falta, la principal. */
   cardId?: string;
+  /** Ya se preseleccionó al profesional de confianza una vez; no se vuelve a imponer. */
+  trustedApplied?: boolean;
 }
 
 interface ReservaValue {
