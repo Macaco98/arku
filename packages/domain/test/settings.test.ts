@@ -99,7 +99,6 @@ describe('precios y zonas', () => {
 
     const input: ApplicationInput = {
       firstName: 'Mateo', lastName: 'Guerrero', phone: '0998887766', coverageZoneIds: ['zone-puembo'], yearsExperience: 4, skills: ['Poda'], tools: 'all', transport: 'motorcycle', about: '', consent: true,
-      bankAccount: { bank: 'Produbanco', holderIdType: 'cedula', type: 'ahorros', number: '12345678' },
     };
     await expect(bookings.applyToWork(input)).rejects.toThrow('Elige al menos un sector.');
 

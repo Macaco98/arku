@@ -2,11 +2,10 @@ import { BANK_ACCOUNT_TYPES, ECUADOR_BANKS, HOLDER_ID_TYPES, payoutAccountErrors
 import { space } from '@arku/ui';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { AppText, ChoiceChip, PrimaryButton, SecondaryButton, shortDate, StatusBanner, TextField } from '@arku/app-ui';
+import { AppText, ChoiceChip, Dropdown, PrimaryButton, SecondaryButton, shortDate, StatusBanner, TextField } from '@arku/app-ui';
 import { useAdmin } from '../services';
 import { Card, Field } from './ui';
 
-const OTHER = 'Otro';
 const EMPTY: PayoutAccountInput = { bank: '', type: 'ahorros', number: '', holderName: '', holderIdType: 'cedula', holderId: '' };
 
 /**
@@ -17,7 +16,7 @@ export function PayoutAccountCard({ providerId, firstName, idLast4, onSaved }: {
   const { admin, allowed } = useAdmin();
   const canEdit = allowed('editPayoutAccount');
   const [account, setAccount] = useState<PayoutAccount | null>();
-  const [form, setForm] = useState<PayoutAccountInput & { other: boolean }>();
+  const [form, setForm] = useState<PayoutAccountInput>();
   const [errors, setErrors] = useState<Partial<Record<PayoutAccountField, string>>>({});
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -28,7 +27,8 @@ export function PayoutAccountCard({ providerId, firstName, idLast4, onSaved }: {
 
   const edit = () => {
     const base = account ? { bank: account.bank, type: account.type, number: account.number, holderName: account.holderName, holderIdType: account.holderIdType ?? 'cedula', holderId: account.holderId } : EMPTY;
-    setForm({ ...base, other: !!base.bank && !(ECUADOR_BANKS as readonly string[]).includes(base.bank) });
+    // Bernardo, 2026-12-02: solo los bancos de la lista. Una cuenta antigua de otro banco se vuelve a elegir.
+    setForm({ ...base, bank: (ECUADOR_BANKS as readonly string[]).includes(base.bank) ? base.bank : '' });
     setErrors({});
     setError(undefined);
   };
@@ -59,24 +59,9 @@ export function PayoutAccountCard({ providerId, firstName, idLast4, onSaved }: {
   if (form) {
     return (
       <Card title="Cuenta bancaria para sus pagos">
-        <AppText variant="Label/14" tone="body">
-          Banco
-        </AppText>
-        <View style={styles.chips}>
-          {ECUADOR_BANKS.map((b) => (
-            <ChoiceChip key={b} label={b} selected={!form.other && form.bank === b} onPress={() => (setForm({ ...form, bank: b, other: false }), setErrors({ ...errors, bank: undefined }))} />
-          ))}
-          <ChoiceChip label={OTHER} selected={form.other} onPress={() => setForm({ ...form, bank: '', other: true })} />
+        <View style={styles.dropdown}>
+          <Dropdown label="Banco" placeholder="Elige el banco" value={form.bank || undefined} options={ECUADOR_BANKS} onChange={(b) => set('bank', b)} error={errors.bank} />
         </View>
-        {form.other ? (
-          <View style={styles.cell}>
-            <TextField label="Nombre del banco o cooperativa" value={form.bank} onChangeText={(v) => set('bank', v.slice(0, 60))} error={errors.bank} />
-          </View>
-        ) : errors.bank ? (
-          <AppText variant="Caption/12" tone="danger">
-            {errors.bank}
-          </AppText>
-        ) : null}
         <AppText variant="Label/14" tone="body">
           Tipo de cuenta
         </AppText>
@@ -149,6 +134,7 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.lg },
   cell: { flexBasis: 240, flexGrow: 1 },
+  dropdown: { maxWidth: 480 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, alignItems: 'center' },
   button: { minWidth: 220, alignSelf: 'flex-start' },
 });
