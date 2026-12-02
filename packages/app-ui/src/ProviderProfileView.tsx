@@ -30,9 +30,9 @@ export function ProviderProfileView({ profile, onToggleFavorite }: Props) {
         <RatingStars rating={rating} large />
         {verified ? (
           <View style={styles.verified}>
-            <Icon name="shield" size={16} color={color['text/brand']} />
-            <AppText variant="Caption/12" tone="brand">
-              Verificado por Arku · {shortDate(provider.verifiedAt!)}
+            <Icon name="check" size={16} color={color['text/success']} />
+            <AppText variant="Caption/12" tone="success">
+              Validado por Arku · {shortDate(provider.verifiedAt!)}
             </AppText>
           </View>
         ) : null}
@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   center: { textAlign: 'center' },
   header: { alignItems: 'center', gap: space.sm, paddingTop: space.md },
-  verified: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  verified: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: radius.full, backgroundColor: color['bg/success-soft'] },
   favorite: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -56,7 +56,7 @@ export function ProviderCard({ card, selected, onPress, onProfile }: Props) {
           <View style={styles.chips}>
             {favorite ? <Chip label="Favorito" tone="marca" icon="heart" /> : null}
             {servedHere ? <Chip label={lastVisitDate ? `Ya vino a tu casa · ${dayMonth(lastVisitDate)}` : 'Ya vino a tu casa'} tone="marca" icon="home" /> : null}
-            {provider.verifiedAt ? <Chip label="Verificado por Arku" icon="shield" /> : null}
+            {provider.verifiedAt ? <Chip label="Validado por Arku" tone="exito" icon="check" /> : null}
           </View>
         </View>
         {selectable ? <RadioMark selected={!!selected} /> : <Icon name="chevron-right" size={20} color={color['text/secondary']} />}

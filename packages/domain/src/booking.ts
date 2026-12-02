@@ -1,3 +1,4 @@
+import type { NotificationTone } from './notifications';
 import type { BookingPayment } from './payments';
 import type { Cents, GardenSnapshot, ISODate } from './types';
 
@@ -745,6 +746,8 @@ export interface AppNotification {
   recipientKind: Recipient['kind'];
   recipientId: string;
   kind: NotificationKind;
+  /** Solo cuando el tono depende de la respuesta (extra o precio aceptado o rechazado). */
+  tone?: NotificationTone;
   title: string;
   body: string;
   bookingId?: string;

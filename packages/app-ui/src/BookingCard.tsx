@@ -3,32 +3,37 @@ import { color, elevation, radius, space } from '@arku/ui';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { serviceDay } from './format';
 import { AppText } from './AppText';
-import { Chip } from './Chip';
-import { Icon } from './Icon';
+import { Chip, type ChipTone } from './Chip';
+import { Icon, type IconName } from './Icon';
 import { ProviderAvatar } from './ProviderAvatar';
 import { providerName } from './ProviderCard';
 
-export const BOOKING_STATUS: Record<BookingStatus, { label: string; tone: 'marca' | 'neutro' | 'acento' | 'peligro' }> = {
-  awaiting_acceptance: { label: 'Esperando aceptación', tone: 'acento' },
-  reassignment_pending: { label: 'Necesita tu decisión', tone: 'peligro' },
-  confirmed: { label: 'Confirmada', tone: 'marca' },
-  completed: { label: 'Terminada', tone: 'neutro' },
-  cancelled: { label: 'Cancelada', tone: 'neutro' },
+export interface StatusChip {
+  label: string;
+  tone: ChipTone;
+  icon: IconName;
+}
+
+/** Verde con check = confirmado; naranja con advertencia = hay que responder; rojo = algo no se pudo. */
+export const BOOKING_STATUS: Record<BookingStatus, StatusChip> = {
+  awaiting_acceptance: { label: 'Esperando aceptación', tone: 'neutro', icon: 'clock' },
+  reassignment_pending: { label: 'Necesita tu decisión', tone: 'peligro', icon: 'close' },
+  confirmed: { label: 'Confirmada', tone: 'exito', icon: 'check' },
+  completed: { label: 'Terminada', tone: 'exito', icon: 'check' },
+  cancelled: { label: 'Cancelada', tone: 'neutro', icon: 'close' },
 };
 
-const STAGE_STATUS: Record<NonNullable<Booking['stage']>, string> = {
-  scheduled: 'Confirmada',
-  en_route: 'En ruta',
-  arrived: 'Llegó',
-  in_progress: 'Trabajando',
+const STAGE_STATUS: Record<Exclude<NonNullable<Booking['stage']>, 'scheduled'>, StatusChip> = {
+  en_route: { label: 'En ruta', tone: 'marca', icon: 'navigation' },
+  arrived: { label: 'Llegó', tone: 'marca', icon: 'home' },
+  in_progress: { label: 'Trabajando', tone: 'marca', icon: 'leaf' },
 };
 
 /** Estado para mostrar; una reserva confirmada muestra la etapa de la visita. */
-export function bookingStatus(b: Pick<Booking, 'status' | 'stage' | 'reschedule'>) {
-  const base = BOOKING_STATUS[b.status];
-  if (b.status === 'confirmed' && b.reschedule && (!b.stage || b.stage === 'scheduled')) return { label: 'Cambio de horario', tone: 'acento' as const };
-  if (b.status !== 'confirmed' || !b.stage) return base;
-  return { label: STAGE_STATUS[b.stage], tone: b.stage === 'scheduled' ? base.tone : ('acento' as const) };
+export function bookingStatus(b: Pick<Booking, 'status' | 'stage' | 'reschedule'>): StatusChip {
+  if (b.status === 'confirmed' && b.reschedule && (!b.stage || b.stage === 'scheduled')) return { label: 'Cambio de horario', tone: 'acento', icon: 'alert' };
+  if (b.status !== 'confirmed' || !b.stage || b.stage === 'scheduled') return BOOKING_STATUS[b.status];
+  return STAGE_STATUS[b.stage];
 }
 
 export function whenLabel(b: Pick<Booking, 'date' | 'window'>) {
@@ -48,7 +53,7 @@ export function BookingCard({ booking, provider, onPress }: { booking: Booking; 
       style={({ pressed }) => [styles.card, pressed && { backgroundColor: color['bg/subtle'] }]}
     >
       <View style={styles.top}>
-        <Chip label={status.label} tone={status.tone} />
+        <Chip label={status.label} tone={status.tone} icon={status.icon} />
         <Icon name="chevron-right" size={20} color={color['text/secondary']} />
       </View>
       <AppText variant="Body/16 Strong" tone="primary">

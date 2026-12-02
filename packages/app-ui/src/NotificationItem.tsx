@@ -1,55 +1,46 @@
-import type { AppNotification, NotificationKind } from '@arku/domain';
+import { notificationAction, notificationTone, type AppNotification, type NotificationKind, type NotificationTone } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText } from './AppText';
 import { Icon, type IconName } from './Icon';
 import { timeAgo } from './format';
 
-const ICONS: Record<NotificationKind, { icon: IconName; tone: 'marca' | 'acento' | 'peligro' }> = {
-  offer_new: { icon: 'sparkle', tone: 'acento' },
-  offer_accepted: { icon: 'check', tone: 'marca' },
-  offer_declined: { icon: 'alert', tone: 'peligro' },
-  offer_timeout: { icon: 'clock', tone: 'peligro' },
-  no_providers: { icon: 'alert', tone: 'peligro' },
-  cancelled_by_customer: { icon: 'close', tone: 'peligro' },
-  cancelled_by_provider: { icon: 'close', tone: 'peligro' },
-  en_route: { icon: 'navigation', tone: 'acento' },
-  arrived: { icon: 'home', tone: 'marca' },
-  extra_proposed: { icon: 'plus', tone: 'acento' },
-  extra_decided: { icon: 'check', tone: 'marca' },
-  finished: { icon: 'leaf', tone: 'marca' },
-  rated: { icon: 'star', tone: 'acento' },
-  reschedule_proposed: { icon: 'calendar', tone: 'acento' },
-  reschedule_accepted: { icon: 'calendar', tone: 'marca' },
-  reschedule_declined: { icon: 'close', tone: 'peligro' },
-  reschedule_expired: { icon: 'clock', tone: 'peligro' },
-  price_proposed: { icon: 'sparkle', tone: 'acento' },
-  price_decided: { icon: 'check', tone: 'marca' },
-  cancelled_by_arku: { icon: 'alert', tone: 'peligro' },
-  assigned_by_arku: { icon: 'calendar', tone: 'marca' },
-  issue_resolved: { icon: 'check', tone: 'marca' },
-  redo_assigned: { icon: 'shield', tone: 'marca' },
-  maintenance_reminder: { icon: 'leaf', tone: 'acento' },
-  payout_sent: { icon: 'card', tone: 'marca' },
+/** Ícono para los avisos informativos; éxito, advertencia y error usan siempre el mismo ícono de su tono. */
+const INFO_ICONS: Partial<Record<NotificationKind, IconName>> = {
+  offer_new: 'sparkle',
+  en_route: 'navigation',
+  arrived: 'home',
+  assigned_by_arku: 'calendar',
+  redo_assigned: 'shield',
+  maintenance_reminder: 'leaf',
 };
 
-const TONES = {
-  marca: { bg: color['bg/brand-soft'], fg: color['text/brand'] },
-  acento: { bg: color['bg/accent-soft'], fg: color['text/accent'] },
-  peligro: { bg: color['bg/danger-soft'], fg: color['text/danger'] },
+/** Mismos tonos que StatusBanner: Éxito · Advertencia · Error · Info. */
+const TONES: Record<NotificationTone, { icon: IconName; bg: string; fg: string; a11y: string }> = {
+  success: { icon: 'check', bg: color['bg/success-soft'], fg: color['text/success'], a11y: 'Listo' },
+  warning: { icon: 'alert', bg: color['bg/accent-soft'], fg: color['text/accent'], a11y: 'Necesita tu respuesta' },
+  error: { icon: 'close', bg: color['bg/danger-soft'], fg: color['text/danger'], a11y: 'No se pudo' },
+  info: { icon: 'info', bg: color['bg/subtle'], fg: color['text/secondary'], a11y: 'Aviso' },
 };
 
-/** Componente NotificationItem: un aviso dentro de la app, con punto si no se ha leído. */
+/**
+ * Componente NotificationItem: un aviso dentro de la app. El color y el ícono dicen si salió bien,
+ * si hay que responder o si algo no se pudo; el enlace del pie dice a dónde lleva.
+ */
 export function NotificationItem({ item, now, onPress }: { item: AppNotification; now: number; onPress?: () => void }) {
-  const { icon, tone } = ICONS[item.kind];
+  const action = notificationAction(item);
+  const tone = notificationTone(item);
   const t = TONES[tone];
+  const icon = tone === 'info' ? (INFO_ICONS[item.kind] ?? t.icon) : t.icon;
   const unread = !item.readAt;
+  const link = onPress ? action?.label : undefined;
   return (
     <Pressable
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`${unread ? 'Sin leer. ' : ''}${item.title}. ${item.body}. ${timeAgo(item.createdAt, now)}`}
+      accessibilityLabel={`${unread ? 'Sin leer. ' : ''}${t.a11y}. ${item.title}. ${item.body}. ${timeAgo(item.createdAt, now)}`}
+      accessibilityHint={link}
       style={({ pressed }) => [styles.row, unread && styles.unread, pressed && { opacity: 0.8 }]}
     >
       <View style={[styles.icon, { backgroundColor: t.bg }]}>
@@ -63,12 +54,20 @@ export function NotificationItem({ item, now, onPress }: { item: AppNotification
           <AppText variant="Caption/12" tone="secondary">
             {timeAgo(item.createdAt, now)}
           </AppText>
+          {unread ? <View style={styles.dot} /> : null}
         </View>
         <AppText variant="Body/14" tone="secondary">
           {item.body}
         </AppText>
+        {link ? (
+          <View style={styles.link}>
+            <AppText variant="Label/14" tone="brand">
+              {link}
+            </AppText>
+            <Icon name="chevron-right" size={16} color={color['text/brand']} />
+          </View>
+        ) : null}
       </View>
-      {unread ? <View style={styles.dot} /> : null}
     </Pressable>
   );
 }
@@ -79,6 +78,7 @@ const styles = StyleSheet.create({
   icon: { width: 40, height: 40, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
   texts: { flex: 1, gap: 2 },
   top: { flexDirection: 'row', gap: space.sm, alignItems: 'baseline' },
+  link: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: space.xs },
   flex: { flex: 1 },
-  dot: { width: 8, height: 8, borderRadius: radius.full, backgroundColor: color['bg/accent'], marginTop: 6 },
+  dot: { width: 8, height: 8, borderRadius: radius.full, backgroundColor: color['bg/brand'], alignSelf: 'center' },
 });

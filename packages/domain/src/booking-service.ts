@@ -78,6 +78,7 @@ import type { TeamMember } from './team';
 import { providerPriceForQuote } from './pricing-demo';
 import { cardLabel, type PaymentCard, type PaymentService } from './payments';
 import type { ActivityEntry } from './activity';
+import type { NotificationTone } from './notifications';
 import { accountLabel, chargeId, chargesForBooking, chargeStatus, jobPayoutStatus, type ChargeStatus, type PayoutAccount, type ProviderCharge, type ProviderPayout, type ProviderPayoutSummary } from './payouts';
 import { assertCents, formatUSD } from './money';
 import { StorageRepository, type KeyValueStorage, type Repository } from './repositories';
@@ -881,12 +882,13 @@ export class BookingService {
     for (const n of unread) await this.deps.repos.notifications.save({ ...n, readAt: now });
   }
 
-  private async notify(to: Recipient, kind: NotificationKind, title: string, body: string, bookingId?: string): Promise<void> {
+  private async notify(to: Recipient, kind: NotificationKind, title: string, body: string, bookingId?: string, tone?: NotificationTone): Promise<void> {
     await this.deps.repos.notifications.save({
       id: this.deps.newId(),
       recipientKind: to.kind,
       recipientId: to.id,
       kind,
+      tone,
       title,
       body,
       bookingId,
@@ -1046,7 +1048,7 @@ export class BookingService {
     const decided: ExtraRequest = { ...extra, status: answer === 'approve' ? 'approved' : 'rejected', decidedAt: this.deps.now().toISOString() };
     const saved = await this.deps.repos.bookings.save({ ...booking, extras: booking.extras!.map((e) => (e.id === extraId ? decided : e)) });
     if (saved.providerId) {
-      await this.notify({ kind: 'provider', id: saved.providerId }, 'extra_decided', answer === 'approve' ? 'El cliente aprobó el extra' : 'El cliente no quiso el extra', answer === 'approve' ? `Puedes hacer: ${extra.description}.` : `No hagas: ${extra.description}. El precio no cambia.`, saved.id);
+      await this.notify({ kind: 'provider', id: saved.providerId }, 'extra_decided', answer === 'approve' ? 'El cliente aprobó el extra' : 'El cliente no quiso el extra', answer === 'approve' ? `Puedes hacer: ${extra.description}.` : `No hagas: ${extra.description}. El precio no cambia.`, saved.id, answer === 'approve' ? 'success' : 'warning');
     }
     return saved;
   }
@@ -1337,6 +1339,7 @@ export class BookingService {
         answer === 'accept' ? 'El cliente aceptó el precio' : 'El cliente no aceptó el precio',
         answer === 'accept' ? `${formatUSD(agreement.proposedProviderCents ?? providerPriceFromClient(agreement.proposedCents))}. Ya puedes pedirle el código y empezar.` : 'Conversa con el cliente y propón otro precio, o cancela si no llegan a un acuerdo.',
         saved.id,
+        answer === 'accept' ? 'success' : 'warning',
       );
     }
     return saved;
