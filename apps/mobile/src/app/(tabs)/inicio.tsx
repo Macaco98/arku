@@ -1,11 +1,12 @@
-import { isOpenBooking, needsRating } from '@arku/domain';
+import { isOpenBooking, lastRepeatableVisit, needsRating } from '@arku/domain';
 import { color, elevation, radius, space } from '@arku/ui';
 import { useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { AppText, BookingCard, Chip, EmptyState, Icon, LoadingSkeleton, PrimaryButton, ProviderAvatar, RatingPrompt, RatingStars } from '@arku/app-ui';
+import { AppText, BookingCard, Chip, EmptyState, Icon, LoadingSkeleton, PrimaryButton, ProviderAvatar, RatingPrompt, RatingStars, RepeatVisitCard, StatusBanner } from '@arku/app-ui';
 import { GardenCard } from '../../components/GardenCard';
 import { useCustomer, useServices } from '../../services';
 import { useBookingList } from '../../services/useBookingList';
+import { useRepeatVisit } from '../../services/useRepeatVisit';
 import { describeAddress, useGardenList } from '../../services/useGardenList';
 
 function greeting(now = new Date()) {
@@ -24,6 +25,10 @@ export default function Inicio() {
   const { bookings: bookingService } = useServices();
   const next = bookings.find(isOpenBooking);
   const toRate = bookings.find((b) => needsRating(b) && providerOf(b));
+  // Sin visita en curso, se ofrece repetir la última (después de calificarla).
+  const last = next || toRate ? undefined : lastRepeatableVisit(bookings);
+  const lastPro = last ? providerOf(last) : undefined;
+  const { repeat, busyId, error: repeatError } = useRepeatVisit();
 
   const latest = gardens[0];
   const currentAddress = latest ? addresses.find((a) => a.id === latest.addressId) : addresses[0];
@@ -73,6 +78,16 @@ export default function Inicio() {
         </View>
       ) : null}
 
+      {last && lastPro ? (
+        <View style={styles.list}>
+          <AppText variant="Title/20" tone="primary" accessibilityRole="header">
+            Repite tu última visita
+          </AppText>
+          {repeatError ? <StatusBanner tipo="Error" title="No se pudo repetir" message={repeatError} /> : null}
+          <RepeatVisitCard booking={last} provider={lastPro} loading={busyId === last.id} onRepeat={() => repeat(last)} />
+        </View>
+      ) : null}
+
       <View style={styles.hero}>
         <View style={styles.heroLeaf} pointerEvents="none">
           <Icon name="leaf" size={120} color={color['action/primary']} />
@@ -82,12 +97,14 @@ export default function Inicio() {
           Mantenimiento de jardín
         </AppText>
         <AppText variant="Body/14" tone="on-brand" style={styles.heroText}>
-          Corte de césped, bordes y limpieza. Cotiza en minutos según el tamaño de tu jardín.
+          {hasGardens
+            ? 'Corte de césped, bordes y limpieza. Elige el jardín y el día; el precio es el mismo con cualquier profesional.'
+            : 'Corte de césped, bordes y limpieza. Cotiza en minutos según el tamaño de tu jardín.'}
         </AppText>
         <View style={styles.heroAction}>
           <PrimaryButton
             tone="acento"
-            label="Cotizar mi jardín"
+            label={hasGardens ? 'Pedir mantenimiento' : 'Cotizar mi jardín'}
             onPress={() => router.push(hasGardens ? '/cotizar' : '/registro')}
           />
         </View>

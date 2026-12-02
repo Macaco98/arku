@@ -15,7 +15,7 @@ interface Props {
   onSelect: (key: string) => void;
 }
 
-/** Componente BottomNavigation de Figma: Inicio · Mis jardines · Perfil. */
+/** Componente BottomNavigation de Figma: de 3 a 5 pestañas (cliente: Inicio · Mis jardines · Reservas · Perfil). */
 export function BottomNavigation({ tabs, activeKey, onSelect }: Props) {
   const insets = useSafeAreaInsets();
   return (
@@ -47,11 +47,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-around',
     paddingTop: space.sm,
-    paddingHorizontal: space.xl,
+    paddingHorizontal: space.md,
     backgroundColor: color['bg/surface'],
     borderTopWidth: 1,
     borderTopColor: color['border/default'],
   },
-  tab: { width: 96, minHeight: 50, alignItems: 'center', gap: 2 },
+  tab: { flex: 1, maxWidth: 96, minHeight: 50, alignItems: 'center', gap: 2 },
   pill: { width: 56, height: 30, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
 });

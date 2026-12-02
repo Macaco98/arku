@@ -1,4 +1,4 @@
-import { ecuadorClock, WINDOW_INFO, type DayAvailability, type ServiceWindow } from '@arku/domain';
+import { ecuadorClock, formatUSD, WINDOW_INFO, type DayAvailability, type Quote, type ServiceWindow } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -11,18 +11,20 @@ import { RESERVA_STEPS, useReserva } from '../../services/reserva';
 export default function Fecha() {
   const router = useRouter();
   const customer = useCustomer();
-  const { bookings } = useServices();
+  const { bookings, gardens } = useServices();
   const { draft, update } = useReserva();
   const [days, setDays] = useState<DayAvailability[]>();
   const [rebookName, setRebookName] = useState<string>();
+  const [quote, setQuote] = useState<Quote>();
   const [error, setError] = useState(false);
   const today = ecuadorClock(new Date()).date;
 
   const load = useCallback(async () => {
     setError(false);
     try {
-      const list = await bookings.availability(customer.id, draft.quoteId, draft.rebookProviderId);
+      const [list, q] = await Promise.all([bookings.availability(customer.id, draft.quoteId, draft.rebookProviderId), gardens.getQuote(customer.id, draft.quoteId)]);
       setDays(list);
+      setQuote(q);
       if (draft.rebookProviderId) {
         const profile = await bookings.getProvider(customer.id, draft.rebookProviderId);
         setRebookName(providerName(profile.provider));
@@ -36,7 +38,7 @@ export default function Fecha() {
     } catch {
       setError(true);
     }
-  }, [bookings, customer.id, draft.quoteId, draft.rebookProviderId]);
+  }, [bookings, gardens, customer.id, draft.quoteId, draft.rebookProviderId]);
 
   useEffect(() => {
     load();
@@ -58,8 +60,23 @@ export default function Fecha() {
       stepLabel="Fecha"
       title="¿Cuándo vamos?"
       subtitle="Elige el día y la franja. El profesional llega dentro de ese horario."
-      footer={<PrimaryButton label="Continuar" disabled={!selectedFree} onPress={() => router.push('/reservar/profesional')} />}
+      footer={
+        <PrimaryButton
+          label="Continuar"
+          disabled={!selectedFree}
+          // «Repetir» o «Pedir de nuevo»: el profesional ya está elegido y libre en ese horario, se salta «¿Quién va?».
+          onPress={() => router.push(rebookName && draft.mode === 'chosen' ? '/reservar/resumen' : '/reservar/profesional')}
+        />
+      }
     >
+      {quote?.price ? (
+        <View style={styles.price}>
+          <Icon name="shield" size={16} color={color['text/brand']} />
+          <AppText variant="Label/14" tone="primary" style={styles.flex}>
+            {quote.snapshot.sizeBand === 'XL' ? `Precio de referencia: desde ${formatUSD(quote.price.baseCents)}` : `Precio garantizado: ${formatUSD(quote.price.baseCents)} por visita`}
+          </AppText>
+        </View>
+      ) : null}
       {rebookName ? (
         <StatusBanner tipo="Info" title={`Vas a pedir de nuevo a ${rebookName}`} message="Te mostramos solo los horarios en que está libre." />
       ) : null}
@@ -164,4 +181,5 @@ const styles = StyleSheet.create({
   window: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.lg },
   closed: { opacity: 0.5 },
   note: { flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' },
+  price: { flexDirection: 'row', gap: space.sm, alignItems: 'center', padding: space.md, borderRadius: radius.lg, backgroundColor: color['bg/brand-soft'] },
 });

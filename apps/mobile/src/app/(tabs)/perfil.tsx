@@ -110,7 +110,7 @@ export default function Perfil() {
         <Section title="Tus jardines">
           <Row icon="leaf" title="Mis jardines" subtitle={plural(gardens.length, 'jardín', 'jardines')} onPress={() => router.navigate('/jardines')} />
           <Row icon="pin" title="Mis direcciones" subtitle={plural(addresses.length, 'dirección guardada', 'direcciones guardadas')} onPress={() => router.push('/perfil/direcciones')} />
-          <Row icon="calendar" title="Mis reservas" subtitle="Próximas visitas e historial" onPress={() => router.push('/reservas')} last />
+          <Row icon="calendar" title="Mis reservas" subtitle="Próximas visitas e historial" onPress={() => router.navigate('/reservas')} last />
         </Section>
 
         <Section title="Ayuda">

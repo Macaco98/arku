@@ -1,4 +1,4 @@
-import { canCancel, cardLabel, etaMinutesLeft, formatUSD, guaranteeEndsAt, ISSUE_CATEGORIES, isUnderGuarantee, needsPriceAgreement, REDO_PREFERENCES, REMINDER_WEEKS, pendingExtra, rescheduleProposalsLeft, routeProgress, totalPaidCents, type Booking, type CustomerCharge, type ProviderProfile, type Review } from '@arku/domain';
+import { canCancel, canRepeatVisit, cardLabel, etaMinutesLeft, formatUSD, guaranteeEndsAt, ISSUE_CATEGORIES, isUnderGuarantee, needsPriceAgreement, REDO_PREFERENCES, REMINDER_WEEKS, pendingExtra, rescheduleProposalsLeft, routeProgress, totalPaidCents, type Booking, type CustomerCharge, type ProviderProfile, type Review } from '@arku/domain';
 import { color, elevation, radius, space } from '@arku/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -7,6 +7,7 @@ import { AppText, ArrivalCode, bookingStatus, Chip, ChoiceChip, ConfirmDialog, d
 import { BeforeAfter } from '../../../components/BeforeAfter';
 import { useCustomer, useServices } from '../../../services';
 import { setRebookProvider } from '../../../services/reserva';
+import { useRepeatVisit } from '../../../services/useRepeatVisit';
 
 /** Cada cuánto se vuelve a leer la reserva mientras está abierta. */
 const POLL_MS = 3000;
@@ -31,6 +32,7 @@ export default function Reserva() {
   const [lastDeclined, setLastDeclined] = useState<string>();
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [busy, setBusy] = useState<string>();
+  const { repeat, busyId: repeatingId, error: repeatError } = useRepeatVisit();
   const [error, setError] = useState<string>();
   const [asking, setAsking] = useState(false);
   const [calling, setCalling] = useState(false);
@@ -213,20 +215,26 @@ export default function Reserva() {
       );
     }
     if (booking.status === 'completed' && pro) {
-      const rebook = () => {
-        setRebookProvider(pro.provider.id);
-        router.push('/cotizar');
-      };
+      // Mismo jardín y mismo profesional: solo elige el día. Una visita de garantía se pide de nuevo eligiendo jardín.
+      const rebook = canRepeatVisit(booking)
+        ? () => repeat(booking)
+        : () => {
+            setRebookProvider(pro.provider.id);
+            router.push('/cotizar');
+          };
+      const repeating = repeatingId === booking.id;
+      const rebookLabel = canRepeatVisit(booking) ? `Repetir con ${pro.provider.firstName}` : `Pedir de nuevo a ${pro.provider.firstName}`;
       return (
         <>
           {booking.reviewId ? (
-            <PrimaryButton label={`Pedir de nuevo a ${pro.provider.firstName}`} onPress={rebook} />
+            <PrimaryButton label={rebookLabel} loading={repeating} onPress={rebook} />
           ) : (
             <>
               <PrimaryButton label={`Calificar a ${pro.provider.firstName}`} onPress={() => router.push({ pathname: '/reserva/[id]/calificar', params: { id: booking.id } })} />
-              <SecondaryButton label={`Pedir de nuevo a ${pro.provider.firstName}`} onPress={rebook} />
+              <SecondaryButton label={rebookLabel} disabled={repeating} onPress={rebook} />
             </>
           )}
+          {repeatError ? <StatusBanner tipo="Error" title="No se pudo repetir" message={repeatError} /> : null}
           {underGuarantee && !booking.issueReport ? (
             <SecondaryButton tipo="Texto" label="Reportar un problema" onPress={() => router.push({ pathname: '/reserva/[id]/problema', params: { id: booking.id } })} />
           ) : null}

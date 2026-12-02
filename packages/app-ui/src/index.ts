@@ -39,6 +39,7 @@ export { ProviderProfileView } from './ProviderProfileView';
 export { QuoteStatusCard } from './QuoteStatusCard';
 export { RadioMark } from './RadioMark';
 export { RatingPrompt } from './RatingPrompt';
+export { RepeatVisitCard } from './RepeatVisitCard';
 export { RatingStars, StarRow } from './RatingStars';
 export { ReviewCard } from './ReviewCard';
 export { proposalHint, RescheduleCard, rescheduleNote } from './RescheduleCard';

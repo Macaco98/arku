@@ -601,6 +601,17 @@ export function needsRating(b: Booking) {
   return b.status === 'completed' && !b.reviewId && !b.ratingDismissedAt;
 }
 
+/** «Repetir esta visita»: una visita terminada, con profesional, que no fue de garantía. */
+export function canRepeatVisit(b: Booking) {
+  return b.status === 'completed' && !!b.providerId && !b.redoOf;
+}
+
+/** La visita más reciente que se puede repetir, para ofrecerla en Inicio y en Reservas. */
+export function lastRepeatableVisit(list: Booking[]): Booking | undefined {
+  const when = (b: Booking) => b.completedAt ?? b.date;
+  return list.filter(canRepeatVisit).sort((a, b) => when(b).localeCompare(when(a)))[0];
+}
+
 // ── Precio del profesional y precio al cliente (Bernardo, 2026-11-30) ──
 
 /**

@@ -46,6 +46,11 @@ export function providerTariffErrors(t: Record<FixedSizeBand, Cents>): Partial<R
 }
 
 /** Tarifas al cliente (precio del profesional + 10 %, redondeado) a partir de los ajustes. */
+/** «Desde $45»: el precio al cliente del tamaño más barato, para la bienvenida. */
+export function startingPriceCents(s: ServiceSettings = DEFAULT_SERVICE_SETTINGS): Cents {
+  return clientPriceFromProvider(Math.min(...FIXED_SIZE_BANDS.map((b) => s.providerTariffsCents[b])));
+}
+
 export function pricingFromSettings(s: ServiceSettings): PricingRule {
   const provider = (band: SizeBand) => s.providerTariffsCents[band === 'XL' ? 'L' : band];
   return {

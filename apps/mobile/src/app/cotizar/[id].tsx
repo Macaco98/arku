@@ -8,7 +8,7 @@ import { AppText, EmptyState, Icon, type IconName, LoadingSkeleton, PrimaryButto
 import { photoCountLabel } from '../../components/GardenCard';
 import { useCustomer, useServices } from '../../services';
 
-/** R02 · ¿Tu jardín sigue igual? Confirma los datos antes de volver a cotizar. */
+/** R02 · ¿Tu jardín sigue igual? Confirma los datos y, con precio al instante, pasa directo a elegir el día. */
 export default function SigueIgual() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -41,6 +41,12 @@ export default function SigueIgual() {
     setQuoteError(false);
     try {
       const q = await service.requestQuote(customer.id, id);
+      // Precio al instante: se acepta aquí y se pasa directo a elegir el día (el resumen muestra el precio).
+      if (q.status === 'automatic') {
+        await service.respondToQuote(customer.id, q.id, 'accepted');
+        router.replace({ pathname: '/reservar', params: { cotizacion: q.id } });
+        return;
+      }
       router.replace({ pathname: '/cotizacion/[id]', params: { id: q.id } });
     } catch {
       setQuoteError(true);
@@ -73,7 +79,7 @@ export default function SigueIgual() {
             ¿Tu jardín sigue igual?
           </AppText>
           <AppText variant="Body/14" tone="secondary">
-            Cotizaremos con estos datos. Si algo cambió, actualízalo antes para que el precio sea justo.
+            Tu precio sale de estos datos. Si algo cambió, actualízalo antes para que sea justo.
           </AppText>
         </View>
         <View style={styles.card}>
@@ -89,7 +95,7 @@ export default function SigueIgual() {
         {quoteError ? <StatusBanner tipo="Error" title="No pudimos cotizar" message="Inténtalo de nuevo en un momento." /> : null}
       </ScrollView>
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, space.lg) }]}>
-        <PrimaryButton label="Sí, sigue igual · Cotizar" onPress={quote} loading={quoting} />
+        <PrimaryButton label="Sí, sigue igual · Elegir día" onPress={quote} loading={quoting} />
         <SecondaryButton
           label="Algo cambió · Actualizar"
           disabled={quoting}
