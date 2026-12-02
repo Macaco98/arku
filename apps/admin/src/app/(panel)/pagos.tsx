@@ -1,4 +1,4 @@
-import { BANK_ACCOUNT_TYPES, CHARGE_PART_LABEL, payoutReferenceError, type AdminChargeRow, type AdminPayoutDue } from '@arku/domain';
+import { BANK_ACCOUNT_TYPES, HOLDER_ID_TYPES, CHARGE_PART_LABEL, payoutReferenceError, type AdminChargeRow, type AdminPayoutDue } from '@arku/domain';
 import { space } from '@arku/ui';
 import { useRouter } from 'expo-router';
 import { useCallback, useState, type ReactNode } from 'react';
@@ -84,7 +84,7 @@ export default function Pagos() {
                 <Field label="Tipo" value={BANK_ACCOUNT_TYPES[paying.account.type]} />
                 <Field label="Número de cuenta" value={paying.account.number} />
                 <Field label="Titular" value={paying.account.holderName} />
-                <Field label="Cédula del titular" value={paying.account.holderId} />
+                <Field label={`${HOLDER_ID_TYPES[paying.account.holderIdType ?? 'cedula']} del titular`} value={paying.account.holderId} />
               </View>
             </>
           ) : (

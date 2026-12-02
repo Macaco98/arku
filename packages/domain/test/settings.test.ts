@@ -98,9 +98,8 @@ describe('precios y zonas', () => {
     expect(zones.find((z) => z.zone.id === 'zone-puembo')).toMatchObject({ active: false, providers: 2 });
 
     const input: ApplicationInput = {
-      firstName: 'Mateo', lastName: 'Guerrero', cedula: '1712345675', phone: '0998887766', coverageZoneIds: ['zone-puembo'], yearsExperience: 4, skills: ['Poda'], tools: 'all', transport: 'motorcycle', about: '', consent: true,
-      documents: { cedulaFront: 'p/a.jpg', cedulaBack: 'p/b.jpg', selfie: 'p/c.jpg', background: 'p/d.jpg' },
-      references: [{ name: 'Rosa Herrera', phone: '0991112233', relation: 'client' }, { name: 'Jorge Salazar', phone: '0994445566', relation: 'employer' }],
+      firstName: 'Mateo', lastName: 'Guerrero', phone: '0998887766', coverageZoneIds: ['zone-puembo'], yearsExperience: 4, skills: ['Poda'], tools: 'all', transport: 'motorcycle', about: '', consent: true,
+      bankAccount: { bank: 'Produbanco', holderIdType: 'cedula', type: 'ahorros', number: '12345678' },
     };
     await expect(bookings.applyToWork(input)).rejects.toThrow('Elige al menos un sector.');
 

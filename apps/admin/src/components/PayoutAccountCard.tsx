@@ -1,4 +1,4 @@
-import { BANK_ACCOUNT_TYPES, ECUADOR_BANKS, payoutAccountErrors, type BankAccountType, type PayoutAccount, type PayoutAccountField, type PayoutAccountInput } from '@arku/domain';
+import { BANK_ACCOUNT_TYPES, ECUADOR_BANKS, HOLDER_ID_TYPES, payoutAccountErrors, type BankAccountType, type HolderIdType, type PayoutAccount, type PayoutAccountField, type PayoutAccountInput } from '@arku/domain';
 import { space } from '@arku/ui';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -7,7 +7,7 @@ import { useAdmin } from '../services';
 import { Card, Field } from './ui';
 
 const OTHER = 'Otro';
-const EMPTY: PayoutAccountInput = { bank: '', type: 'ahorros', number: '', holderName: '', holderId: '' };
+const EMPTY: PayoutAccountInput = { bank: '', type: 'ahorros', number: '', holderName: '', holderIdType: 'cedula', holderId: '' };
 
 /**
  * Cuenta bancaria del profesional en su ficha (A06). Solo un administrador la cambia; el resto del
@@ -27,7 +27,7 @@ export function PayoutAccountCard({ providerId, firstName, idLast4, onSaved }: {
   }, [admin, providerId]);
 
   const edit = () => {
-    const base = account ? { bank: account.bank, type: account.type, number: account.number, holderName: account.holderName, holderId: account.holderId } : EMPTY;
+    const base = account ? { bank: account.bank, type: account.type, number: account.number, holderName: account.holderName, holderIdType: account.holderIdType ?? 'cedula', holderId: account.holderId } : EMPTY;
     setForm({ ...base, other: !!base.bank && !(ECUADOR_BANKS as readonly string[]).includes(base.bank) });
     setErrors({});
     setError(undefined);
@@ -85,6 +85,14 @@ export function PayoutAccountCard({ providerId, firstName, idLast4, onSaved }: {
             <ChoiceChip key={t} label={BANK_ACCOUNT_TYPES[t]} selected={form.type === t} onPress={() => set('type', t)} />
           ))}
         </View>
+        <AppText variant="Label/14" tone="body">
+          A su
+        </AppText>
+        <View style={styles.chips}>
+          {(Object.keys(HOLDER_ID_TYPES) as HolderIdType[]).map((t) => (
+            <ChoiceChip key={t} label={HOLDER_ID_TYPES[t]} selected={form.holderIdType === t} onPress={() => (set('holderIdType', t), set('holderId', form.holderId.slice(0, t === 'ruc' ? 13 : 10)))} />
+          ))}
+        </View>
         <View style={styles.grid}>
           <View style={styles.cell}>
             <TextField label="Número de cuenta" keyboardType="number-pad" value={form.number} onChangeText={(v) => set('number', v.replace(/[^\d -]/g, '').slice(0, 24))} error={errors.number} />
@@ -93,7 +101,14 @@ export function PayoutAccountCard({ providerId, firstName, idLast4, onSaved }: {
             <TextField label="Titular" placeholder="Como aparece en el banco" autoCapitalize="characters" value={form.holderName} onChangeText={(v) => set('holderName', v.slice(0, 80))} error={errors.holderName} />
           </View>
           <View style={styles.cell}>
-            <TextField label="Cédula del titular" keyboardType="number-pad" value={form.holderId} onChangeText={(v) => set('holderId', v.replace(/\D/g, '').slice(0, 10))} error={errors.holderId} helper={idLast4 ? `Debe ser la de ${firstName}, que termina en ${idLast4}.` : `Debe ser la de ${firstName}.`} />
+            <TextField
+              label={form.holderIdType === 'ruc' ? 'RUC del titular' : 'Cédula del titular'}
+              keyboardType="number-pad"
+              value={form.holderId}
+              onChangeText={(v) => set('holderId', v.replace(/\D/g, '').slice(0, form.holderIdType === 'ruc' ? 13 : 10))}
+              error={errors.holderId ?? errors.holderIdType}
+              helper={`${form.holderIdType === 'ruc' ? 'Su cédula seguida de 001. ' : ''}${idLast4 ? `Debe ser la de ${firstName}, cuya cédula termina en ${idLast4}.` : `Debe ser la de ${firstName}.`}`}
+            />
           </View>
         </View>
         {error ? <StatusBanner tipo="Error" title="No se guardó la cuenta" message={error} /> : null}
@@ -116,7 +131,7 @@ export function PayoutAccountCard({ providerId, firstName, idLast4, onSaved }: {
             <Field label="Tipo" value={BANK_ACCOUNT_TYPES[account.type]} />
             <Field label="Número de cuenta" value={account.number} />
             <Field label="Titular" value={account.holderName} />
-            <Field label="Cédula del titular" value={account.holderId} />
+            <Field label={`${HOLDER_ID_TYPES[account.holderIdType ?? 'cedula']} del titular`} value={account.holderId} />
           </View>
           <AppText variant="Caption/12" tone="secondary">
             Actualizada el {shortDate(account.updatedAt)} por {account.updatedBy.replace(/\.$/, '')}. {firstName} ve en Arku Pro solo el banco y los últimos 4 dígitos.

@@ -205,7 +205,7 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 - Bernardo (2026-12-01): Arku asume la visita de garantía. El cliente no paga y Arku le paga al profesional lo mismo que recibe por ese jardín (su tarifa, sin extras ni propina). En Arku Admin › Pagos aparece como «Visita de garantía (la paga Arku)», lista para transferir al terminar, porque no espera a ningún cobro.
 - **Bitácora del jardín:** cada visita terminada guarda fecha, profesional, fotos de después y una nota opcional del profesional (hasta 300 caracteres, sin teléfonos ni correos). Se ve en el detalle del jardín.
 - **Enlace para quien abre la puerta:** el cliente comparte un enlace con el guardia o quien esté en casa. Se abre en el navegador, sin la app, en una página pública del sitio de Arku Admin (`/visita/<código>`), sin inicio de sesión. Muestra solo nombre e inicial del apellido, si está verificado, los últimos 4 dígitos de la cédula, el vehículo, la franja, el estado y el código de llegada. Nunca teléfonos, dirección completa ni precio. Deja de funcionar cuando la visita termina o se cancela. El dominio está por definir.
-- **Verificación visible:** Arku verifica identidad, antecedentes, referencias, herramientas, vehículo y habilidades. Un profesional solo se marca «Verificado por Arku» con las seis comprobaciones, y el cliente las ve en el perfil.
+- **Verificación visible:** Arku verifica identidad, antecedentes, herramientas, vehículo y habilidades. Un profesional solo se marca «Verificado por Arku» con las cinco comprobaciones, y el cliente las ve en el perfil. (Las referencias se quitaron el 2026-12-02: ver «Postulación sin documentos ni referencias».)
 - **Profesional de confianza:** el cliente puede marcar favoritos. Al reservar, si un favorito o quien ya vino a esa casa está libre, queda preseleccionado; «Arku elige por mí» también los prefiere.
 - **Recordatorio:** al terminar, el cliente puede pedir que le recuerden el próximo mantenimiento en 2, 3 o 4 semanas.
 - **Lluvia:** cliente o profesional pueden proponer otro horario marcando «Es por lluvia». Como todo cambio de horario, no cuesta nada.
@@ -213,9 +213,9 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 ## Postulación a Arku Pro (Bernardo, 2026-12-01)
 
 - Quien aún no trabaja con Arku descarga Arku Pro y toca «Quiero trabajar con Arku» en la bienvenida. No necesita cuenta.
-- La postulación pide nombre, apellido, cédula (validada), celular, sectores, años de experiencia, qué sabe hacer, si tiene herramientas propias, cómo llega a los trabajos y un texto opcional. Debe aceptar que Arku revise antecedentes y llame a referencias.
+- ~~La postulación pide nombre, apellido, cédula (validada), celular, sectores, años de experiencia, qué sabe hacer, si tiene herramientas propias, cómo llega a los trabajos y un texto opcional. Debe aceptar que Arku revise antecedentes y llame a referencias.~~ Reemplazado: ver «Postulación sin documentos ni referencias».
 - El equipo la ve en Arku Admin › Postulaciones: llama, agenda la entrevista (día, hora y si es en la oficina o por videollamada), guarda una nota interna y decide.
-- Al aprobar, Arku crea la cuenta de Arku Pro sin activar, con los datos de la postulación y solo los últimos 4 dígitos de la cédula. Se activa en la ficha del profesional cuando el equipo marca las seis comprobaciones de la verificación presencial.
+- Al aprobar, Arku crea la cuenta de Arku Pro sin activar, con los datos de la postulación y solo los últimos 4 dígitos de la cédula. Se activa en la ficha del profesional cuando el equipo marca las comprobaciones de la verificación presencial (cinco desde el 2026-12-02).
 - Si la persona intenta ingresar antes, Arku Pro le dice en qué va: por llamar, entrevista agendada (con día y hora) o aprobada y pendiente de activación.
 - Bernardo (2026-12-01): quien no siguió puede volver a postular 30 días después. Se le dice en la entrevista y Arku Pro lo avisa en el formulario; si intenta antes, ve desde qué fecha puede. Elegido por Claude: la cédula completa solo la ve el equipo de Arku.
 - En el piloto, la confirmación de la entrevista y el aviso de cuenta activa llegan por SMS.
@@ -226,6 +226,7 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 
 ## Documentos, referencias y cuentas del equipo (Bernardo, 2026-12-01)
 
+- Reemplazado el 2026-12-02 en lo que toca a fotos y referencias: ver «Postulación sin documentos ni referencias».
 - La postulación a Arku Pro pide cuatro fotos: cédula (frente y reverso), una foto de la cara y el certificado de antecedentes penales (se descarga gratis del Ministerio del Interior). Se guardan como claves de almacenamiento privado, nunca como URLs públicas. En la vista previa son dibujos de ejemplo.
 - Pide también dos referencias: nombre, celular y de dónde lo conocen (cliente, jefe o empleador, u otra persona que conoce su trabajo). Celulares distintos entre sí y distintos al de quien postula.
 - En Arku Admin el equipo ve las fotos y marca «Revisé las fotos y coinciden», y por cada referencia marca que la llamó y anota qué dijo. Queda guardado quién lo hizo.
@@ -266,3 +267,16 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 - Extras: el 90/10 va sobre el precio que escribe el profesional.
 - El enlace de la visita para quien recibe al profesional queda como `arku.ec/visita`; el dominio sigue pendiente.
 - Pendiente para más adelante: la landing page, hecha con pantallas reales.
+
+## Postulación sin documentos ni referencias (Bernardo, 2026-12-02)
+
+- La postulación a Arku Pro ya no pide cédula, fotos de la cédula, foto de la cara ni certificado de antecedentes penales. Todo eso se revisa en persona en la entrevista; Arku Pro le dice a quien postula qué llevar (cédula original y certificado de antecedentes).
+- No hay referencias, ni en la postulación ni en la verificación. Arku se guía por las calificaciones que dejan los clientes.
+- Sí pide la cuenta a la que Arku le pagará: el banco (de la lista de los más grandes del país), si la cuenta está a su cédula o a su RUC, si es corriente o de ahorros, y el número de cuenta. Debe estar a su nombre.
+- Elegido por Claude: la postulación no pide el número de cédula o RUC del titular. Al aprobar, el equipo escribe la cédula que vio en la entrevista y confirma que vio el certificado de antecedentes sin registros. Con eso se crea la cuenta de Arku Pro (identidad y antecedentes ya marcados, solo los últimos 4 dígitos de la cédula) y la cuenta bancaria a su nombre, con su cédula o con su RUC (la cédula seguida de 001). Las otras comprobaciones (herramientas, vehículo, habilidades) se marcan en su ficha.
+- Elegido por Claude: la lista de bancos es Banco Pichincha, Banco Guayaquil, Produbanco, Banco del Pacífico, Banco Bolivariano, Banco Internacional, Banco del Austro, BanEcuador, Cooperativa JEP y Cooperativa Jardín Azuayo. En Arku Admin el equipo también puede escribir otro banco.
+
+## Cobros al cliente (Bernardo, 2026-12-02)
+
+- Se cobra a la tarjeta de la reserva cuando el profesional termina el trabajo (jardín y extras aprobados). El aviso de «terminó tu jardín» dice cuánto se cobró y a qué tarjeta.
+- Al calificar, el cliente puede dejar propina. Si la deja, se hace un cobro nuevo y aparte, a la misma tarjeta. El detalle de la reserva muestra los dos cobros con su fecha. En esta versión los cobros son simulados.

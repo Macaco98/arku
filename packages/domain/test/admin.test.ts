@@ -105,7 +105,7 @@ describe('panel de Arku', () => {
   it('da de alta y desactiva profesionales con validaciones', async () => {
     const { admin, book } = await setup();
     const base = { firstName: 'Pedro', lastName: 'Lema', phone: '099 888 7766', bio: '', yearsExperience: 3, coverageZoneIds: ['zone-cumbaya'], workDays: [1, 2, 3], windows: ['manana' as const], verified: true, active: true, verification: [...VERIFICATION_ORDER], idLast4: '1234', vehicle: 'Moto negra' };
-    await expect(admin.saveProvider({ ...base, verification: ['identity', 'tools'] })).rejects.toThrow('seis comprobaciones');
+    await expect(admin.saveProvider({ ...base, verification: ['identity', 'tools'] })).rejects.toThrow('cinco comprobaciones');
     await expect(admin.saveProvider({ ...base, idLast4: '12' })).rejects.toThrow('últimos 4 dígitos');
     await expect(admin.saveProvider({ ...base, phone: '12345' })).rejects.toThrow('10 dígitos');
     await expect(admin.saveProvider({ ...base, coverageZoneIds: [] })).rejects.toThrow('zona');

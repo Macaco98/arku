@@ -1,4 +1,4 @@
-import { formatUSD, MAX_COMMENT_LENGTH, TIP_OPTIONS_CENTS, type Booking, type ProviderProfile } from '@arku/domain';
+import { cardLabel, formatUSD, MAX_COMMENT_LENGTH, TIP_OPTIONS_CENTS, type Booking, type ProviderProfile } from '@arku/domain';
 import { space } from '@arku/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -58,7 +58,7 @@ export default function Calificar() {
     <FooterLayout
       footer={
         <>
-          <PrimaryButton label={tip ? `Enviar y dejar ${formatUSD(tip)}` : 'Enviar calificación'} onPress={send} loading={busy} disabled={!rating} />
+          <PrimaryButton label={tip ? `Enviar y pagar ${formatUSD(tip)} de propina` : 'Enviar calificación'} onPress={send} loading={busy} disabled={!rating} />
           <SecondaryButton tipo="Texto" label="Ahora no" onPress={later} disabled={busy} />
         </>
       }
@@ -90,7 +90,7 @@ export default function Calificar() {
           ¿Quieres dejar propina?
         </AppText>
         <AppText variant="Body/14" tone="secondary">
-          Es opcional y el 100 % es para {name}.
+          Es opcional y el 100 % es para {name}. {booking.payment ? `Se cobra aparte a tu ${cardLabel(booking.payment)}, en un cobro nuevo.` : 'Se cobra aparte, en un cobro nuevo.'}
         </AppText>
         <View style={styles.chips} accessibilityRole="radiogroup">
           <ChoiceChip label="Sin propina" selected={tip === 0} onPress={() => setTip(0)} />
@@ -100,7 +100,7 @@ export default function Calificar() {
         </View>
         {tip ? (
           <AppText variant="Caption/12" tone="secondary">
-            No se hará ningún cobro en esta versión de prueba.
+            En esta versión de prueba el cobro es simulado.
           </AppText>
         ) : null}
       </View>

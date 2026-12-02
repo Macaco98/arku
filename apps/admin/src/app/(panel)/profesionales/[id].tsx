@@ -171,7 +171,7 @@ export default function Profesional() {
           ))}
         </View>
         <AppText variant="Caption/12" tone="secondary">
-          Marca lo que ya revisaste en persona. El cliente ve esta lista en el perfil. Con las seis, puedes marcarlo como verificado.
+          Marca lo que ya revisaste en persona. El cliente ve esta lista en el perfil. Con las cinco, puedes marcarlo como verificado.
         </AppText>
       </Card>
 
@@ -187,7 +187,7 @@ export default function Profesional() {
               selected={form.verified}
               onPress={() =>
                 !form.verified && !VERIFICATION_ORDER.every((c) => form.checks.includes(c))
-                  ? setError('Completa las seis comprobaciones de la verificación presencial antes de marcarlo como verificado.')
+                  ? setError('Completa las cinco comprobaciones de la verificación presencial antes de marcarlo como verificado.')
                   : setForm({ ...form, verified: !form.verified, active: form.verified ? false : form.active })
               }
             />

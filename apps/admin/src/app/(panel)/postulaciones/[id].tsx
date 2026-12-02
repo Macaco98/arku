@@ -1,23 +1,24 @@
 import {
   REAPPLY_DAYS,
-  APPLICATION_DOCUMENTS,
   APPLICATION_STATUS,
   approvalBlockers,
-  DOCUMENT_ORDER,
+  approvalErrors,
+  BANK_ACCOUNT_TYPES,
   ecuadorClock,
+  HOLDER_ID_TYPES,
+  holderIdFor,
   INTERVIEW_PLACES,
   isOpenApplication,
-  REFERENCE_RELATIONS,
   TOOLS_ANSWERS,
   TRANSPORT_ANSWERS,
   type InterviewPlace,
   type ProviderApplication,
 } from '@arku/domain';
-import { color, radius, space } from '@arku/ui';
+import { color, space } from '@arku/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { AppText, Chip, ChoiceChip, ConfirmDialog, DayChip, DemoDocumentPhoto, Icon, LoadingSkeleton, PrimaryButton, SecondaryButton, serviceDay, shortDate, StatusBanner, TextField, Toast } from '@arku/app-ui';
+import { AppText, Chip, ChoiceChip, ConfirmDialog, DayChip, Icon, LoadingSkeleton, PrimaryButton, SecondaryButton, serviceDay, shortDate, StatusBanner, TextField, Toast } from '@arku/app-ui';
 import { ActivityCard } from '../../../components/ActivityList';
 import { Card, Field, Page } from '../../../components/ui';
 import { useAdmin } from '../../../services';
@@ -32,7 +33,10 @@ function nextDays(today: string, count: number) {
   });
 }
 
-/** A10 · Una postulación: datos, documentos, referencias, entrevista, nota interna y decisión. */
+/**
+ * A10 · Una postulación: datos, cuenta para pagarle, entrevista, nota interna y decisión. La cédula y el
+ * certificado de antecedentes se revisan en persona en la entrevista y se confirman al aprobar.
+ */
 export default function Postulacion() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -44,8 +48,10 @@ export default function Postulacion() {
   const [time, setTime] = useState<string>();
   const [place, setPlace] = useState<InterviewPlace>('office');
   const [note, setNote] = useState('');
-  const [busy, setBusy] = useState<'interview' | 'note' | 'approve' | 'decline' | 'documents' | `reference-${number}`>();
-  const [refNotes, setRefNotes] = useState<string[]>([]);
+  const [busy, setBusy] = useState<'interview' | 'note' | 'approve' | 'decline'>();
+  const [cedula, setCedula] = useState('');
+  const [checked, setChecked] = useState(false);
+  const [triedApprove, setTriedApprove] = useState(false);
   const [error, setError] = useState<string>();
   const [toast, setToast] = useState<string>();
   const [asking, setAsking] = useState(false);
@@ -55,7 +61,6 @@ export default function Postulacion() {
       (a) => {
         setApp(a);
         setNote(a.note ?? '');
-        setRefNotes((a.references ?? []).map((r) => r.note ?? ''));
         if (a.interview) {
           setDate(a.interview.date);
           setTime(a.interview.time);
@@ -73,7 +78,9 @@ export default function Postulacion() {
   const open = isOpenApplication(app);
   const blockers = approvalBlockers(app);
   const decide = allowed('decideApplication');
-  const references = app.references ?? [];
+  const bank = app.bankAccount;
+  const approval = { cedula, documentsChecked: checked };
+  const approvalProblems = triedApprove ? approvalErrors(approval) : {};
   const run = async (kind: NonNullable<typeof busy>, action: () => Promise<ProviderApplication | void>, done: string) => {
     setBusy(kind);
     setError(undefined);
@@ -90,10 +97,12 @@ export default function Postulacion() {
   };
 
   const approve = async () => {
+    setTriedApprove(true);
+    if (Object.keys(approvalErrors(approval)).length) return;
     setBusy('approve');
     setError(undefined);
     try {
-      const pro = await admin.approveApplication(app.id);
+      const pro = await admin.approveApplication(app.id, approval);
       router.push(`/profesionales/${pro.id}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo aprobar.');
@@ -117,9 +126,6 @@ export default function Postulacion() {
             <Field label="Celular" value={app.phone.replace(/(\d{3})(\d{3})(\d{4})/, '$1 $2 $3')} />
           </View>
           <View style={styles.cell}>
-            <Field label="Cédula" value={app.cedula} />
-          </View>
-          <View style={styles.cell}>
             <Field label="Sectores" value={app.coverageZoneIds.map((z) => admin.zoneName(z)).join(' y ')} />
           </View>
           <View style={styles.cell}>
@@ -136,105 +142,32 @@ export default function Postulacion() {
         {app.about ? <Field label="Sobre él o ella" value={app.about} /> : null}
       </Card>
 
-      <Card title="Documentos">
-        <AppText variant="Body/14" tone="secondary">
-          Mira que la cara de la foto y la de la cédula sean la misma persona, que el nombre y el número coincidan, y que el certificado no tenga antecedentes.
-        </AppText>
-        <View style={styles.docs}>
-          {DOCUMENT_ORDER.map((d) => {
-            const key = app.documents?.[d];
-            return (
-              <View key={d} style={styles.doc}>
-                <View style={styles.docPhoto}>
-                  {key?.startsWith('demo/doc-') ? (
-                    <DemoDocumentPhoto document={d} />
-                  ) : (
-                    <AppText variant="Caption/12" tone="secondary" style={styles.center}>
-                      {key ? 'Foto privada' : 'Falta la foto'}
-                    </AppText>
-                  )}
-                </View>
-                <AppText variant="Label/14" tone="primary">
-                  {APPLICATION_DOCUMENTS[d].teamLabel ?? APPLICATION_DOCUMENTS[d].label}
-                </AppText>
+      <Card title="Cuenta para pagarle">
+        {bank ? (
+          <>
+            <View style={styles.grid}>
+              <View style={styles.cell}>
+                <Field label="Banco" value={bank.bank} />
               </View>
-            );
-          })}
-        </View>
-        {open ? (
-          <View style={styles.chipRow}>
-            <ChoiceChip
-              multiple
-              label={app.documentsReviewedBy ? `Revisadas por ${app.documentsReviewedBy}` : 'Revisé las fotos y coinciden'}
-              selected={!!app.documentsReviewedBy}
-              onPress={() => run('documents', () => admin.setDocumentsReviewed(app.id, !app.documentsReviewedBy), app.documentsReviewedBy ? 'Revisión quitada.' : 'Fotos revisadas.')}
-            />
-          </View>
-        ) : app.documentsReviewedBy ? (
-          <AppText variant="Caption/12" tone="secondary">
-            Revisadas por {app.documentsReviewedBy}.
-          </AppText>
-        ) : null}
-      </Card>
-
-      <Card title="Referencias">
-        {references.length ? (
-          references.map((r, i) => (
-            <View key={i} style={[styles.reference, i > 0 && styles.referenceLine]}>
-              <View style={styles.referenceHead}>
-                <View style={styles.flex}>
-                  <AppText variant="Body/16 Strong" tone="primary">
-                    {r.name}
-                  </AppText>
-                  <AppText variant="Caption/12" tone="secondary">
-                    {r.phone.replace(/(\d{3})(\d{3})(\d{4})/, '$1 $2 $3')} · {REFERENCE_RELATIONS[r.relation]}
-                  </AppText>
-                </View>
-                {r.called ? (
-                  <View style={styles.called}>
-                    <Icon name="check" size={16} color={color['text/success']} />
-                    <AppText variant="Caption/12" tone="success">
-                      Llamada{r.calledBy ? ` por ${r.calledBy}` : ''}
-                      {r.calledAt ? `, ${shortDate(r.calledAt)}` : ''}
-                    </AppText>
-                  </View>
-                ) : (
-                  <Chip label="Por llamar" tone="acento" />
-                )}
+              <View style={styles.cell}>
+                <Field label="Tipo de cuenta" value={BANK_ACCOUNT_TYPES[bank.type]} />
               </View>
-              {open ? (
-                <>
-                  <TextField
-                    label="Qué dijo"
-                    value={refNotes[i] ?? ''}
-                    onChangeText={(v) => setRefNotes((n) => Object.assign([...n], { [i]: v }))}
-                    multiline
-                    maxLength={300}
-                    placeholder="Por ejemplo: trabajó en su casa dos años, puntual y cuidadoso."
-                  />
-                  <View style={styles.actions}>
-                    <View style={styles.button}>
-                      <SecondaryButton
-                        label={busy === `reference-${i}` ? 'Guardando…' : r.called ? 'Guardar lo que dijo' : 'Ya la llamé'}
-                        disabled={!!busy}
-                        onPress={() => run(`reference-${i}`, () => admin.saveReference(app.id, i, { called: true, note: refNotes[i] }), 'Referencia guardada.')}
-                      />
-                    </View>
-                    {r.called ? (
-                      <SecondaryButton tipo="Texto" label="Aún no la llamé" disabled={!!busy} onPress={() => run(`reference-${i}`, () => admin.saveReference(app.id, i, { called: false, note: refNotes[i] }), 'Referencia marcada por llamar.')} />
-                    ) : null}
-                  </View>
-                </>
-              ) : r.note ? (
-                <AppText variant="Body/14" tone="body">
-                  {r.note}
-                </AppText>
-              ) : null}
+              <View style={styles.cell}>
+                <Field label="Número de cuenta" value={bank.number} />
+              </View>
+              <View style={styles.cell}>
+                <Field label="A su" value={HOLDER_ID_TYPES[bank.holderIdType]} />
+              </View>
             </View>
-          ))
+            <AppText variant="Caption/12" tone="secondary">
+              {open
+                ? `Al aprobarlo se guarda a nombre de ${app.firstName} ${app.lastName}, con ${bank.holderIdType === 'ruc' ? 'su RUC (la cédula que veas en la entrevista seguida de 001)' : 'la cédula que veas en la entrevista'}.`
+                : 'Quedó guardada en su ficha, en Pagos.'}
+            </AppText>
+          </>
         ) : (
           <AppText variant="Body/14" tone="secondary">
-            Postuló antes de que pidiéramos referencias. Pídele dos en la entrevista.
+            Postuló antes de que pidiéramos la cuenta. Pídesela en la entrevista y agrégala en su ficha después de aprobarlo.
           </AppText>
         )}
       </Card>
@@ -295,7 +228,7 @@ export default function Postulacion() {
       {open ? (
         <Card title="Decisión">
           <AppText variant="Body/14" tone="secondary">
-            Al aprobar, creamos su cuenta de Arku Pro sin activar. En su ficha completas las seis comprobaciones de la verificación presencial y lo activas.
+            En la entrevista, revisa su cédula original y su certificado de antecedentes penales. Al aprobar, creamos su cuenta de Arku Pro sin activar, con identidad y antecedentes ya verificados{bank ? ' y su cuenta para pagarle' : ''}. En su ficha completas herramientas, vehículo y habilidades, y lo activas.
           </AppText>
           {blockers.length ? (
             <View style={styles.blockers}>
@@ -310,6 +243,27 @@ export default function Postulacion() {
                   </AppText>
                 </View>
               ))}
+            </View>
+          ) : null}
+          {decide && !blockers.length ? (
+            <View style={styles.approval}>
+              <TextField
+                label="Cédula que viste en la entrevista"
+                value={cedula}
+                onChangeText={(v) => setCedula(v.replace(/\D/g, '').slice(0, 10))}
+                keyboardType="number-pad"
+                maxLength={10}
+                error={approvalProblems.cedula}
+                helper={bank?.holderIdType === 'ruc' && cedula.length === 10 ? `Su RUC queda como ${holderIdFor(cedula, 'ruc')}.` : 'Se guardan solo los 4 últimos dígitos en su ficha, para quien abre la puerta.'}
+              />
+              <View style={styles.chipRow}>
+                <ChoiceChip multiple label="Vi su cédula original y su certificado de antecedentes, sin registros" selected={checked} onPress={() => setChecked((c) => !c)} />
+              </View>
+              {approvalProblems.documentsChecked ? (
+                <AppText variant="Caption/12" tone="danger">
+                  {approvalProblems.documentsChecked}
+                </AppText>
+              ) : null}
             </View>
           ) : null}
           {decide ? (
@@ -372,14 +326,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, alignItems: 'center' },
   button: { minWidth: 240, alignSelf: 'flex-start' },
   flex: { flex: 1 },
-  center: { textAlign: 'center', padding: space.sm },
-  docs: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
-  doc: { flexGrow: 1, flexBasis: 160, maxWidth: 240, gap: space.xs },
-  docPhoto: { height: 120, borderRadius: radius.md, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: color['bg/subtle'] },
-  reference: { gap: space.md },
-  referenceLine: { paddingTop: space.lg, borderTopWidth: 1, borderTopColor: color['border/default'] },
-  referenceHead: { flexDirection: 'row', alignItems: 'center', gap: space.md, flexWrap: 'wrap' },
-  called: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  approval: { gap: space.md, maxWidth: 480 },
   blockers: { gap: space.sm },
   blocker: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
 });

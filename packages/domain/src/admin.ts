@@ -16,7 +16,7 @@ import {
   type ServiceWindow,
 } from './booking';
 import type { BookingRepositories, BookingService } from './booking-service';
-import { approvalBlockers, INTERVIEW_PLACES, isOpenApplication, MAX_APPLICATION_NOTE, REFERENCES_REQUIRED, type Interview, type ProviderApplication } from './applications';
+import { approvalBlockers, approvalErrors, INTERVIEW_PLACES, isOpenApplication, MAX_APPLICATION_NOTE, type ApprovalInput, type Interview, type ProviderApplication } from './applications';
 import { assertCan, PermissionError, emailError, memberName, normalizeEmail, TEAM_ROLES, type TeamAuthService, type TeamMember, type TeamRole } from './team';
 import { FIXTURE_COVERAGE_ZONES } from './coverage';
 import { clientPriceFromProvider } from './booking';
@@ -24,9 +24,12 @@ import { providerQuality, weeklyReport } from './reports';
 import { FIXED_SIZE_BANDS, loadSettings, providerTariffErrors, zonesWithStatus, type FixedSizeBand, type ServiceSettings } from './settings';
 import { filterActivity, MAX_ACTIVITY_DETAIL, type ActivityArea, type ActivityEntry, type ActivityFilter, type ActivityTargetKind } from './activity';
 import { formatUSD } from './money';
+import { providerCalendar, shortDayLabel, zoneCalendar, type ProviderCalendarRow, type ZoneCalendarRow } from './calendar';
+import { searchAdmin, type SearchGroup } from './search';
 import {
   accountLabel,
   chargeStatus,
+  holderIdFor,
   payoutAccountErrors,
   payoutReferenceError,
   type PayoutAccount,
@@ -461,7 +464,7 @@ export class AdminService {
     const all = await this.deps.bookingRepos.providers.list();
     if (all.some((p) => p.phone === phone && p.id !== input.id)) throw new Error('Ya hay un profesional con ese celular.');
     const verification = VERIFICATION_ORDER.filter((c) => input.verification?.includes(c));
-    if (input.verified && !isFullyVerified({ verification })) throw new Error('Para marcarlo verificado, completa las seis comprobaciones.');
+    if (input.verified && !isFullyVerified({ verification })) throw new Error('Para marcarlo verificado, completa las cinco comprobaciones.');
     const idLast4 = (input.idLast4 ?? '').trim();
     if (idLast4 && !/^\d{4}$/.test(idLast4)) throw new Error('Escribe solo los últimos 4 dígitos de la cédula.');
     const vehicle = (input.vehicle ?? '').trim().slice(0, 60);
@@ -539,14 +542,19 @@ export class AdminService {
   }
 
   /**
-   * Después de la entrevista: crea su cuenta de Arku Pro con los datos de la postulación. Queda sin
-   * activar hasta que el equipo complete las seis comprobaciones en su ficha y lo active.
+   * Después de la entrevista: el equipo escribe la cédula que vio y confirma que revisó el certificado
+   * de antecedentes. Se crea su cuenta de Arku Pro con identidad y antecedentes ya marcados, y la cuenta
+   * bancaria de la postulación con esa cédula (o su RUC). Queda sin activar hasta que el equipo complete
+   * las demás comprobaciones en su ficha y lo active.
    */
-  async approveApplication(id: string): Promise<Provider> {
+  async approveApplication(id: string, input: ApprovalInput): Promise<Provider> {
     assertCan(this.deps.actor, 'decideApplication');
     const application = await this.openApplication(id);
     const blockers = approvalBlockers(application);
     if (blockers.length) throw new Error(`Antes de aprobar: ${blockers.join(' ')}`);
+    const problem = Object.values(approvalErrors(input))[0];
+    if (problem) throw new Error(problem);
+    const cedula = input.cedula.replace(/\D/g, '');
     const provider = await this.persistProvider({
       firstName: application.firstName,
       lastName: application.lastName,
@@ -558,11 +566,26 @@ export class AdminService {
       windows: ['manana', 'tarde'],
       verified: false,
       active: false,
-      idLast4: application.cedula.slice(-4),
+      verification: ['identity', 'background'],
+      idLast4: cedula.slice(-4),
     });
     const saved = await this.deps.bookingRepos.providers.save({ ...provider, skills: application.skills });
+    const bank = application.bankAccount;
+    if (bank) {
+      await this.deps.bookingRepos.payoutAccounts.save({
+        id: saved.id,
+        bank: bank.bank,
+        type: bank.type,
+        number: bank.number.replace(/[\s-]/g, ''),
+        holderName: `${application.firstName} ${application.lastName}`.trim().replace(/\s+/g, ' ').toUpperCase(),
+        holderIdType: bank.holderIdType,
+        holderId: holderIdFor(cedula, bank.holderIdType),
+        updatedAt: this.deps.now().toISOString(),
+        updatedBy: this.actorName,
+      });
+    }
     await this.deps.bookingRepos.applications.save({ ...application, status: 'approved', providerId: saved.id, decidedBy: this.actorName, updatedAt: this.deps.now().toISOString() });
-    await this.log('applications', `Aprobó la postulación de ${application.firstName} ${application.lastName}`, { kind: 'application', id }, 'Se creó su cuenta de Arku Pro, sin activar.');
+    await this.log('applications', `Aprobó la postulación de ${application.firstName} ${application.lastName}`, { kind: 'application', id }, `Revisó su cédula y sus antecedentes en la entrevista. Se creó su cuenta de Arku Pro, sin activar${bank ? `, con su cuenta en ${bank.bank} •••• ${bank.number.replace(/[\s-]/g, '').slice(-4)}` : ''}.`);
     return saved;
   }
 
@@ -571,33 +594,6 @@ export class AdminService {
     const application = await this.openApplication(id);
     const saved = await this.deps.bookingRepos.applications.save({ ...application, status: 'declined', decidedBy: this.actorName, updatedAt: this.deps.now().toISOString() });
     await this.log('applications', `No siguió con la postulación de ${application.firstName} ${application.lastName}`, { kind: 'application', id });
-    return saved;
-  }
-
-  /** Marca que el equipo miró las fotos de la cédula, la cara y el certificado, y coinciden. */
-  async setDocumentsReviewed(id: string, reviewed: boolean): Promise<ProviderApplication> {
-    const application = await this.openApplication(id);
-    if (reviewed && approvalBlockers({ ...application, documentsReviewedBy: 'x' }).some((b) => b.startsWith('Faltan fotos'))) throw new Error('Faltan fotos de documentos.');
-    const saved = await this.deps.bookingRepos.applications.save({ ...application, documentsReviewedBy: reviewed ? this.actorName : undefined, updatedAt: this.deps.now().toISOString() });
-    await this.log('applications', `${reviewed ? 'Revisó' : 'Desmarcó la revisión de'} los documentos de ${application.firstName} ${application.lastName}`, { kind: 'application', id });
-    return saved;
-  }
-
-  /** Resultado de la llamada a una referencia. */
-  async saveReference(id: string, index: number, result: { called: boolean; note?: string }): Promise<ProviderApplication> {
-    const application = await this.openApplication(id);
-    const references = [...(application.references ?? [])];
-    const ref = references[index];
-    if (!ref || index >= REFERENCES_REQUIRED) throw new NotFoundError('Referencia');
-    references[index] = {
-      ...ref,
-      called: result.called,
-      note: (result.note ?? '').trim().slice(0, MAX_APPLICATION_NOTE) || undefined,
-      calledBy: result.called ? this.actorName : undefined,
-      calledAt: result.called ? this.deps.now().toISOString() : undefined,
-    };
-    const saved = await this.deps.bookingRepos.applications.save({ ...application, references, updatedAt: this.deps.now().toISOString() });
-    await this.log('applications', `${result.called ? 'Llamó a' : 'Desmarcó la llamada a'} ${ref.name}, referencia de ${application.firstName} ${application.lastName}`, { kind: 'application', id }, references[index]!.note);
     return saved;
   }
 
@@ -704,6 +700,7 @@ export class AdminService {
       type: input.type,
       number: input.number.replace(/[\s-]/g, ''),
       holderName: input.holderName.trim().replace(/\s+/g, ' ').toUpperCase(),
+      holderIdType: input.holderIdType,
       holderId: input.holderId.replace(/\D/g, ''),
       updatedAt: this.deps.now().toISOString(),
       updatedBy: this.actorName,
@@ -818,6 +815,27 @@ export class AdminService {
     if (!customer) throw new NotFoundError('Cliente');
     const [addresses, gardens, rows] = await Promise.all([this.deps.gardens.addresses.list({ customerId }), this.deps.gardens.gardens.list({ customerId }), this.listBookings()]);
     return { customer, addresses, gardens, bookings: rows.filter((r) => r.booking.customerId === customerId) };
+  }
+
+  // ── Calendario y búsqueda rápida ──
+
+  /** Semana desde `start` (hoy si no se da), por profesional y por zona. */
+  async calendar(start?: string): Promise<{ start: string; providers: ProviderCalendarRow[]; zones: ZoneCalendarRow[] }> {
+    const day = start ?? ecuadorClock(this.deps.now()).date;
+    const [providers, bookings] = await Promise.all([this.deps.bookingRepos.providers.list(), this.deps.bookings.listAllBookings()]);
+    return { start: day, providers: providerCalendar(providers, bookings, day), zones: zoneCalendar(this.zones, providers, bookings, day) };
+  }
+
+  /** Búsqueda rápida en reservas, profesionales, clientes y postulaciones. */
+  async search(query: string): Promise<SearchGroup[]> {
+    const [rows, providers, customers, applications] = await Promise.all([this.listBookings(), this.deps.bookingRepos.providers.list(), this.deps.gardens.customers.list(), this.deps.bookingRepos.applications.list()]);
+    return searchAdmin(query, {
+      bookings: rows.map((r) => ({ ...r, when: `${shortDayLabel(r.booking.date)} · ${r.booking.window === 'manana' ? 'mañana' : 'tarde'}` })),
+      providers,
+      customers,
+      applications,
+      zoneName: (id) => this.zoneName(id),
+    });
   }
 
   // ── Problemas reportados ──

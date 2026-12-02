@@ -1,9 +1,9 @@
-import { canCancel, cardLabel, etaMinutesLeft, formatUSD, guaranteeEndsAt, ISSUE_CATEGORIES, isUnderGuarantee, needsPriceAgreement, REDO_PREFERENCES, REMINDER_WEEKS, pendingExtra, rescheduleProposalsLeft, routeProgress, totalPaidCents, type Booking, type ProviderProfile, type Review } from '@arku/domain';
+import { canCancel, cardLabel, etaMinutesLeft, formatUSD, guaranteeEndsAt, ISSUE_CATEGORIES, isUnderGuarantee, needsPriceAgreement, REDO_PREFERENCES, REMINDER_WEEKS, pendingExtra, rescheduleProposalsLeft, routeProgress, totalPaidCents, type Booking, type CustomerCharge, type ProviderProfile, type Review } from '@arku/domain';
 import { color, elevation, radius, space } from '@arku/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Share, StyleSheet, View } from 'react-native';
-import { AppText, ArrivalCode, bookingStatus, Chip, ChoiceChip, ConfirmDialog, dayMonth, EmptyState, ExtraCard, FooterLayout, Icon, type IconName, LoadingSkeleton, countdown, PriceProposalCard, PrimaryButton, ProviderCard, providerName, RescheduleCard, ReviewCard, SecondaryButton, StatusBanner, StatusTimeline, TrackingMap, whenLabel } from '@arku/app-ui';
+import { AppText, ArrivalCode, bookingStatus, Chip, ChoiceChip, ConfirmDialog, dayMonth, EmptyState, ExtraCard, FooterLayout, Icon, type IconName, LoadingSkeleton, countdown, PriceProposalCard, PrimaryButton, ProviderCard, providerName, RescheduleCard, ReviewCard, SecondaryButton, shortDate, StatusBanner, StatusTimeline, TrackingMap, whenLabel } from '@arku/app-ui';
 import { BeforeAfter } from '../../../components/BeforeAfter';
 import { useCustomer, useServices } from '../../../services';
 import { setRebookProvider } from '../../../services/reserva';
@@ -36,6 +36,7 @@ export default function Reserva() {
   const [calling, setCalling] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [review, setReview] = useState<Review>();
+  const [charges, setCharges] = useState<CustomerCharge[]>([]);
   const [sharedLink, setSharedLink] = useState<string>();
 
   const show = useCallback(
@@ -43,6 +44,7 @@ export default function Reserva() {
       setBooking(b);
       setPro(b.providerId ? await bookings.getProvider(customer.id, b.providerId, b.addressId) : undefined);
       setReview(b.reviewId ? await bookings.getReview(customer.id, b.id).catch(() => undefined) : undefined);
+      setCharges(b.status === 'completed' ? await bookings.bookingCharges(customer.id, b.id).catch(() => []) : []);
       const declined = b.status === 'reassignment_pending' ? (b.lastProviderId ?? (b.mode === 'chosen' ? b.declinedProviderIds.at(-1) : undefined)) : undefined;
       setLastDeclined(declined ? (await bookings.getProvider(customer.id, declined).catch(() => undefined))?.provider.firstName : undefined);
       setStatus('ready');
@@ -424,8 +426,19 @@ export default function Reserva() {
         {approved.map((e) => (
           <Detail key={e.id} icon="sparkle" title={`${e.description} · +${formatUSD(e.priceCents)}`} detail="Extra que aprobaste." />
         ))}
-        {booking.tipCents ? <Detail icon="star" title={`Propina · +${formatUSD(booking.tipCents)}`} detail={`100 % para ${name}.`} /> : null}
-        {booking.payment ? <Detail icon="card" title={`Pagas con ${cardLabel(booking.payment)}`} detail="Se cobra cuando el profesional termine el trabajo." /> : null}
+        {booking.tipCents && !charges.some((c) => c.part === 'tip') ? <Detail icon="star" title={`Propina · +${formatUSD(booking.tipCents)}`} detail={`100 % para ${name}.`} /> : null}
+        {booking.payment && charges.length ? (
+          charges.map((c) => (
+            <Detail
+              key={c.part}
+              icon={c.part === 'tip' ? 'star' : 'card'}
+              title={`${c.part === 'tip' ? 'Propina, cobro aparte' : 'Cobro del servicio'} · ${formatUSD(c.cents)}`}
+              detail={`${shortDate(c.chargedAt)}, a tu ${cardLabel(booking.payment!)}. ${c.part === 'tip' ? `Cuando calificaste. 100 % para ${name}.` : `Cuando ${name} terminó.`}`}
+            />
+          ))
+        ) : booking.payment ? (
+          <Detail icon="card" title={`Pagas con ${cardLabel(booking.payment)}`} detail="Se cobra cuando el profesional termine el trabajo. Si dejas propina al calificar, se cobra aparte." />
+        ) : null}
         {booking.redoOf ? (
           <Detail icon="shield" title="Sin costo · garantía de Arku" detail="Esta visita arregla lo que no quedó bien. No se cobra nada." last />
         ) : (
@@ -433,7 +446,7 @@ export default function Reserva() {
           icon="shield"
           title={approved.length || booking.tipCents ? `${formatUSD(totalPaidCents(booking))} · total` : xlPending ? `${formatUSD(booking.priceCents)} · precio de referencia` : `${formatUSD(booking.priceCents)} · precio ${booking.priceAgreement?.status === 'accepted' ? 'acordado' : 'garantizado'}`}
           detail={`${approved.length || booking.tipCents ? `Precio garantizado ${formatUSD(booking.priceCents)}${approved.length ? ' más extras aprobados' : ''}${booking.tipCents ? ' más propina' : ''}. ` : ''}${
-            booking.isDemoPrice ? 'Precios de demostración. No se hizo ningún cobro.' : 'No se hizo ningún cobro todavía.'
+            charges.length ? 'En esta versión de prueba los cobros son simulados.' : booking.isDemoPrice ? 'Precios de demostración. No se hizo ningún cobro.' : 'No se hizo ningún cobro todavía.'
           }`}
           last
         />
