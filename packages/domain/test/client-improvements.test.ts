@@ -58,3 +58,32 @@ describe('avísame cuando lleguen', () => {
     await expect(svc.joinWaitlist('c3', '   ', point)).rejects.toThrow('Escribe la dirección');
   });
 });
+
+describe('¿algo más para esta visita?', () => {
+  it('guarda solo opciones conocidas y oculta teléfonos en la nota', async () => {
+    const { normalizeExtraWish } = await import('../src');
+    expect(normalizeExtraWish({ items: [], note: '  ' })).toBeUndefined();
+    expect(normalizeExtraWish({ items: ['Recoger hojas', 'Cortar setos', 'Cortar setos'] })).toEqual({ items: ['Cortar setos', 'Recoger hojas'] });
+    expect(normalizeExtraWish({ items: [], note: 'Llámame al 099 123 4567' })?.note).toBe('Llámame al [número oculto]');
+    expect(() => normalizeExtraWish({ items: ['Talar el árbol'] })).toThrow('opciones');
+  });
+});
+
+describe('consejos de temporada', () => {
+  it('cambian con las lluvias de la sierra', async () => {
+    const { seasonTip } = await import('../src');
+    expect(seasonTip('2026-07-15').id).toBe('verano');
+    expect(seasonTip('2026-10-01').id).toBe('inicio-lluvias');
+    expect(seasonTip('2026-12-02').id).toBe('lluvias-suaves');
+    expect(seasonTip('2027-01-20').id).toBe('lluvias-suaves');
+    expect(seasonTip('2027-04-10').id).toBe('lluvias-fuertes');
+  });
+});
+
+describe('importes cortos', () => {
+  it('quita ,00 solo en dólares enteros', async () => {
+    const { formatUSDShort } = await import('../src');
+    expect(formatUSDShort(4500)).toBe('$45');
+    expect(formatUSDShort(4550)).toBe('$45,50');
+  });
+});

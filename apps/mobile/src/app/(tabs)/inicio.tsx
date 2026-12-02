@@ -1,8 +1,8 @@
-import { isOpenBooking, lastRepeatableVisit, needsRating } from '@arku/domain';
+import { ecuadorClock, isOpenBooking, lastRepeatableVisit, needsRating, seasonTip } from '@arku/domain';
 import { color, elevation, radius, space } from '@arku/ui';
 import { useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { AppText, BookingCard, Chip, EmptyState, Icon, LoadingSkeleton, PrimaryButton, ProviderAvatar, RatingPrompt, RatingStars, RepeatVisitCard, StatusBanner } from '@arku/app-ui';
+import { AppText, BookingCard, Chip, EmptyState, Icon, LoadingSkeleton, PrimaryButton, ProviderAvatar, RatingPrompt, RatingStars, RepeatVisitCard, SeasonTipCard, StatusBanner } from '@arku/app-ui';
 import { GardenCard } from '../../components/GardenCard';
 import { useCustomer, useServices } from '../../services';
 import { useBookingList } from '../../services/useBookingList';
@@ -158,6 +158,8 @@ export default function Inicio() {
           ))}
         </View>
       ) : null}
+
+      {hasGardens ? <SeasonTipCard tip={seasonTip(ecuadorClock(new Date()).date)} /> : null}
 
       {myProviders.length ? (
         <>

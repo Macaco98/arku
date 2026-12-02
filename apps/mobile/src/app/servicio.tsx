@@ -1,4 +1,4 @@
-import { formatUSD, GUARANTEE_DAYS, zoneNames } from '@arku/domain';
+import { formatUSDShort, GUARANTEE_DAYS, zoneNames } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
@@ -25,7 +25,7 @@ export default function Servicio() {
       <View style={styles.price}>
         <Chip label="Precio garantizado" tone="marca" />
         <AppText variant="Heading/24" tone="on-brand" accessibilityRole="header">
-          Desde {formatUSD(from)} por visita
+          Desde {formatUSDShort(from)} por visita
         </AppText>
         <AppText variant="Body/14" tone="on-brand" style={styles.soft}>
           Tu precio depende del tamaño de tu jardín y es el mismo con cualquier profesional. Lo ves al registrar tu jardín, antes de reservar.

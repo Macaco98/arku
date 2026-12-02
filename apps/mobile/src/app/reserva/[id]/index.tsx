@@ -1,4 +1,4 @@
-import { canCancel, canRepeatVisit, cardLabel, etaMinutesLeft, formatUSD, guaranteeEndsAt, ISSUE_CATEGORIES, isUnderGuarantee, needsPriceAgreement, REDO_PREFERENCES, REMINDER_WEEKS, pendingExtra, rescheduleProposalsLeft, routeProgress, totalPaidCents, type Booking, type CustomerCharge, type ProviderProfile, type Review } from '@arku/domain';
+import { canCancel, canRepeatVisit, cardLabel, extraWishLabel, etaMinutesLeft, formatUSD, guaranteeEndsAt, ISSUE_CATEGORIES, isUnderGuarantee, needsPriceAgreement, REDO_PREFERENCES, REMINDER_WEEKS, pendingExtra, rescheduleProposalsLeft, routeProgress, totalPaidCents, type Booking, type CustomerCharge, type ProviderProfile, type Review } from '@arku/domain';
 import { color, elevation, radius, space } from '@arku/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -435,6 +435,7 @@ export default function Reserva() {
       <View style={styles.card}>
         <Detail icon="leaf" title={booking.snapshot.gardenName} detail={booking.snapshot.addressLine} />
         <Detail icon="calendar" title={whenLabel(booking)} detail="El profesional llega dentro de esa franja." />
+        {booking.extraWish ? <Detail icon="note" title={`Pediste además: ${extraWishLabel(booking.extraWish)}`} detail="Si es un extra, el profesional te dice cuánto cuesta y solo se hace si lo apruebas." /> : null}
         {approved.map((e) => (
           <Detail key={e.id} icon="sparkle" title={`${e.description} · +${formatUSD(e.priceCents)}`} detail="Extra que aprobaste." />
         ))}

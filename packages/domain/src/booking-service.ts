@@ -68,6 +68,8 @@ import {
   type RedoPreference,
   type VisitPass,
   withOfferEvent,
+  normalizeExtraWish,
+  type ExtraWish,
 } from './booking';
 import { NotFoundError } from './garden-service';
 import { applicationErrors, INTERVIEW_PLACES, isOpenApplication, MAX_APPLICATION_ABOUT, REAPPLY_DAYS, type ApplicationInput, type ProviderApplication } from './applications';
@@ -200,6 +202,8 @@ export interface CreateBookingInput {
   providerId?: string;
   /** Tarjeta con que paga; si falta, la principal. */
   cardId?: string;
+  /** «¿Algo más para esta visita?» (opcional). */
+  extraWish?: ExtraWish;
 }
 
 export class NoProvidersError extends Error {
@@ -369,6 +373,7 @@ export class BookingService {
     if (existing) throw new Error('Esta cotización ya tiene una reserva en curso.');
     if (input.mode === 'chosen' && !input.providerId) throw new Error('Elige un profesional o deja que Arku elija.');
     const payment = this.deps.payments ? await this.deps.payments.cardForBooking(customerId, input.cardId) : undefined;
+    const extraWish = normalizeExtraWish(input.extraWish);
 
     const booking: Booking = {
       id: this.deps.newId(),
@@ -388,6 +393,7 @@ export class BookingService {
       status: 'awaiting_acceptance',
       createdAt: now.toISOString(),
       payment,
+      ...(extraWish ? { extraWish } : {}),
     };
     const providerId = await this.pickProvider(customerId, address, booking, input.mode === 'chosen' ? input.providerId : undefined);
     return this.offerTo({ ...booking, providerId, offerExpiresAt: offerExpiry(now) });

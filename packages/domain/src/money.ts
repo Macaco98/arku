@@ -16,6 +16,11 @@ export function formatUSD(cents: Cents): string {
   return `$${dollars},${rest}`;
 }
 
+/** Sin centavos cuando son dólares enteros, para titulares: 4500 → "$45"; 4550 → "$45,50". */
+export function formatUSDShort(cents: Cents): string {
+  return formatUSD(cents).replace(/,00$/, '');
+}
+
 /** Lee un importe escrito por una persona ("120", "120,50", "$1.200,00") y lo pasa a centavos; undefined si no es válido. */
 export function parseUSD(text: string): Cents | undefined {
   const clean = text.replace(/[$\s]/g, '');

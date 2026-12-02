@@ -3,7 +3,7 @@ import { color, elevation, radius, space } from '@arku/ui';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { AppText, Chip, Icon, type IconName, InfoList, LoadingSkeleton, PaymentMethodCard, PrimaryButton, ProviderAvatar, providerName, RatingStars, serviceDay, StatusBanner, StepLayout } from '@arku/app-ui';
+import { AppText, Chip, ExtraWishPicker, Icon, type IconName, InfoList, LoadingSkeleton, PaymentMethodCard, PrimaryButton, ProviderAvatar, providerName, RatingStars, serviceDay, StatusBanner, StepLayout } from '@arku/app-ui';
 import { sizeLabel } from '../../components/GardenCard';
 import { useCustomer, useServices } from '../../services';
 import { INCLUYE } from '../../services/alcance';
@@ -14,7 +14,7 @@ export default function Resumen() {
   const router = useRouter();
   const customer = useCustomer();
   const { bookings, gardens, payments } = useServices();
-  const { draft } = useReserva();
+  const { draft, update } = useReserva();
   const [quote, setQuote] = useState<Quote>();
   const [pro, setPro] = useState<ProviderProfile>();
   const [busy, setBusy] = useState(false);
@@ -52,6 +52,7 @@ export default function Resumen() {
         mode: draft.mode,
         providerId: draft.mode === 'chosen' ? draft.providerId : undefined,
         cardId: card?.id,
+        extraWish: draft.extraWish,
       });
       router.replace({ pathname: '/reserva/[id]', params: { id: booking.id } });
     } catch (e) {
@@ -155,6 +156,8 @@ export default function Resumen() {
           ) : null}
 
           <InfoList sections={[{ title: 'Qué incluye', kind: 'check', items: INCLUYE }]} />
+
+          <ExtraWishPicker value={draft.extraWish ?? { items: [] }} onChange={(extraWish) => update({ extraWish })} />
 
           <View style={styles.policies}>
             <Policy icon="check" text="Cancelar es gratis." />

@@ -280,3 +280,17 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 
 - Se cobra a la tarjeta de la reserva cuando el profesional termina el trabajo (jardín y extras aprobados). El aviso de «terminó tu jardín» dice cuánto se cobró y a qué tarjeta.
 - Al calificar, el cliente puede dejar propina. Si la deja, se hace un cobro nuevo y aparte, a la misma tarjeta. El detalle de la reserva muestra los dos cobros con su fecha. En esta versión los cobros son simulados.
+
+## Mejoras de la app de clientes, tanda 1 (Bernardo, 2026-12-01)
+
+Del benchmark de la app de clientes (doc «Arku clientes: benchmark y mejoras priorizadas»), Bernardo aprobó construir toda la tanda 1:
+
+- **Reservas** es una pestaña (Inicio · Mis jardines · Reservas · Perfil).
+- **Repetir esta visita:** mismo jardín, mismo profesional y misma tarjeta; el cliente solo elige el día. Se ofrece la última visita terminada que no fue de garantía (Inicio, Reservas y detalle).
+- Con precio al instante, «Sí, sigue igual» pasa directo a elegir el día; el precio se muestra en ese paso y en el resumen.
+- **Bienvenida:** solo «Desde $45 por visita» (el precio al cliente del tamaño más barato, sigue a Precios y zonas), no el precio por tamaño. «Ver qué incluye» se abre sin cuenta.
+- **Soporte por WhatsApp:** por ahora el número de Bernardo (099 460 6189) hasta que Arku tenga el suyo; se cambia con `EXPO_PUBLIC_SUPPORT_WHATSAPP`.
+- **Avísame cuando lleguen:** con una dirección fuera de cobertura el cliente deja la dirección; Arku Admin › Precios y zonas muestra los pedidos.
+- **¿Algo más para esta visita?** (setos, deshierbe, hojas, macetas y una nota): no cambia el precio; el profesional lo ve en la oferta y en el trabajo, y si es un extra lo propone con su precio como siempre.
+- **Consejos de temporada** en Inicio (verano de junio a septiembre, lluvias de octubre a mayo).
+- Pendiente: estudio de mercado de cuánto cobra un jardinero en Ecuador por tamaño de jardín.

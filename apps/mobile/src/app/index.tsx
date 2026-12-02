@@ -1,4 +1,4 @@
-import { formatUSD, zoneNames } from '@arku/domain';
+import { formatUSDShort, zoneNames } from '@arku/domain';
 import { color, space } from '@arku/ui';
 import { Redirect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -34,7 +34,7 @@ export default function Bienvenida() {
       <View style={styles.bottom}>
         <View style={styles.copy}>
           <View style={styles.chip}>
-            <Chip label={`Desde ${formatUSD(from)} por visita`} tone="acento" icon="shield" />
+            <Chip label={`Desde ${formatUSDShort(from)} por visita`} tone="acento" icon="shield" />
           </View>
           <AppText variant="Heading/24" tone="on-brand" accessibilityRole="header">
             Cuidamos tu jardín en {zoneNames()}
