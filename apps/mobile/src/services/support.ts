@@ -17,7 +17,15 @@ export function supportWhatsAppUrl(message: string) {
   return `https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(message)}`;
 }
 
-/** Abre WhatsApp con el mensaje escrito. Sin WhatsApp, abre la página web de WhatsApp. */
-export async function openSupportChat(message = 'Hola, Arku. Necesito ayuda con la app.') {
-  await Linking.openURL(supportWhatsAppUrl(message));
+/**
+ * Abre WhatsApp con el mensaje escrito. Sin WhatsApp, abre la página web de WhatsApp.
+ * Devuelve false si el teléfono no pudo abrir el enlace (el número también se muestra en Ayuda).
+ */
+export async function openSupportChat(message = 'Hola, Arku. Necesito ayuda con la app.'): Promise<boolean> {
+  try {
+    await Linking.openURL(supportWhatsAppUrl(message));
+    return true;
+  } catch {
+    return false;
+  }
 }
