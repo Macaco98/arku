@@ -48,7 +48,7 @@ export default function Precios() {
     );
   }
 
-  const { settings, prices, zones } = data;
+  const { settings, prices, zones, waitlist } = data;
   const lPrice = prices.find((p) => p.band === 'L')!;
   const cents = form ? (Object.fromEntries(FIXED_SIZE_BANDS.map((b) => [b, toCents(form[b])])) as Record<FixedSizeBand, number>) : undefined;
 
@@ -140,6 +140,23 @@ export default function Precios() {
           Una zona apagada no acepta direcciones ni postulaciones nuevas. Los clientes que ya tienen una dirección ahí pueden seguir reservando. Para agregar una zona nueva hace falta dibujar su límite en el mapa.
         </AppText>
         {error && !form ? <StatusBanner tipo="Error" title="No se pudo guardar" message={error} /> : null}
+      </Card>
+
+      <Card title="Piden Arku fuera de cobertura">
+        {waitlist.requests === 0 ? (
+          <AppText variant="Body/14" tone="secondary">
+            Aún nadie pidió el aviso. Cuando un cliente escribe una dirección fuera de las zonas, puede tocar «Avísame cuando lleguen» y aparece aquí.
+          </AppText>
+        ) : (
+          <>
+            <AppText variant="Body/14" tone="secondary">
+              {waitlist.requests === 1 ? '1 pedido' : `${waitlist.requests} pedidos`} de {waitlist.customers === 1 ? '1 cliente' : `${waitlist.customers} clientes`}. Sirve para decidir la próxima zona.
+            </AppText>
+            {waitlist.recent.map((e, i) => (
+              <ListRow key={e.id} last={i === waitlist.recent.length - 1} title={e.line} detail={`Pedido el ${shortDate(e.createdAt)}`} />
+            ))}
+          </>
+        )}
       </Card>
 
       {toast ? <Toast icon="check" message={toast} bottom={32} /> : null}

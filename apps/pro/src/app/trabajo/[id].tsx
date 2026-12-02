@@ -1,4 +1,4 @@
-import { canReschedule, extraPayBreakdown, formatUSD, providerPriceFromClient, isValidArrivalCode, needsPriceAgreement, parseUSD, pendingExtra, rescheduleProposalsLeft, type ProviderJob } from '@arku/domain';
+import { canReschedule, extraPayBreakdown, extraWishLabel, formatUSD, providerPriceFromClient, isValidArrivalCode, needsPriceAgreement, parseUSD, pendingExtra, rescheduleProposalsLeft, type ProviderJob } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -291,6 +291,7 @@ export default function Trabajo() {
       <View style={styles.card}>
         <DetailRow icon="pin" label="Dirección" value={address.line} note={howToArrive || undefined} />
         <DetailRow icon="leaf" label="Jardín" value={`${garden.name} · ${SIZE_NAMES[booking.snapshot.sizeBand]}`} note={garden.accessNotes || undefined} />
+        {booking.extraWish ? <DetailRow icon="note" label="El cliente pidió además" value={extraWishLabel(booking.extraWish)} note="Si es un extra, propónlo con su precio durante el trabajo. Solo se hace si el cliente lo aprueba." /> : null}
         {approved.map((e) => (
           <DetailRow key={e.id} icon="sparkle" label="Extra aprobado" value={`${e.description} · ${formatUSD(e.priceCents)}`} note={`Recibes ${formatUSD(extraPayBreakdown(e).providerCents)} (90 %)`} />
         ))}

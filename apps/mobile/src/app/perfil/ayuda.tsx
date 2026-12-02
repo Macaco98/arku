@@ -1,8 +1,9 @@
 import { zoneNames } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { AppText, InfoList } from '@arku/app-ui';
+import { AppText, InfoList, SupportCard } from '@arku/app-ui';
 import { INCLUYE, NO_INCLUYE } from '../../services/alcance';
+import { openSupportChat, supportPhoneLabel } from '../../services/support';
 
 /** Respuestas tomadas de las reglas confirmadas (doc maestro y DECISIONS). No incluye precios. */
 const PREGUNTAS = [
@@ -28,10 +29,11 @@ const PREGUNTAS = [
   },
 ];
 
-/** P01 › Ayuda y soporte: preguntas frecuentes y alcance del servicio. */
+/** P01 › Ayuda y soporte: WhatsApp con Arku, preguntas frecuentes y alcance del servicio. */
 export default function Ayuda() {
   return (
     <ScrollView contentContainerStyle={styles.content}>
+      <SupportCard message={`Escríbenos por WhatsApp al ${supportPhoneLabel()} y te responde el equipo de Arku.`} onPress={() => openSupportChat()} />
       <AppText variant="Title/20" tone="primary" accessibilityRole="header">
         Preguntas frecuentes
       </AppText>

@@ -7,10 +7,11 @@ import { initialsOf, useServices } from '../../services';
 const TABS: TabItem[] = [
   { key: 'inicio', label: 'Inicio', icon: 'home' },
   { key: 'jardines', label: 'Mis jardines', icon: 'leaf' },
+  { key: 'reservas', label: 'Reservas', icon: 'calendar' },
   { key: 'perfil', label: 'Perfil', icon: 'user' },
 ];
 
-/** Pestañas principales: S01 Inicio, S02 Mis jardines, P01 Perfil. */
+/** Pestañas principales: S01 Inicio, S02 Mis jardines, C20 Reservas, P01 Perfil. */
 export default function TabsLayout() {
   const router = useRouter();
   const { customer, sessionStatus } = useServices();
@@ -37,6 +38,7 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="inicio" options={{ title: 'Inicio' }} />
       <Tabs.Screen name="jardines" options={{ title: 'Mis jardines' }} />
+      <Tabs.Screen name="reservas" options={{ title: 'Reservas' }} />
       <Tabs.Screen name="perfil" options={{ title: 'Perfil' }} />
     </Tabs>
   );

@@ -1,4 +1,4 @@
-import { type ProviderJob } from '@arku/domain';
+import { extraWishLabel, type ProviderJob } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -102,6 +102,7 @@ export default function Oferta() {
         <DetailRow icon="pin" label="Dónde" value={`Sector ${zoneName(booking.coverageZoneId)}`} note="La dirección exacta y el nombre del cliente aparecen cuando aceptas." />
         <DetailRow icon="ruler" label="Tamaño del jardín" value={SIZE_NAMES[booking.snapshot.sizeBand]} note={garden.photoCount ? `${garden.photoCount} ${garden.photoCount === 1 ? 'foto' : 'fotos'} del jardín` : undefined} />
         <DetailRow icon="leaf" label="Desechos verdes" value="Te los llevas tú" note="Siempre incluido en el servicio." />
+        {booking.extraWish ? <DetailRow icon="note" label="El cliente pidió además" value={extraWishLabel(booking.extraWish)} note="No está en el precio. Si es un extra, lo propones con su precio al verlo." /> : null}
       </View>
 
       <ConfirmDialog

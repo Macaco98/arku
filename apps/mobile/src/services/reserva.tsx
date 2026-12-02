@@ -1,4 +1,4 @@
-import type { AssignmentMode, ServiceWindow } from '@arku/domain';
+import type { AssignmentMode, ExtraWish, ServiceWindow } from '@arku/domain';
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 
 /** Pasos de Reservar: fecha, profesional y resumen. */
@@ -17,6 +17,8 @@ export interface ReservaDraft {
   cardId?: string;
   /** Ya se preseleccionó al profesional de confianza una vez; no se vuelve a imponer. */
   trustedApplied?: boolean;
+  /** «¿Algo más para esta visita?» */
+  extraWish?: ExtraWish;
 }
 
 interface ReservaValue {

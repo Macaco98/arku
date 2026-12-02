@@ -151,6 +151,8 @@ export interface Booking {
   date: string;
   window: ServiceWindow;
   mode: AssignmentMode;
+  /** «¿Algo más para esta visita?»: lo que el cliente quisiera además; el profesional pone el precio al verlo. */
+  extraWish?: ExtraWish;
   /** Profesional que tiene la oferta o que aceptó. */
   providerId?: string;
   offerExpiresAt?: ISODate;
@@ -591,6 +593,34 @@ export function maskContactInfo(text: string): { text: string; masked: boolean }
   return { text: out, masked };
 }
 
+// ── «¿Algo más para esta visita?» (tanda 1, 2026-12-02) ──
+
+/** Lo que el cliente quisiera además del mantenimiento, para que el profesional llegue preparado. */
+export const EXTRA_WISH_OPTIONS = ['Cortar setos', 'Más deshierbe', 'Recoger hojas', 'Limpiar macetas'] as const;
+export const MAX_EXTRA_WISH_NOTE = 200;
+
+/** No tiene precio: el profesional lo propone como extra al verlo y solo se hace si el cliente lo aprueba. */
+export interface ExtraWish {
+  items: string[];
+  note?: string;
+}
+
+/** Solo opciones conocidas, sin repetir; la nota sin teléfonos ni correos. Vacío = sin pedido. */
+export function normalizeExtraWish(input?: ExtraWish): ExtraWish | undefined {
+  if (!input) return undefined;
+  const allowed: readonly string[] = EXTRA_WISH_OPTIONS;
+  const items = EXTRA_WISH_OPTIONS.filter((o) => input.items.includes(o));
+  const raw = (input.note ?? '').trim().replace(/\s+/g, ' ').slice(0, MAX_EXTRA_WISH_NOTE);
+  const note = raw ? maskContactInfo(raw).text : undefined;
+  if (input.items.some((i) => !allowed.includes(i))) throw new Error('Elige entre las opciones de la lista.');
+  return items.length || note ? { items, ...(note ? { note } : {}) } : undefined;
+}
+
+/** «Cortar setos · Recoger hojas · “el seto de la entrada”» para mostrar el pedido. */
+export function extraWishLabel(w: ExtraWish): string {
+  return [...w.items, ...(w.note ? [`“${w.note}”`] : [])].join(' · ');
+}
+
 /** Total pagado por el cliente: precio final del servicio más la propina. */
 export function totalPaidCents(b: Pick<Booking, 'priceCents' | 'extras' | 'finalPriceCents' | 'tipCents'>): Cents {
   return (b.finalPriceCents ?? finalPriceCents(b)) + (b.tipCents ?? 0);
@@ -599,6 +629,17 @@ export function totalPaidCents(b: Pick<Booking, 'priceCents' | 'extras' | 'final
 /** Se le pide calificar mientras la visita terminó, no calificó y no dijo «Ahora no». */
 export function needsRating(b: Booking) {
   return b.status === 'completed' && !b.reviewId && !b.ratingDismissedAt;
+}
+
+/** «Repetir esta visita»: una visita terminada, con profesional, que no fue de garantía. */
+export function canRepeatVisit(b: Booking) {
+  return b.status === 'completed' && !!b.providerId && !b.redoOf;
+}
+
+/** La visita más reciente que se puede repetir, para ofrecerla en Inicio y en Reservas. */
+export function lastRepeatableVisit(list: Booking[]): Booking | undefined {
+  const when = (b: Booking) => b.completedAt ?? b.date;
+  return list.filter(canRepeatVisit).sort((a, b) => when(b).localeCompare(when(a)))[0];
 }
 
 // ── Precio del profesional y precio al cliente (Bernardo, 2026-11-30) ──

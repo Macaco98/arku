@@ -68,6 +68,8 @@ import {
   type RedoPreference,
   type VisitPass,
   withOfferEvent,
+  normalizeExtraWish,
+  type ExtraWish,
 } from './booking';
 import { NotFoundError } from './garden-service';
 import { applicationErrors, INTERVIEW_PLACES, isOpenApplication, MAX_APPLICATION_ABOUT, REAPPLY_DAYS, type ApplicationInput, type ProviderApplication } from './applications';
@@ -79,7 +81,8 @@ import type { ActivityEntry } from './activity';
 import { accountLabel, chargeId, chargesForBooking, chargeStatus, jobPayoutStatus, type ChargeStatus, type PayoutAccount, type ProviderCharge, type ProviderPayout, type ProviderPayoutSummary } from './payouts';
 import { assertCents, formatUSD } from './money';
 import { StorageRepository, type KeyValueStorage, type Repository } from './repositories';
-import type { Address, Cents, CoverageZone, Customer, Garden, Quote } from './types';
+import type { Address, Cents, Coordinates, CoverageZone, Customer, Garden, Quote } from './types';
+import { MAX_WAITLIST_LINE, sameWaitlistRequest, type WaitlistEntry } from './waitlist';
 
 
 /** Un cobro a la tarjeta del cliente: el del trabajo terminado o el de la propina, cada uno aparte. */
@@ -113,6 +116,8 @@ export interface BookingRepositories {
   activity: Repository<ActivityEntry>;
   /** Precios y zonas que el equipo cambia en Arku Admin (un solo registro, id «current»). */
   settings: Repository<ServiceSettings>;
+  /** «Avísame cuando lleguen»: direcciones fuera de cobertura. */
+  waitlist: Repository<WaitlistEntry>;
 }
 
 /** El cliente marcó a un profesional como favorito. `id` = `${customerId}:${providerId}`. */
@@ -142,6 +147,7 @@ export function createDevBookingRepositories(storage: KeyValueStorage): BookingR
     payoutAccounts: new StorageRepository<PayoutAccount>(storage, `${PREFIX}.payoutAccounts`),
     activity: new StorageRepository<ActivityEntry>(storage, `${PREFIX}.activity`),
     settings: new StorageRepository<ServiceSettings>(storage, `${PREFIX}.settings`),
+    waitlist: new StorageRepository<WaitlistEntry>(storage, `${PREFIX}.waitlist`),
   };
 }
 
@@ -196,6 +202,8 @@ export interface CreateBookingInput {
   providerId?: string;
   /** Tarjeta con que paga; si falta, la principal. */
   cardId?: string;
+  /** «¿Algo más para esta visita?» (opcional). */
+  extraWish?: ExtraWish;
 }
 
 export class NoProvidersError extends Error {
@@ -344,6 +352,17 @@ export class BookingService {
     await this.deps.repos.favorites.save({ id, customerId, providerId, createdAt: this.deps.now().toISOString() });
   }
 
+  /** «Avísame cuando lleguen»: guarda una dirección fuera de cobertura (una vez por dirección). */
+  async joinWaitlist(customerId: string, line: string, coordinates: Coordinates): Promise<WaitlistEntry> {
+    const text = line.trim().slice(0, MAX_WAITLIST_LINE);
+    if (!text) throw new Error('Escribe la dirección antes de pedir el aviso.');
+    const existing = (await this.deps.repos.waitlist.list({ customerId })).find((e) => sameWaitlistRequest(e, { customerId, line: text }));
+    if (existing) return existing;
+    const entry: WaitlistEntry = { id: this.deps.newId(), customerId, line: text, coordinates, createdAt: this.deps.now().toISOString() };
+    await this.deps.repos.waitlist.save(entry);
+    return entry;
+  }
+
   /** C13 → C14: crea la reserva y ofrece el trabajo a un profesional. No cobra nada. */
   async createBooking(customerId: string, input: CreateBookingInput): Promise<Booking> {
     const { quote, garden, address } = await this.quoteContext(customerId, input.quoteId);
@@ -354,6 +373,7 @@ export class BookingService {
     if (existing) throw new Error('Esta cotización ya tiene una reserva en curso.');
     if (input.mode === 'chosen' && !input.providerId) throw new Error('Elige un profesional o deja que Arku elija.');
     const payment = this.deps.payments ? await this.deps.payments.cardForBooking(customerId, input.cardId) : undefined;
+    const extraWish = normalizeExtraWish(input.extraWish);
 
     const booking: Booking = {
       id: this.deps.newId(),
@@ -373,6 +393,7 @@ export class BookingService {
       status: 'awaiting_acceptance',
       createdAt: now.toISOString(),
       payment,
+      ...(extraWish ? { extraWish } : {}),
     };
     const providerId = await this.pickProvider(customerId, address, booking, input.mode === 'chosen' ? input.providerId : undefined);
     return this.offerTo({ ...booking, providerId, offerExpiresAt: offerExpiry(now) });

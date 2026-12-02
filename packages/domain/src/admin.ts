@@ -40,6 +40,7 @@ import {
 import { NotFoundError } from './garden-service';
 import type { Repositories } from './repositories';
 import type { Address, Cents, CoverageZone, Customer, Garden } from './types';
+import { waitlistSummary } from './waitlist';
 
 /**
  * Panel de Arku (Arku Admin): lo que ve y hace el equipo de Arku. Lee todas las reservas, da de alta profesionales y resuelve problemas. En el piloto real
@@ -315,6 +316,8 @@ export class AdminService {
       settings,
       prices: FIXED_SIZE_BANDS.map((band) => ({ band, providerCents: settings.providerTariffsCents[band], clientCents: clientPriceFromProvider(settings.providerTariffsCents[band]) })),
       zones: zonesWithStatus(settings, this.zones).map(({ zone, active }) => ({ zone, active, providers: providers.filter((p) => p.active && p.coverageZoneIds.includes(zone.id)).length })),
+      /** Dónde piden Arku fuera de cobertura («Avísame cuando lleguen»). */
+      waitlist: waitlistSummary(await this.deps.bookingRepos.waitlist.list()),
     };
   }
 
