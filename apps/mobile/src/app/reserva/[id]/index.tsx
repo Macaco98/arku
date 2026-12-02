@@ -3,7 +3,7 @@ import { color, elevation, radius, space } from '@arku/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Share, StyleSheet, View } from 'react-native';
-import { AppText, ArrivalCode, bookingStatus, Chip, ChoiceChip, ConfirmDialog, dayMonth, EmptyState, ExtraCard, FooterLayout, Icon, type IconName, LoadingSkeleton, countdown, PriceProposalCard, PrimaryButton, ProviderCard, providerName, RescheduleCard, ReviewCard, SecondaryButton, shortDate, StatusBanner, StatusTimeline, TrackingMap, whenLabel } from '@arku/app-ui';
+import { AppText, ArrivalCode, bookingStatus, Chip, ChoiceChip, ConfirmDialog, dayMonth, EmptyState, ExtraCard, FooterLayout, Icon, type IconName, LoadingSkeleton, countdown, PriceProposalCard, PrimaryButton, ProviderCard, providerName, RescheduleCard, ReviewCard, SecondaryButton, shortDate, StatusBanner, StatusHero, StatusTimeline, TrackingMap, whenLabel } from '@arku/app-ui';
 import { BeforeAfter } from '../../../components/BeforeAfter';
 import { useCustomer, useServices } from '../../../services';
 import { setRebookProvider } from '../../../services/reserva';
@@ -145,11 +145,12 @@ export default function Reserva() {
     switch (booking.status) {
       case 'awaiting_acceptance':
         return booking.mode === 'arku'
-          ? { icon: 'sparkle' as IconName, title: 'Buscando a tu profesional', text: `${booking.lastIssue ? 'El primero no pudo, así que se la ofrecimos a otro profesional.' : 'Le ofrecimos tu reserva al mejor profesional disponible.'} Tiene ${countdown(booking.offerExpiresAt, now)} para aceptar.` }
-          : { icon: 'clock' as IconName, title: `Esperando a que ${name} acepte`, text: `Tiene ${countdown(booking.offerExpiresAt, now)} para responder. Te avisamos apenas acepte.` };
+          ? { tone: 'info' as const, icon: 'sparkle' as IconName, title: 'Buscando a tu profesional', text: `${booking.lastIssue ? 'El primero no pudo, así que se la ofrecimos a otro profesional.' : 'Le ofrecimos tu reserva al mejor profesional disponible.'} Tiene ${countdown(booking.offerExpiresAt, now)} para aceptar.` }
+          : { tone: 'info' as const, icon: 'clock' as IconName, title: `Esperando a que ${name} acepte`, text: `Tiene ${countdown(booking.offerExpiresAt, now)} para responder. Te avisamos apenas acepte.` };
       case 'reassignment_pending':
         return {
-          icon: 'alert' as IconName,
+          tone: 'error' as const,
+          icon: 'close' as IconName,
           title:
             booking.lastIssue === 'no_providers'
               ? 'No encontramos a nadie libre'
@@ -176,25 +177,25 @@ export default function Reserva() {
       case 'confirmed':
         switch (stage) {
           case 'en_route':
-            return { icon: 'navigation' as IconName, title: `${name} va en camino`, text: eta ? `Llega en unos ${eta} min.` : 'Está por llegar.' };
+            return { tone: 'info' as const, icon: 'navigation' as IconName, title: `${name} va en camino`, text: eta ? `Llega en unos ${eta} min.` : 'Está por llegar.' };
           case 'arrived':
-            return { icon: 'home' as IconName, title: `${name} llegó`, text: xlPending ? 'Primero acuerden el precio de tu jardín; después dale tu código de llegada.' : 'Dale tu código de llegada para que empiece.' };
+            return { tone: 'info' as const, icon: 'home' as IconName, title: `${name} llegó`, text: xlPending ? 'Primero acuerden el precio de tu jardín; después dale tu código de llegada.' : 'Dale tu código de llegada para que empiece.' };
           case 'in_progress':
-            return { icon: 'leaf' as IconName, title: `${name} está trabajando`, text: 'Te avisamos cuando termine. Si propone un extra, lo verás aquí.' };
+            return { tone: 'info' as const, icon: 'leaf' as IconName, title: `${name} está trabajando`, text: 'Te avisamos cuando termine. Si propone un extra, lo verás aquí.' };
           default:
-            if (booking.reschedule?.by === 'customer') return { icon: 'calendar' as IconName, title: 'Propusiste otro día', text: `Esperamos la respuesta de ${name}. Mientras tanto sigue tu horario actual.` };
-            if (booking.reschedule?.by === 'provider') return { icon: 'calendar' as IconName, title: `${name} necesita cambiar el horario`, text: 'No puede ir en tu horario actual. Revisa su propuesta.' };
-            if (booking.redoOf) return { icon: 'shield' as IconName, title: 'Visita de garantía confirmada', text: `${name} va a arreglar lo que no quedó bien. No tiene costo. Te avisaremos cuando salga hacia tu casa.` };
-            return { icon: 'check' as IconName, title: '¡Reserva confirmada!', text: `${name} aceptó tu reserva. Te avisaremos cuando salga hacia tu casa.` };
+            if (booking.reschedule?.by === 'customer') return { tone: 'info' as const, icon: 'calendar' as IconName, title: 'Propusiste otro día', text: `Esperamos la respuesta de ${name}. Mientras tanto sigue tu horario actual.` };
+            if (booking.reschedule?.by === 'provider') return { tone: 'warning' as const, icon: 'alert' as IconName, title: `${name} necesita cambiar el horario`, text: 'No puede ir en tu horario actual. Revisa su propuesta.' };
+            if (booking.redoOf) return { tone: 'success' as const, icon: 'shield' as IconName, title: 'Visita de garantía confirmada', text: `${name} va a arreglar lo que no quedó bien. No tiene costo. Te avisaremos cuando salga hacia tu casa.` };
+            return { tone: 'success' as const, icon: 'check' as IconName, title: '¡Reserva confirmada!', text: `${name} aceptó tu reserva. Te avisaremos cuando salga hacia tu casa.` };
         }
       case 'completed':
         return booking.redoOf
-          ? { icon: 'shield' as IconName, title: 'Garantía cumplida', text: `${name} arregló lo que no quedó bien, sin costo.` }
-          : { icon: 'leaf' as IconName, title: 'Servicio terminado', text: `${name} terminó el trabajo en tu jardín.` };
+          ? { tone: 'success' as const, icon: 'shield' as IconName, title: 'Garantía cumplida', text: `${name} arregló lo que no quedó bien, sin costo.` }
+          : { tone: 'success' as const, icon: 'check' as IconName, title: 'Servicio terminado', text: `${name} terminó el trabajo en tu jardín.` };
       case 'cancelled':
         return booking.cancelledBy === 'arku'
-          ? { icon: 'close' as IconName, title: 'Arku canceló tu reserva', text: `${booking.cancelReason ?? ''} No se te cobra nada.`.trim() }
-          : { icon: 'close' as IconName, title: 'Reserva cancelada', text: 'Se canceló sin costo.' };
+          ? { tone: 'error' as const, icon: 'close' as IconName, title: 'Arku canceló tu reserva', text: `${booking.cancelReason ?? ''} No se te cobra nada.`.trim() }
+          : { tone: 'info' as const, icon: 'close' as IconName, title: 'Reserva cancelada', text: 'Se canceló sin costo.' };
     }
   })();
 
@@ -252,18 +253,9 @@ export default function Reserva() {
 
   return (
     <FooterLayout footer={footer}>
-      <View style={[styles.hero, booking.status === 'confirmed' && styles.heroOk]}>
-        <View style={styles.heroIcon}>
-          <Icon name={hero.icon} size={28} color={color['text/on-brand']} />
-        </View>
-        <AppText variant="Title/20" tone="primary" accessibilityRole="header" style={styles.center} accessibilityLiveRegion="polite">
-          {hero.title}
-        </AppText>
-        <AppText variant="Body/14" tone="secondary" style={styles.center}>
-          {hero.text}
-        </AppText>
-        <Chip label={shown.label} tone={shown.tone} />
-      </View>
+      <StatusHero tone={hero.tone} icon={hero.icon} title={hero.title} text={hero.text}>
+        <Chip label={shown.label} tone={shown.tone} icon={shown.icon} />
+      </StatusHero>
 
       {stage || booking.status === 'completed' ? <StatusTimeline current={stage ? STAGE_INDEX[stage] : 4} /> : null}
 
@@ -517,10 +509,6 @@ function Detail({ icon, title, detail, last }: { icon: IconName; title: string; 
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  center: { textAlign: 'center' },
-  hero: { alignItems: 'center', gap: space.sm, padding: space.xl, borderRadius: radius.xl, backgroundColor: color['bg/surface'], borderWidth: 1, borderColor: color['border/default'] },
-  heroOk: { backgroundColor: color['bg/success-soft'], borderColor: color['border/success'] },
-  heroIcon: { width: 56, height: 56, borderRadius: radius.full, backgroundColor: color['action/primary'], alignItems: 'center', justifyContent: 'center' },
   card: { borderRadius: radius.lg, backgroundColor: color['bg/surface'], borderWidth: 1, borderColor: color['border/default'], boxShadow: elevation[1] },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderBottomWidth: 1, borderBottomColor: color['border/default'] },
   last: { borderBottomWidth: 0 },

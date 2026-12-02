@@ -2,14 +2,14 @@ import { formatUSD, WINDOW_INFO, type Booking } from '@arku/domain';
 import { color, radius, space, touchMin } from '@arku/ui';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { AppText, Chip, Icon, TextField, bookingStatus, serviceDay, type IconName } from '@arku/app-ui';
+import { AppText, Chip, Icon, TextField, bookingStatus, serviceDay, type IconName, type StatusChip } from '@arku/app-ui';
 import { ecuadorClock, type AdminBookingRow } from '@arku/domain';
 
 /** Estado de la reserva con las palabras del equipo de Arku. */
-export function adminStatus(b: Booking): { label: string; tone: 'marca' | 'neutro' | 'acento' | 'peligro' } {
-  if (b.status === 'reassignment_pending') return { label: 'Sin profesional', tone: 'peligro' };
-  if (b.status === 'awaiting_acceptance') return { label: 'Esperando al profesional', tone: 'acento' };
-  if (b.status === 'cancelled') return { label: b.cancelledBy === 'arku' ? 'Cancelada por Arku' : 'Cancelada', tone: 'neutro' };
+export function adminStatus(b: Booking): StatusChip {
+  if (b.status === 'reassignment_pending') return { label: 'Sin profesional', tone: 'peligro', icon: 'close' };
+  if (b.status === 'awaiting_acceptance') return { label: 'Esperando al profesional', tone: 'acento', icon: 'clock' };
+  if (b.status === 'cancelled') return { label: b.cancelledBy === 'arku' ? 'Cancelada por Arku' : 'Cancelada', tone: 'neutro', icon: 'close' };
   return bookingStatus(b);
 }
 
@@ -107,7 +107,7 @@ export function BookingRow({ row, onPress, last }: { row: AdminBookingRow; onPre
       <AppText variant="Label/14" tone="body" style={styles.amount}>
         {formatUSD(b.finalPriceCents ?? b.priceCents)}
       </AppText>
-      <Chip label={s.label} tone={s.tone} />
+      <Chip label={s.label} tone={s.tone} icon={s.icon} />
       <Icon name="chevron-right" size={20} color={color['text/secondary']} />
     </Pressable>
   );

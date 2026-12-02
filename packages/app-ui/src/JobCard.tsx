@@ -45,7 +45,7 @@ export function JobCard({ job, tipo, place, timeLeft, pay, onPress }: Props) {
       style={({ pressed }) => [styles.card, tipo === 'Oferta' && styles.offer, pressed && { backgroundColor: color['bg/subtle'] }]}
     >
       <View style={styles.top}>
-        {tipo === 'Oferta' ? <Chip label={`Responde en ${timeLeft}`} tone="acento" icon="clock" /> : <Chip label={status.label} tone={status.tone} />}
+        {tipo === 'Oferta' ? <Chip label={`Responde en ${timeLeft}`} tone="acento" icon="clock" /> : <Chip label={status.label} tone={status.tone} icon={status.icon} />}
         <Icon name="chevron-right" size={20} color={color['text/secondary']} />
       </View>
       <View style={styles.titleRow}>

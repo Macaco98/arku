@@ -101,7 +101,7 @@ export default function Reserva() {
       action={<SecondaryButton tipo="Texto" label="Volver a reservas" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/reservas'))} />}
     >
       <View style={styles.statusRow}>
-        <Chip label={s.label} tone={s.tone} />
+        <Chip label={s.label} tone={s.tone} icon={s.icon} />
         {b.mode === 'arku' ? <Chip label="Arku eligió al profesional" /> : <Chip label="El cliente eligió al profesional" />}
         {b.redoOf ? <Chip label="Visita de garantía · la paga Arku" tone="marca" /> : null}
         {b.snapshot.sizeBand === 'XL' ? <Chip label={b.priceAgreement?.status === 'accepted' ? 'Precio XL acordado' : 'Precio XL por acordar'} tone="acento" /> : null}

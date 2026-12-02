@@ -1,4 +1,4 @@
-import type { AppNotification } from '@arku/domain';
+import { notificationAction, type AppNotification } from '@arku/domain';
 import { space } from '@arku/ui';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -28,6 +28,23 @@ export default function Notificaciones() {
     }, [bookings, customer.id]),
   );
 
+  /**
+   * Cada aviso lleva a donde se resuelve: «terminó» a calificar y dejar propina (si aún no calificó);
+   * lo demás a la reserva, donde están las opciones (revisar extra u horario, elegir otro profesional).
+   */
+  const open = (n: AppNotification) => {
+    const action = notificationAction(n);
+    const id = n.bookingId;
+    if (!action || !id) return undefined;
+    return async () => {
+      if (action.target === 'rate') {
+        const b = await bookings.getBooking(customer.id, id).catch(() => undefined);
+        if (b && b.status === 'completed' && !b.reviewId) return router.push({ pathname: '/reserva/[id]/calificar', params: { id } });
+      }
+      router.push({ pathname: '/reserva/[id]', params: { id } });
+    };
+  };
+
   return (
     <ScrollView contentContainerStyle={styles.content}>
       {!items ? (
@@ -36,7 +53,7 @@ export default function Notificaciones() {
         <EmptyState icon="bell" title="Sin notificaciones" message="Aquí te avisamos cuando un profesional acepte, vaya en camino, termine o no pueda ir." />
       ) : (
         items.map((n) => (
-          <NotificationItem key={n.id} item={n} now={now} onPress={n.bookingId ? () => router.push({ pathname: '/reserva/[id]', params: { id: n.bookingId! } }) : undefined} />
+          <NotificationItem key={n.id} item={n} now={now} onPress={open(n)} />
         ))
       )}
     </ScrollView>

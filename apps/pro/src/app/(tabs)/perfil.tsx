@@ -34,7 +34,7 @@ export default function Perfil() {
         <AppText variant="Title/20" tone="primary" accessibilityRole="header">
           {providerName(p)}
         </AppText>
-        {p.verifiedAt ? <Chip label="Verificado por Arku" tone="marca" icon="shield" /> : null}
+        {p.verifiedAt ? <Chip label="Validado por Arku" tone="exito" icon="check" /> : null}
         {me ? <RatingStars rating={me.rating} /> : <LoadingSkeleton count={1} />}
         <AppText variant="Body/14" tone="secondary" style={styles.center}>
           {experienceLabel(p)}

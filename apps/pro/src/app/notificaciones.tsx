@@ -1,4 +1,4 @@
-import type { AppNotification } from '@arku/domain';
+import { notificationAction, type AppNotification } from '@arku/domain';
 import { space } from '@arku/ui';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -29,10 +29,11 @@ export default function Notificaciones() {
   );
 
   const open = (n: AppNotification) => {
-    if (n.kind === 'payout_sent') return () => router.push('/ganancias');
-    if (!n.bookingId) return undefined;
-    const id = n.bookingId;
-    return () => router.push(n.kind === 'offer_new' ? { pathname: '/oferta/[id]', params: { id } } : { pathname: '/trabajo/[id]', params: { id } });
+    const action = notificationAction(n);
+    if (!action) return undefined;
+    if (action.target === 'earnings') return () => router.push('/ganancias');
+    const id = n.bookingId!;
+    return () => router.push(action.target === 'offer' ? { pathname: '/oferta/[id]', params: { id } } : { pathname: '/trabajo/[id]', params: { id } });
   };
 
   return (

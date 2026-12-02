@@ -158,7 +158,7 @@ export default function Trabajo() {
       footer={mainAction ? <View style={styles.actions}>{mainAction}</View> : undefined}
     >
       <View style={styles.heading}>
-        <Chip label={status.label} tone={status.tone} />
+        <Chip label={status.label} tone={status.tone} icon={status.icon} />
         <AppText variant="Heading/24" tone="primary" accessibilityRole="header">
           {customer}
         </AppText>
