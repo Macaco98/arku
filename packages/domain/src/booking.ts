@@ -79,13 +79,15 @@ export interface Provider {
   vehicle?: string;
 }
 
-/** Lo que Arku verifica antes de activar a un profesional (Bernardo, 2026-12-01). */
-export type VerificationCheck = 'identity' | 'background' | 'references' | 'tools' | 'vehicle' | 'skills';
+/**
+ * Lo que Arku verifica en persona antes de activar a un profesional (Bernardo, 2026-12-01). Desde el
+ * 2026-12-02 no hay referencias: Arku se guía por las calificaciones de los clientes.
+ */
+export type VerificationCheck = 'identity' | 'background' | 'tools' | 'vehicle' | 'skills';
 
 export const VERIFICATION_CHECKS: Record<VerificationCheck, string> = {
   identity: 'Identidad',
   background: 'Antecedentes',
-  references: 'Referencias',
   tools: 'Herramientas',
   vehicle: 'Vehículo',
   skills: 'Habilidades',
@@ -93,7 +95,7 @@ export const VERIFICATION_CHECKS: Record<VerificationCheck, string> = {
 
 export const VERIFICATION_ORDER = Object.keys(VERIFICATION_CHECKS) as VerificationCheck[];
 
-/** «Verificado por Arku» solo con las seis comprobaciones hechas (doc maestro §3). */
+/** «Verificado por Arku» solo con las cinco comprobaciones hechas (doc maestro §3). */
 export function isFullyVerified(p: Pick<Provider, 'verification'>) {
   return VERIFICATION_ORDER.every((c) => p.verification?.includes(c));
 }

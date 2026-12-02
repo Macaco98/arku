@@ -99,7 +99,7 @@ describe('registro de actividad', () => {
     await operator.offerBooking(b.id, other.id);
     await operator.cancelBooking(b.id, 'El cliente pidió cancelar por teléfono.');
     await operator.setProviderActive(other.id, false);
-    await admin.savePayoutAccount('demo-pro-carlos', { bank: 'Banco Pichincha', type: 'ahorros', number: '2200123456', holderName: 'Carlos Mendoza', holderId: '1710014521' });
+    await admin.savePayoutAccount('demo-pro-carlos', { bank: 'Banco Pichincha', type: 'ahorros', number: '2200123456', holderName: 'Carlos Mendoza', holderIdType: 'cedula' as const, holderId: '1710014521' });
 
     const mine = await operator.listActivity({ actorId: OPERATOR.id });
     expect(mine.map((e) => e.summary)).toEqual([

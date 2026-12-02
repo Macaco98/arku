@@ -70,16 +70,24 @@ import {
   withOfferEvent,
 } from './booking';
 import { NotFoundError } from './garden-service';
-import { applicationErrors, DOCUMENT_ORDER, INTERVIEW_PLACES, isOpenApplication, MAX_APPLICATION_ABOUT, REAPPLY_DAYS, type ApplicationInput, type ProviderApplication } from './applications';
+import { applicationErrors, INTERVIEW_PLACES, isOpenApplication, MAX_APPLICATION_ABOUT, REAPPLY_DAYS, type ApplicationInput, type ProviderApplication } from './applications';
 import { activeZones, loadSettings, type ServiceSettings } from './settings';
 import type { TeamMember } from './team';
 import { providerPriceForQuote } from './pricing-demo';
-import type { PaymentCard, PaymentService } from './payments';
+import { cardLabel, type PaymentCard, type PaymentService } from './payments';
 import type { ActivityEntry } from './activity';
 import { accountLabel, chargeId, chargesForBooking, chargeStatus, jobPayoutStatus, type ChargeStatus, type PayoutAccount, type ProviderCharge, type ProviderPayout, type ProviderPayoutSummary } from './payouts';
 import { assertCents, formatUSD } from './money';
 import { StorageRepository, type KeyValueStorage, type Repository } from './repositories';
 import type { Address, Cents, CoverageZone, Customer, Garden, Quote } from './types';
+
+
+/** Un cobro a la tarjeta del cliente: el del trabajo terminado o el de la propina, cada uno aparte. */
+export interface CustomerCharge {
+  part: 'service' | 'tip';
+  cents: Cents;
+  chargedAt: string;
+}
 
 export interface BookingRepositories {
   providers: Repository<Provider>;
@@ -505,10 +513,9 @@ export class BookingService {
     const first = Object.values(errors)[0];
     if (first) throw new Error(first);
     const phone = input.phone.replace(/\D/g, '');
-    const cedula = input.cedula.replace(/\D/g, '');
     if ((await this.deps.repos.providers.list()).some((p) => p.phone === phone)) throw new Error('Ese celular ya está registrado en Arku Pro. Ingresa con él.');
-    const mine = (await this.deps.repos.applications.list()).filter((a) => a.phone === phone || a.cedula === cedula);
-    if (mine.some(isOpenApplication)) throw new Error('Ya recibimos tu postulación con ese celular o cédula. Arku te llamará para agendar la entrevista.');
+    const mine = (await this.deps.repos.applications.list()).filter((a) => a.phone === phone);
+    if (mine.some(isOpenApplication)) throw new Error('Ya recibimos tu postulación con ese celular. Arku te llamará para agendar la entrevista.');
     if (mine.some((a) => a.status === 'approved')) throw new Error('Ya fuiste aprobado. Ingresa con tu celular cuando Arku te avise por SMS.');
     const now = this.deps.now();
     const lastDeclined = mine
@@ -524,7 +531,6 @@ export class BookingService {
       id: this.deps.newId(),
       firstName: input.firstName.trim(),
       lastName: input.lastName.trim(),
-      cedula,
       phone,
       coverageZoneIds: [...new Set(input.coverageZoneIds)],
       yearsExperience: input.yearsExperience,
@@ -532,8 +538,7 @@ export class BookingService {
       tools: input.tools,
       transport: input.transport,
       about: (input.about ?? '').trim().slice(0, MAX_APPLICATION_ABOUT),
-      documents: Object.fromEntries(DOCUMENT_ORDER.map((d) => [d, input.documents[d]!])),
-      references: input.references.map((r) => ({ name: r.name.trim(), phone: r.phone.replace(/\D/g, ''), relation: r.relation })),
+      bankAccount: { bank: input.bankAccount.bank, holderIdType: input.bankAccount.holderIdType, type: input.bankAccount.type, number: input.bankAccount.number.replace(/[\s-]/g, '') },
       status: 'received',
       createdAt: now.toISOString(),
       updatedAt: now.toISOString(),
@@ -924,6 +929,17 @@ export class BookingService {
     return out;
   }
 
+  /**
+   * C21 · Los cobros que ve el cliente en su reserva (Bernardo, 2026-12-02): uno al terminar el trabajo
+   * (jardín y extras) y otro, aparte, por la propina si la deja al calificar. Ambos a la tarjeta de la
+   * reserva. La visita de garantía no aparece: no se le cobra.
+   */
+  async bookingCharges(customerId: string, bookingId: string): Promise<CustomerCharge[]> {
+    await this.getBooking(customerId, bookingId);
+    const charges = await Promise.all((['service', 'tip'] as const).map((p) => this.deps.repos.charges.get(chargeId(bookingId, p))));
+    return charges.filter((c): c is ProviderCharge => !!c && c.clientCents > 0).map((c) => ({ part: c.part as CustomerCharge['part'], cents: c.clientCents, chargedAt: c.chargedAt }));
+  }
+
   /** P21 · Lo que le falta recibir al profesional y los pagos que Arku ya le hizo. */
   async payoutSummary(providerId: string): Promise<ProviderPayoutSummary> {
     await this.activeProvider(providerId);
@@ -1037,7 +1053,8 @@ export class BookingService {
     });
     await this.recordCharges(saved);
     const name = await this.providerFirstName(saved.providerId);
-    await this.notify({ kind: 'customer', id: saved.customerId }, 'finished', `${name} terminó tu jardín`, 'Mira las fotos de antes y después, y cuéntanos cómo te fue.', saved.id);
+    const charged = saved.payment && !saved.redoOf && saved.finalPriceCents ? `Cobramos ${formatUSD(saved.finalPriceCents)} a tu ${cardLabel(saved.payment)}. ` : '';
+    await this.notify({ kind: 'customer', id: saved.customerId }, 'finished', `${name} terminó tu jardín`, `${charged}Mira las fotos de antes y después, y cuéntanos cómo te fue.`, saved.id);
     return saved;
   }
 

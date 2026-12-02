@@ -54,7 +54,7 @@ export default function Postulaciones() {
         />
       )}
       <AppText variant="Caption/12" tone="secondary">
-        La cédula completa solo se ve en el panel. Al aprobar, el profesional guarda solo los últimos 4 dígitos.
+        La postulación no pide cédula: la revisas en persona en la entrevista. Al aprobar, su ficha guarda solo los últimos 4 dígitos.
       </AppText>
     </Page>
   );

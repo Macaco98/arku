@@ -26,7 +26,7 @@ const CUMBAYA = { lat: -0.2, lng: -78.43 };
 const PHOTOS = { before: ['evidencia/antes-1.jpg'], after: ['evidencia/despues-1.jpg'] };
 const PRO = 'demo-pro-carlos';
 const [ADMIN, OPERATOR] = DEMO_TEAM as [(typeof DEMO_TEAM)[number], (typeof DEMO_TEAM)[number]];
-const ACCOUNT = { bank: 'Banco Pichincha', type: 'ahorros' as const, number: '2200 123 456', holderName: 'Carlos Mendoza', holderId: '1710014521' };
+const ACCOUNT = { bank: 'Banco Pichincha', type: 'ahorros' as const, number: '2200 123 456', holderName: 'Carlos Mendoza', holderIdType: 'cedula' as const, holderId: '1710014521' };
 
 async function setup() {
   let counter = 0;
@@ -86,12 +86,19 @@ describe('reglas de pagos a profesionales', () => {
 
 describe('pagos en Arku Admin', () => {
   it('terminar cobra el jardín y los extras; la propina se cobra aparte al calificar', async () => {
-    const { bookings, repos, customer, finishJob } = await setup();
+    const { bookings, repos, customer, finishJob, advance } = await setup();
     const done = await finishJob(true);
     expect(await repos.charges.list()).toEqual([expect.objectContaining({ id: `${done.id}:service`, part: 'service', clientCents: done.finalPriceCents, providerCents: 6000 + 900 })]);
+    expect(await bookings.bookingCharges(customer.id, done.id)).toEqual([{ part: 'service', cents: done.finalPriceCents, chargedAt: done.completedAt }]);
+    advance(3_600_000);
     await bookings.rate(customer.id, done.id, { rating: 5, tipCents: 300 });
     const tip = await repos.charges.get(`${done.id}:tip`);
     expect(tip).toMatchObject({ clientCents: 300, providerCents: 300 });
+    // Un cobro nuevo, una hora después, sin tocar el del trabajo.
+    expect(await bookings.bookingCharges(customer.id, done.id)).toEqual([
+      { part: 'service', cents: done.finalPriceCents, chargedAt: done.completedAt },
+      { part: 'tip', cents: 300, chargedAt: new Date(new Date(done.completedAt!).getTime() + 3_600_000).toISOString() },
+    ]);
     expect((await bookings.getJob(PRO, done.id)).payout).toEqual({ status: 'charged' });
   });
 

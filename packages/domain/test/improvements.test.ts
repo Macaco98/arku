@@ -226,7 +226,7 @@ describe('bitácora del jardín', () => {
 });
 
 describe('verificación y favoritos', () => {
-  it('los profesionales de ejemplo tienen las seis comprobaciones', async () => {
+  it('los profesionales de ejemplo tienen las cinco comprobaciones', async () => {
     const { repos } = await setup();
     const all = await repos.providers.list();
     expect(all.every(isFullyVerified)).toBe(true);

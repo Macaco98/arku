@@ -117,7 +117,6 @@ var ECUADOR_OFFSET_MS = -5 * 36e5;
 var VERIFICATION_CHECKS = {
   identity: "Identidad",
   background: "Antecedentes",
-  references: "Referencias",
   tools: "Herramientas",
   vehicle: "Veh\xEDculo",
   skills: "Habilidades"

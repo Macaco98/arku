@@ -9,15 +9,14 @@ import {
   DEMO_TEAM,
   FixtureCoverageService,
   GardenService,
-  isStorageKey,
   MemoryStorage,
   NotActivatedError,
   PermissionError,
-  referencesError,
   seedDemoProviders,
   seedDemoTeam,
   VERIFICATION_ORDER,
   type ApplicationInput,
+  payoutAccountErrors,
 } from '../src';
 
 // Postulaciones a Arku Pro (Bernardo, 2026-12-01). Lunes 30 de noviembre de 2026, 9:00 en Ecuador.
@@ -27,7 +26,6 @@ const DAY = 86_400_000;
 const INPUT: ApplicationInput = {
   firstName: 'Mateo',
   lastName: 'Guerrero',
-  cedula: '1712345675',
   phone: '099 888 7766',
   coverageZoneIds: ['zone-cumbaya'],
   yearsExperience: 4,
@@ -35,13 +33,11 @@ const INPUT: ApplicationInput = {
   tools: 'all',
   transport: 'motorcycle',
   about: 'Trabajé 4 años en jardines de Cumbayá.',
+  bankAccount: { bank: 'Banco Pichincha', holderIdType: 'ruc', type: 'ahorros', number: '2200 456 789' },
   consent: true,
-  documents: { cedulaFront: 'postulaciones/cedula-frente.jpg', cedulaBack: 'postulaciones/cedula-reverso.jpg', selfie: 'postulaciones/cara.jpg', background: 'postulaciones/antecedentes.jpg' },
-  references: [
-    { name: 'Rosa Herrera', phone: '0991112233', relation: 'client' },
-    { name: 'Jorge Salazar', phone: '0994445566', relation: 'employer' },
-  ],
 };
+/** Lo que el equipo confirma al aprobar, después de ver los documentos en la entrevista. */
+const APPROVAL = { cedula: '1712345675', documentsChecked: true };
 const [ADMIN, OPERATOR] = DEMO_TEAM as [(typeof DEMO_TEAM)[number], (typeof DEMO_TEAM)[number]];
 
 async function setup() {
@@ -66,38 +62,39 @@ async function signInError(bookings: BookingService, phone: string) {
 }
 
 describe('postulaciones a Arku Pro', () => {
-  it('valida cada campo del formulario', () => {
-    const errors = applicationErrors({ ...INPUT, firstName: '', cedula: '1712345670', phone: '12', coverageZoneIds: [], skills: [], consent: false }, ['zone-cumbaya']);
-    expect(Object.keys(errors).sort()).toEqual(['cedula', 'consent', 'coverageZoneIds', 'firstName', 'phone', 'skills']);
+  it('valida cada campo del formulario, sin cédula, documentos ni referencias', () => {
+    const errors = applicationErrors({ ...INPUT, firstName: '', phone: '12', coverageZoneIds: [], skills: [], consent: false }, ['zone-cumbaya']);
+    expect(Object.keys(errors).sort()).toEqual(['consent', 'coverageZoneIds', 'firstName', 'phone', 'skills']);
     expect(applicationErrors(INPUT, ['zone-cumbaya'])).toEqual({});
-    const docs = applicationErrors({ ...INPUT, documents: { ...INPUT.documents, selfie: undefined, background: 'https://ejemplo.com/a.jpg' } }, ['zone-cumbaya']);
-    expect(docs.documents).toBe('Falta: foto de tu cara, certificado de antecedentes penales.');
   });
 
-  it('las fotos se guardan como claves privadas, nunca como URLs', () => {
-    expect(isStorageKey('postulaciones/cara.jpg')).toBe(true);
-    expect(isStorageKey('https://ejemplo.com/cara.jpg')).toBe(false);
-    expect(isStorageKey('cara.jpg')).toBe(false);
-    expect(isStorageKey(undefined)).toBe(false);
+  it('pide banco de la lista, cédula o RUC, tipo de cuenta y número', () => {
+    const bad = applicationErrors({ ...INPUT, bankAccount: { bank: 'Mi banco', holderIdType: 'pasaporte' as never, type: 'nomina' as never, number: '12AB' } }, ['zone-cumbaya']);
+    expect(bad).toEqual({
+      bank: 'Elige tu banco.',
+      holderIdType: 'Elige si la cuenta está a tu cédula o a tu RUC.',
+      accountType: 'Elige si es de ahorros o corriente.',
+      accountNumber: 'El número de cuenta tiene solo dígitos, entre 6 y 20.',
+    });
+    expect(applicationErrors({ ...INPUT, bankAccount: { ...INPUT.bankAccount, number: '' } }, ['zone-cumbaya']).accountNumber).toBe('Escribe el número de cuenta.');
   });
 
-  it('pide dos referencias distintas, con celular válido y que no sean quien postula', () => {
-    const [r1, r2] = INPUT.references as [ApplicationInput['references'][number], ApplicationInput['references'][number]];
-    expect(referencesError(INPUT.references, INPUT.phone)).toBeUndefined();
-    expect(referencesError([r1], INPUT.phone)).toContain('Agrega 2');
-    expect(referencesError([r1, { ...r2, name: 'Jo' }], INPUT.phone)).toContain('nombre');
-    expect(referencesError([r1, { ...r2, phone: '12345' }], INPUT.phone)).toContain('10 dígitos');
-    expect(referencesError([r1, { ...r2, phone: r1.phone }], INPUT.phone)).toContain('distintos');
-    expect(referencesError([r1, { ...r2, phone: '0998887766' }], INPUT.phone)).toContain('tu mismo celular');
+  it('la cuenta a RUC lleva la cédula seguida de 001', () => {
+    const account = { bank: 'Produbanco', type: 'corriente' as const, number: '1234567', holderName: 'Mateo Guerrero', holderIdType: 'ruc' as const };
+    expect(payoutAccountErrors({ ...account, holderId: '1712345675001' }, '5675')).toEqual({});
+    expect(payoutAccountErrors({ ...account, holderId: '1712345675' }).holderId).toContain('13 dígitos');
+    expect(payoutAccountErrors({ ...account, holderId: '1712345670001' }).holderId).toContain('13 dígitos');
+    expect(payoutAccountErrors({ ...account, holderId: '1710034065001' }, '5675').holderId).toBe('La cuenta debe estar a nombre del profesional. Este RUC no coincide con la suya.');
   });
 
   it('recibe la postulación, no acepta duplicados y avisa el estado al intentar ingresar', async () => {
     const { bookings } = await setup();
     expect((await signInError(bookings, '0998887766')).reason).toBe('unknown');
     const a = await bookings.applyToWork(INPUT);
-    expect(a).toMatchObject({ status: 'received', phone: '0998887766', cedula: '1712345675' });
-    await expect(bookings.applyToWork({ ...INPUT, phone: '0998887700' })).rejects.toThrow('Ya recibimos');
-    await expect(bookings.applyToWork({ ...INPUT, phone: '0990000001', cedula: '1710034065' })).rejects.toThrow('ya está registrado');
+    expect(a).toMatchObject({ status: 'received', phone: '0998887766', bankAccount: { bank: 'Banco Pichincha', holderIdType: 'ruc', type: 'ahorros', number: '2200456789' } });
+    expect(a).not.toHaveProperty('cedula');
+    await expect(bookings.applyToWork(INPUT)).rejects.toThrow('Ya recibimos');
+    await expect(bookings.applyToWork({ ...INPUT, phone: '0990000001' })).rejects.toThrow('ya está registrado');
     const error = await signInError(bookings, '0998887766');
     expect(error.reason).toBe('applied');
     expect(error.message).toContain('te llamará');
@@ -107,23 +104,21 @@ describe('postulaciones a Arku Pro', () => {
     const { admin, bookings } = await setup();
     const a = await bookings.applyToWork(INPUT);
     expect((await admin.overview()).newApplications).toBe(1);
-    await expect(admin.approveApplication(a.id)).rejects.toThrow('entrevista');
+    await expect(admin.approveApplication(a.id, APPROVAL)).rejects.toThrow('entrevista');
     await expect(admin.scheduleInterview(a.id, { date: '2026-11-29', time: '10:00', place: 'office' })).rejects.toThrow('de hoy en adelante');
     await expect(admin.scheduleInterview(a.id, { date: '2026-12-03', time: '21:00', place: 'office' })).rejects.toThrow('07:00');
     await admin.scheduleInterview(a.id, { date: '2026-12-03', time: '10:00', place: 'office' });
     expect((await admin.overview()).newApplications).toBe(0);
     expect((await signInError(bookings, INPUT.phone)).message).toContain('el 3/12 a las 10:00, en la oficina de arku');
 
-    await expect(admin.approveApplication(a.id)).rejects.toThrow('Revisar las fotos');
-    await admin.setDocumentsReviewed(a.id, true);
-    await admin.saveReference(a.id, 0, { called: true, note: 'Trabajó en su casa dos años.' });
-    await expect(admin.approveApplication(a.id)).rejects.toThrow('Llamar a 1 referencia');
-    await admin.saveReference(a.id, 1, { called: true });
-    expect((await admin.getApplication(a.id)).references[0]).toMatchObject({ called: true, calledBy: 'Daniela R.', note: 'Trabajó en su casa dos años.' });
+    await expect(admin.approveApplication(a.id, { ...APPROVAL, cedula: '1712345670' })).rejects.toThrow('Revisa la cédula');
+    await expect(admin.approveApplication(a.id, { ...APPROVAL, documentsChecked: false })).rejects.toThrow('certificado de antecedentes');
 
-    const pro = await admin.approveApplication(a.id);
-    expect(pro).toMatchObject({ firstName: 'Mateo', active: false, verifiedAt: undefined, idLast4: '5675', skills: ['Corte de césped', 'Poda'] });
-    expect(await admin.getApplication(a.id)).toMatchObject({ status: 'approved', providerId: pro.id, decidedBy: 'Daniela R.', documentsReviewedBy: 'Daniela R.' });
+    const pro = await admin.approveApplication(a.id, APPROVAL);
+    expect(pro).toMatchObject({ firstName: 'Mateo', active: false, verifiedAt: undefined, idLast4: '5675', verification: ['identity', 'background'], skills: ['Corte de césped', 'Poda'] });
+    expect(await admin.getApplication(a.id)).toMatchObject({ status: 'approved', providerId: pro.id, decidedBy: 'Daniela R.' });
+    // La cuenta de la postulación queda lista para pagarle, a su RUC (cédula + 001).
+    expect(await admin.getPayoutAccount(pro.id)).toMatchObject({ bank: 'Banco Pichincha', type: 'ahorros', number: '2200456789', holderName: 'MATEO GUERRERO', holderIdType: 'ruc', holderId: '1712345675001', updatedBy: 'Daniela R.' });
     expect((await signInError(bookings, INPUT.phone)).reason).toBe('pending');
     await expect(admin.declineApplication(a.id)).rejects.toThrow('se cerró');
 
@@ -147,11 +142,8 @@ describe('postulaciones a Arku Pro', () => {
     const { operator, panel, bookings } = await setup();
     const a = await bookings.applyToWork(INPUT);
     await operator.scheduleInterview(a.id, { date: '2026-12-03', time: '10:00', place: 'video' });
-    await operator.setDocumentsReviewed(a.id, true);
-    await operator.saveReference(a.id, 0, { called: true });
-    await operator.saveReference(a.id, 1, { called: true });
-    await expect(panel.approveApplication(a.id)).rejects.toBeInstanceOf(PermissionError);
-    const pro = await operator.approveApplication(a.id);
+    await expect(panel.approveApplication(a.id, APPROVAL)).rejects.toBeInstanceOf(PermissionError);
+    const pro = await operator.approveApplication(a.id, APPROVAL);
     expect((await operator.getApplication(a.id)).decidedBy).toBe('Lucía A.');
     await operator.saveProvider({ ...pro, id: pro.id, phone: pro.phone!, verified: true, active: false, verification: [...VERIFICATION_ORDER] });
     expect((await operator.setProviderActive(pro.id, true)).active).toBe(true);

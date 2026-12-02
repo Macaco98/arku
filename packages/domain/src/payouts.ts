@@ -80,7 +80,14 @@ export function jobPayoutStatus(charges: Pick<ProviderCharge, 'settledAt' | 'pay
 export type BankAccountType = 'ahorros' | 'corriente';
 export const BANK_ACCOUNT_TYPES: Record<BankAccountType, string> = { ahorros: 'Ahorros', corriente: 'Corriente' };
 
-/** Bancos y cooperativas más comunes en Ecuador. Si no está, se escribe en «Otro». */
+/** A qué identificación está la cuenta: la cédula del profesional o su RUC de persona natural. */
+export type HolderIdType = 'cedula' | 'ruc';
+export const HOLDER_ID_TYPES: Record<HolderIdType, string> = { cedula: 'Cédula', ruc: 'RUC' };
+
+/** El RUC de una persona natural es su cédula seguida de 001. */
+export const holderIdFor = (cedula: string, type: HolderIdType) => (type === 'ruc' ? `${cedula.replace(/\D/g, '')}001` : cedula.replace(/\D/g, ''));
+
+/** Bancos y cooperativas más grandes de Ecuador. En la postulación se elige de esta lista. */
 export const ECUADOR_BANKS = [
   'Banco Pichincha',
   'Banco Guayaquil',
@@ -89,6 +96,7 @@ export const ECUADOR_BANKS = [
   'Banco Bolivariano',
   'Banco Internacional',
   'Banco del Austro',
+  'BanEcuador',
   'Cooperativa JEP',
   'Cooperativa Jardín Azuayo',
 ] as const;
@@ -104,7 +112,8 @@ export interface PayoutAccount {
   number: string;
   /** Titular: debe ser el mismo profesional. */
   holderName: string;
-  /** Cédula del titular. */
+  /** Cédula o RUC del titular. Las cuentas de antes del 2 de diciembre de 2026 son a cédula. */
+  holderIdType?: HolderIdType;
   holderId: string;
   updatedAt: ISODate;
   updatedBy: string;
@@ -115,6 +124,7 @@ export interface PayoutAccountInput {
   type: BankAccountType;
   number: string;
   holderName: string;
+  holderIdType: HolderIdType;
   holderId: string;
 }
 
@@ -128,15 +138,25 @@ export function payoutAccountErrors(input: PayoutAccountInput, idLast4?: string)
   const errors: Partial<Record<PayoutAccountField, string>> = {};
   if (input.bank.trim().length < 3) errors.bank = 'Elige o escribe el banco.';
   if (!BANK_ACCOUNT_TYPES[input.type]) errors.type = 'Elige si es de ahorros o corriente.';
-  const number = input.number.replace(/[\s-]/g, '');
-  if (!number) errors.number = 'Escribe el número de cuenta.';
-  else if (!/^\d{6,20}$/.test(number)) errors.number = 'El número de cuenta tiene solo dígitos, entre 6 y 20.';
+  const number = bankNumberError(input.number);
+  if (number) errors.number = number;
   const name = input.holderName.trim();
   if (name.split(/\s+/).length < 2 || !/^[\p{L} .'-]+$/u.test(name)) errors.holderName = 'Escribe nombre y apellido del titular, como en el banco.';
   const id = input.holderId.replace(/\D/g, '');
-  if (!cedulaChecksumOk(id)) errors.holderId = 'Revisa la cédula del titular: son 10 dígitos válidos.';
-  else if (idLast4 && id.slice(-4) !== idLast4) errors.holderId = 'La cuenta debe estar a nombre del profesional. Esta cédula no coincide con la suya.';
+  const ruc = input.holderIdType === 'ruc';
+  if (!HOLDER_ID_TYPES[input.holderIdType]) errors.holderIdType = 'Elige si la cuenta está a su cédula o a su RUC.';
+  else if (ruc ? !/^\d{10}001$/.test(id) || !cedulaChecksumOk(id.slice(0, 10)) : !cedulaChecksumOk(id)) {
+    errors.holderId = ruc ? 'Revisa el RUC: son 13 dígitos, la cédula seguida de 001.' : 'Revisa la cédula del titular: son 10 dígitos válidos.';
+  } else if (idLast4 && id.slice(0, 10).slice(-4) !== idLast4) errors.holderId = `La cuenta debe estar a nombre del profesional. ${ruc ? 'Este RUC' : 'Esta cédula'} no coincide con la suya.`;
   return errors;
+}
+
+/** Error del número de cuenta, o nada si está bien. */
+export function bankNumberError(value: string): string | undefined {
+  const number = value.replace(/[\s-]/g, '');
+  if (!number) return 'Escribe el número de cuenta.';
+  if (!/^\d{6,20}$/.test(number)) return 'El número de cuenta tiene solo dígitos, entre 6 y 20.';
+  return undefined;
 }
 
 /** «Banco Pichincha · Ahorros •••• 4821» */

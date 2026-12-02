@@ -2,17 +2,19 @@ import {
   REAPPLY_DAYS,
   APPLICATION_SKILLS,
   applicationErrors,
+  BANK_ACCOUNT_TYPES,
+  ECUADOR_BANKS,
   FIXTURE_COVERAGE_ZONES,
-  type CoverageZone,
-  DOCUMENT_ORDER,
+  HOLDER_ID_TYPES,
+  INTERVIEW_DOCUMENTS,
   MAX_APPLICATION_ABOUT,
-  REFERENCE_RELATIONS,
   TOOLS_ANSWERS,
   TRANSPORT_ANSWERS,
-  validateCedula,
+  type ApplicationBankAccount,
   type ApplicationInput,
-  type ReferenceInput,
-  type ReferenceRelation,
+  type BankAccountType,
+  type CoverageZone,
+  type HolderIdType,
   type ToolsAnswer,
   type TransportAnswer,
 } from '@arku/domain';
@@ -20,7 +22,7 @@ import { color, radius, space, touchMin } from '@arku/ui';
 import { useRouter } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { AppText, ChoiceChip, DEMO_DOCUMENT_KEYS, DocumentUpload, FooterLayout, Icon, PrimaryButton, StatusBanner, TextField } from '@arku/app-ui';
+import { AppText, ChoiceChip, FooterLayout, Icon, InfoList, PrimaryButton, StatusBanner, TextField } from '@arku/app-ui';
 import { usePro } from '../services';
 
 /** "0991234567" → "099 123 4567" mientras se escribe. */
@@ -33,6 +35,8 @@ function formatPhone(value: string) {
 /**
  * P00 · «Quiero trabajar con Arku» (Bernardo, 2026-12-01). Sin cuenta: deja sus datos y el equipo
  * de Arku lo llama para una entrevista. Solo entra a Arku Pro después de la verificación en persona.
+ * Desde el 2026-12-02 no pide cédula, fotos ni referencias (la cédula y los antecedentes se revisan en
+ * la entrevista); sí pide la cuenta a la que Arku le pagará.
  */
 export default function Postular() {
   const router = useRouter();
@@ -40,7 +44,6 @@ export default function Postular() {
   const [form, setForm] = useState<ApplicationInput>({
     firstName: '',
     lastName: '',
-    cedula: '',
     phone: '',
     coverageZoneIds: [],
     yearsExperience: Number.NaN,
@@ -48,12 +51,8 @@ export default function Postular() {
     tools: 'all',
     transport: 'car',
     about: '',
+    bankAccount: { bank: '', holderIdType: 'cedula', type: 'ahorros', number: '' },
     consent: false,
-    documents: {},
-    references: [
-      { name: '', phone: '', relation: 'client' },
-      { name: '', phone: '', relation: 'employer' },
-    ],
   });
   const [years, setYears] = useState('');
   const [tried, setTried] = useState(false);
@@ -68,14 +67,11 @@ export default function Postular() {
 
   const input = { ...form, yearsExperience: years.trim() === '' ? Number.NaN : Number(years) };
   const errors = tried ? applicationErrors(input, ZONE_IDS) : {};
-  const cedula = validateCedula(form.cedula);
   const set = <K extends keyof ApplicationInput>(key: K, value: ApplicationInput[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
     setError(undefined);
   };
-  const setReference = (index: number, patch: Partial<ReferenceInput>) => set('references', form.references.map((r, i) => (i === index ? { ...r, ...patch } : r)));
-  // MOCK: la vista previa no abre la cámara. Con el almacenamiento privado real se sube la foto y se guarda su clave.
-  const addDocument = (d: (typeof DOCUMENT_ORDER)[number]) => set('documents', { ...form.documents, [d]: DEMO_DOCUMENT_KEYS[d] });
+  const setBank = (patch: Partial<ApplicationBankAccount>) => set('bankAccount', { ...form.bankAccount, ...patch });
   const toggle = (key: 'coverageZoneIds' | 'skills', value: string) => set(key, form[key].includes(value) ? form[key].filter((v) => v !== value) : [...form[key], value]);
 
   const send = async () => {
@@ -108,16 +104,6 @@ export default function Postular() {
         <Section title="Tus datos">
           <TextField label="Nombre" value={form.firstName} onChangeText={(v) => set('firstName', v)} autoComplete="given-name" textContentType="givenName" error={errors.firstName} />
           <TextField label="Apellido" value={form.lastName} onChangeText={(v) => set('lastName', v)} autoComplete="family-name" textContentType="familyName" error={errors.lastName} />
-          <TextField
-            label="Cédula"
-            value={form.cedula}
-            onChangeText={(v) => set('cedula', v.replace(/\D/g, '').slice(0, 10))}
-            keyboardType="number-pad"
-            maxLength={10}
-            error={errors.cedula ?? (cedula.status === 'invalid' ? cedula.message : undefined)}
-            success={cedula.status === 'valid' ? cedula.message : undefined}
-            helper="Cédula de ciudadanía ecuatoriana. Solo la ve el equipo de Arku."
-          />
           <TextField
             label="Número de celular"
             placeholder="099 123 4567"
@@ -157,56 +143,47 @@ export default function Postular() {
             label="Cuéntanos de ti (opcional)"
             value={form.about}
             onChangeText={(v) => set('about', v)}
-            placeholder="Dónde has trabajado, qué jardines te gustan, quién te puede recomendar."
+            placeholder="Dónde has trabajado y qué jardines te gustan."
             multiline
             maxLength={MAX_APPLICATION_ABOUT}
           />
         </Section>
 
-        <Section title="Tus documentos" intro="Los revisamos antes de la entrevista. Solo los ve el equipo de Arku y se guardan de forma privada.">
-          {DOCUMENT_ORDER.map((d) => (
-            <DocumentUpload key={d} document={d} storageKey={form.documents[d]} invalid={!!errors.documents} onPress={() => addDocument(d)} />
-          ))}
-          {errors.documents ? (
-            <AppText variant="Caption/12" tone="danger">
-              {errors.documents}
-            </AppText>
-          ) : null}
+        <Section title="Dónde te pagamos" intro="Si te aprobamos, Arku te transfiere a esta cuenta cada trabajo que termines. Debe estar a tu nombre.">
+          <Question label="Banco" error={errors.bank}>
+            {ECUADOR_BANKS.map((b) => (
+              <ChoiceChip key={b} label={b} selected={form.bankAccount.bank === b} onPress={() => setBank({ bank: b })} />
+            ))}
+          </Question>
+          <Question label="¿La cuenta está a tu cédula o a tu RUC?" error={errors.holderIdType}>
+            {(Object.keys(HOLDER_ID_TYPES) as HolderIdType[]).map((k) => (
+              <ChoiceChip key={k} label={HOLDER_ID_TYPES[k]} selected={form.bankAccount.holderIdType === k} onPress={() => setBank({ holderIdType: k })} />
+            ))}
+          </Question>
+          <Question label="Tipo de cuenta" error={errors.accountType}>
+            {(Object.keys(BANK_ACCOUNT_TYPES) as BankAccountType[]).map((k) => (
+              <ChoiceChip key={k} label={BANK_ACCOUNT_TYPES[k]} selected={form.bankAccount.type === k} onPress={() => setBank({ type: k })} />
+            ))}
+          </Question>
+          <TextField
+            label="Número de cuenta"
+            value={form.bankAccount.number}
+            onChangeText={(v) => setBank({ number: v.replace(/\D/g, '').slice(0, 20) })}
+            keyboardType="number-pad"
+            maxLength={20}
+            autoComplete="off"
+            error={errors.accountNumber}
+            helper="Solo números, sin guiones. Solo lo ve el equipo de Arku."
+          />
         </Section>
 
-        <Section title="Referencias" intro="Dos personas que conozcan tu trabajo. Las llamaremos antes de activar tu cuenta.">
-          {form.references.map((r, i) => (
-            <View key={i} style={styles.reference}>
-              <AppText variant="Body/16 Strong" tone="primary">
-                Referencia {i + 1}
-              </AppText>
-              <TextField label="Nombre y apellido" value={r.name} onChangeText={(v) => setReference(i, { name: v })} autoComplete="off" />
-              <TextField
-                label="Celular"
-                placeholder="099 123 4567"
-                keyboardType="phone-pad"
-                value={formatPhone(r.phone)}
-                onChangeText={(v) => setReference(i, { phone: v.replace(/\D/g, '').slice(0, 10) })}
-              />
-              <Question label="¿De dónde te conoce?">
-                {(Object.keys(REFERENCE_RELATIONS) as ReferenceRelation[]).map((k) => (
-                  <ChoiceChip key={k} label={REFERENCE_RELATIONS[k]} selected={r.relation === k} onPress={() => setReference(i, { relation: k })} />
-                ))}
-              </Question>
-            </View>
-          ))}
-          {errors.references ? (
-            <AppText variant="Caption/12" tone="danger">
-              {errors.references}
-            </AppText>
-          ) : null}
-        </Section>
+        <InfoList sections={[{ title: 'Para la entrevista, lleva', kind: 'check', items: [...INTERVIEW_DOCUMENTS] }]} note="Los revisamos contigo en persona. No necesitas subir fotos." />
 
         <View style={styles.consentWrap}>
           <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: form.consent }} onPress={() => set('consent', !form.consent)} style={styles.consent}>
             <View style={[styles.box, form.consent && styles.boxOn, !!errors.consent && styles.boxError]}>{form.consent ? <Icon name="check" size={16} color={color['text/on-brand']} /> : null}</View>
             <AppText variant="Body/14" tone="primary" style={styles.flex}>
-              Acepto que Arku revise mis antecedentes y llame a mis referencias antes de activar mi cuenta.
+              Acepto que Arku revise mi cédula y mis antecedentes en la entrevista y, si me aprueban, me pague en esta cuenta.
             </AppText>
           </Pressable>
           {errors.consent ? (
@@ -265,7 +242,6 @@ const styles = StyleSheet.create({
   intro: { gap: space.sm },
   section: { gap: space.lg },
   sectionHead: { gap: space.xs },
-  reference: { gap: space.md, paddingTop: space.sm },
   question: { gap: space.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   consentWrap: { gap: space.xs },
