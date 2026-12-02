@@ -24,6 +24,8 @@ import { providerQuality, weeklyReport } from './reports';
 import { FIXED_SIZE_BANDS, loadSettings, providerTariffErrors, zonesWithStatus, type FixedSizeBand, type ServiceSettings } from './settings';
 import { filterActivity, MAX_ACTIVITY_DETAIL, type ActivityArea, type ActivityEntry, type ActivityFilter, type ActivityTargetKind } from './activity';
 import { formatUSD } from './money';
+import { providerCalendar, shortDayLabel, zoneCalendar, type ProviderCalendarRow, type ZoneCalendarRow } from './calendar';
+import { searchAdmin, type SearchGroup } from './search';
 import {
   accountLabel,
   chargeStatus,
@@ -818,6 +820,27 @@ export class AdminService {
     if (!customer) throw new NotFoundError('Cliente');
     const [addresses, gardens, rows] = await Promise.all([this.deps.gardens.addresses.list({ customerId }), this.deps.gardens.gardens.list({ customerId }), this.listBookings()]);
     return { customer, addresses, gardens, bookings: rows.filter((r) => r.booking.customerId === customerId) };
+  }
+
+  // ── Calendario y búsqueda rápida ──
+
+  /** Semana desde `start` (hoy si no se da), por profesional y por zona. */
+  async calendar(start?: string): Promise<{ start: string; providers: ProviderCalendarRow[]; zones: ZoneCalendarRow[] }> {
+    const day = start ?? ecuadorClock(this.deps.now()).date;
+    const [providers, bookings] = await Promise.all([this.deps.bookingRepos.providers.list(), this.deps.bookings.listAllBookings()]);
+    return { start: day, providers: providerCalendar(providers, bookings, day), zones: zoneCalendar(this.zones, providers, bookings, day) };
+  }
+
+  /** Búsqueda rápida en reservas, profesionales, clientes y postulaciones. */
+  async search(query: string): Promise<SearchGroup[]> {
+    const [rows, providers, customers, applications] = await Promise.all([this.listBookings(), this.deps.bookingRepos.providers.list(), this.deps.gardens.customers.list(), this.deps.bookingRepos.applications.list()]);
+    return searchAdmin(query, {
+      bookings: rows.map((r) => ({ ...r, when: `${shortDayLabel(r.booking.date)} · ${r.booking.window === 'manana' ? 'mañana' : 'tarde'}` })),
+      providers,
+      customers,
+      applications,
+      zoneName: (id) => this.zoneName(id),
+    });
   }
 
   // ── Problemas reportados ──

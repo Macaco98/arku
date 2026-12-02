@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 're
 import { TEAM_ROLES } from '@arku/domain';
 import { AppText, ConfirmDialog, Icon, Logo } from '@arku/app-ui';
 import { NAV, sectionCount, sectionOf } from '../../components/nav';
+import { QuickSearch } from '../../components/QuickSearch';
 import { useAdmin, useLive } from '../../services';
 
 /** Marco del panel: menú a la izquierda en computadora, arriba en pantallas angostas. */
@@ -55,6 +56,7 @@ export default function PanelLayout() {
               Panel del equipo
             </AppText>
           </View>
+          <QuickSearch wide />
           <View style={styles.nav}>{items}</View>
           {member ? (
             <View style={styles.me}>
@@ -95,6 +97,9 @@ export default function PanelLayout() {
                 Salir
               </AppText>
             </Pressable>
+          </View>
+          <View style={styles.topSearch}>
+            <QuickSearch wide={false} />
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.topNav}>
             {items}
@@ -159,7 +164,7 @@ function Badge({ count }: { count: number }) {
 const styles = StyleSheet.create({
   shell: { flex: 1, flexDirection: 'row', backgroundColor: color['bg/canvas'] },
   shellTop: { flexDirection: 'column' },
-  side: { width: 240, padding: space.lg, gap: space.xl, borderRightWidth: 1, borderRightColor: color['border/default'], backgroundColor: color['bg/surface'] },
+  side: { zIndex: 10, width: 240, padding: space.lg, gap: space.xl, borderRightWidth: 1, borderRightColor: color['border/default'], backgroundColor: color['bg/surface'] },
   brand: { gap: space.xs },
   me: { gap: 2, paddingHorizontal: space.md, paddingTop: space.md, borderTopWidth: 1, borderTopColor: color['border/default'] },
   meLink: { minHeight: touchMin, justifyContent: 'center' },
@@ -171,7 +176,8 @@ const styles = StyleSheet.create({
   itemHover: { backgroundColor: color['bg/subtle'] },
   itemLabel: { flex: 1 },
   badge: { minWidth: 22, height: 22, paddingHorizontal: 6, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: color['text/danger'] },
-  top: { backgroundColor: color['bg/surface'], borderBottomWidth: 1, borderBottomColor: color['border/default'] },
+  topSearch: { paddingHorizontal: space.lg, paddingTop: space.sm },
+  top: { zIndex: 10, backgroundColor: color['bg/surface'], borderBottomWidth: 1, borderBottomColor: color['border/default'] },
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, paddingHorizontal: space.lg, paddingTop: space.md },
   topExit: { minHeight: touchMin, justifyContent: 'center', paddingHorizontal: space.sm },
   topNav: { gap: space.xs, padding: space.sm, paddingHorizontal: space.lg },
