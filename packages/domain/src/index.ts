@@ -20,3 +20,4 @@ export * from './settings';
 export * from './reports';
 export * from './calendar';
 export * from './search';
+export * from './waitlist';

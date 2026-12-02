@@ -1,18 +1,18 @@
-import { ADDRESS_LABELS, addressFieldErrors, MAX_ARRIVAL_INSTRUCTIONS, MAX_CUSTOM_LABEL, type Coordinates } from '@arku/domain';
+import { ADDRESS_LABELS, addressFieldErrors, FIXTURE_COVERAGE_ZONES, MAX_ARRIVAL_INSTRUCTIONS, MAX_CUSTOM_LABEL, type Coordinates } from '@arku/domain';
 import { color, radius, space, touchMin } from '@arku/ui';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useServices } from '../services';
 import { canGeocode, DEV_SAMPLE_LOCATION, geocodeLine, locateMe } from '../services/location';
 import { draftLine, type NewAddressDraft } from '../services/registro';
-import { AppText, Chip, ChoiceChip, Icon, StatusBanner, TextField } from '@arku/app-ui';
+import { AppText, Chip, ChoiceChip, Icon, SecondaryButton, StatusBanner, TextField } from '@arku/app-ui';
 
 type Coverage =
   | { state: 'idle' }
   | { state: 'locating' }
   | { state: 'checking' }
   | { state: 'covered'; zone: string; sample?: boolean }
-  | { state: 'outside' }
+  | { state: 'outside'; coordinates: Coordinates }
   | { state: 'not-found' }
   | { state: 'denied' }
   | { state: 'error'; retry: () => void }
@@ -59,7 +59,7 @@ export function AddressFields({ address, onChange, showErrors = false, onBusyCha
         setCoverage({ state: 'covered', zone: result.zone.name, sample });
       } else {
         onChange({ coordinates, zoneName: undefined });
-        setCoverage({ state: 'outside' });
+        setCoverage({ state: 'outside', coordinates });
       }
     } catch {
       setCoverage({ state: 'error', retry: () => check(coordinates) });
@@ -169,7 +169,7 @@ export function AddressFields({ address, onChange, showErrors = false, onBusyCha
           error={(touched.cross || showErrors) && errors.crossStreet ? errors.crossStreet : undefined}
           helper="La calle que cruza más cerca de tu casa."
         />
-        <CoverageLine coverage={coverage} />
+        <CoverageLine coverage={coverage} line={address.line} />
         {showErrors && streetsOk && !address.coordinates && coverage.state === 'idle' ? (
           <StatusBanner tipo="Advertencia" title="Falta ubicar la dirección" message="Toca «Usar mi ubicación» o revisa las calles para verificar que estemos en tu zona." actionLabel="Verificar ahora" onAction={locateTyped} />
         ) : null}
@@ -217,7 +217,7 @@ export function AddressFields({ address, onChange, showErrors = false, onBusyCha
   );
 }
 
-function CoverageLine({ coverage }: { coverage: Coverage }) {
+function CoverageLine({ coverage, line }: { coverage: Coverage; line: string }) {
   switch (coverage.state) {
     case 'checking':
       return (
@@ -241,11 +241,13 @@ function CoverageLine({ coverage }: { coverage: Coverage }) {
     case 'outside':
       return (
         <View style={styles.group}>
-          <StatusBanner tipo="Error" title="Aún no llegamos a esta dirección" message="Por ahora atendemos solo en estas zonas. Prueba con otra dirección." />
+          <StatusBanner tipo="Error" title="Aún no llegamos a esta dirección" message="Por ahora atendemos solo en estas zonas. Prueba con otra dirección o pide que te avisemos." />
           <View style={styles.chipsSmall}>
-            <Chip label="Cumbayá" tone="marca" />
-            <Chip label="Tumbaco" tone="marca" />
+            {FIXTURE_COVERAGE_ZONES.map((z) => (
+              <Chip key={z.id} label={z.name} tone="marca" />
+            ))}
           </View>
+          <WaitlistPrompt line={line} coordinates={coverage.coordinates} />
         </View>
       );
     case 'not-found':
@@ -307,6 +309,31 @@ const styles = StyleSheet.create({
     backgroundColor: color['bg/success-soft'],
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  chipsSmall: { flexDirection: 'row', gap: space.xs },
+  chipsSmall: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
   sample: { minHeight: touchMin, justifyContent: 'center', alignSelf: 'flex-start' },
 });
+
+/** «Avísame cuando lleguen»: guarda la dirección para que Arku vea dónde hay demanda. */
+function WaitlistPrompt({ line, coordinates }: { line: string; coordinates: Coordinates }) {
+  const { bookings, customer } = useServices();
+  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  if (!customer) return null;
+  if (state === 'saved') {
+    return <StatusBanner tipo="Éxito" title="Listo, te avisaremos" message="Guardamos esta dirección. Cuando lleguemos a tu zona te lo contamos en Arku." />;
+  }
+  const join = async () => {
+    setState('saving');
+    try {
+      await bookings.joinWaitlist(customer.id, line, coordinates);
+      setState('saved');
+    } catch {
+      setState('error');
+    }
+  };
+  return (
+    <View style={styles.group}>
+      {state === 'error' ? <StatusBanner tipo="Error" title="No se pudo guardar" message="Inténtalo de nuevo en un momento." /> : null}
+      <SecondaryButton label={state === 'saving' ? 'Guardando…' : 'Avísame cuando lleguen'} disabled={state === 'saving' || !line.trim()} onPress={join} />
+    </View>
+  );
+}

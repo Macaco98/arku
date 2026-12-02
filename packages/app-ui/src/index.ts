@@ -48,6 +48,7 @@ export { SlotPicker } from './SlotPicker';
 export { SIZE_NAMES, quoteHint, SizeOption } from './SizeOption';
 export { RATING_LABELS, StarInput } from './StarInput';
 export { StatusBanner } from './StatusBanner';
+export { SupportCard } from './SupportCard';
 export { StatusTimeline } from './StatusTimeline';
 export { REGISTRO_STEPS, StepLayout } from './StepLayout';
 export { TextField } from './TextField';

@@ -6,6 +6,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { AppText, DayChip, EmptyState, Icon, LoadingSkeleton, PrimaryButton, providerName, RadioMark, serviceDay, StatusBanner, StepLayout } from '@arku/app-ui';
 import { useCustomer, useServices } from '../../services';
 import { RESERVA_STEPS, useReserva } from '../../services/reserva';
+import { openSupportChat } from '../../services/support';
 
 /** C09 · ¿Cuándo vamos? Día y franja. «Hoy» es durante el día, no una hora exacta. */
 export default function Fecha() {
@@ -89,15 +90,15 @@ export default function Fecha() {
         <EmptyState
           icon="calendar"
           title="No hay horarios libres esta semana"
-          message={rebookName ? `${rebookName} no tiene horarios libres. Puedes dejar que Arku elija a otro profesional.` : 'Vuelve a intentarlo mañana o escríbenos desde Ayuda.'}
-          actionLabel={rebookName ? 'Que Arku elija' : undefined}
+          message={rebookName ? `${rebookName} no tiene horarios libres. Puedes dejar que Arku elija a otro profesional.` : 'Vuelve a intentarlo mañana o escríbenos por WhatsApp y te ayudamos a encontrar un horario.'}
+          actionLabel={rebookName ? 'Que Arku elija' : 'Escríbenos por WhatsApp'}
           onAction={
             rebookName
               ? () => {
                   update({ rebookProviderId: undefined, providerId: undefined, mode: 'arku', date: undefined, window: undefined });
                   setRebookName(undefined);
                 }
-              : undefined
+              : () => openSupportChat('Hola, Arku. No encuentro horarios libres para mi jardín esta semana.')
           }
         />
       ) : (

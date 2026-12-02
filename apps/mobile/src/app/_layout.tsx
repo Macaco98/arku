@@ -37,6 +37,7 @@ export default function RootLayout() {
         >
           <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen name="ingresar" options={{ title: '' }} />
+          <Stack.Screen name="servicio" options={{ title: 'Mantenimiento de jardín' }} />
           <Stack.Screen name="codigo" options={{ title: '' }} />
           <Stack.Screen name="tus-datos" options={{ title: 'Tus datos', headerBackVisible: false, gestureEnabled: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

@@ -8,6 +8,7 @@ import { BeforeAfter } from '../../../components/BeforeAfter';
 import { useCustomer, useServices } from '../../../services';
 import { setRebookProvider } from '../../../services/reserva';
 import { useRepeatVisit } from '../../../services/useRepeatVisit';
+import { openSupportChat } from '../../../services/support';
 
 /** Cada cuánto se vuelve a leer la reserva mientras está abierta. */
 const POLL_MS = 3000;
@@ -197,6 +198,9 @@ export default function Reserva() {
     }
   })();
 
+  const helpWithBooking = () =>
+    openSupportChat(`Hola, Arku. Necesito ayuda con mi reserva de ${booking.snapshot.gardenName} (${whenLabel(booking)}). Reserva ${booking.id.slice(-6).toUpperCase()}.`);
+
   const footer = (() => {
     if (booking.status === 'reassignment_pending') {
       return (
@@ -242,7 +246,7 @@ export default function Reserva() {
       );
     }
     if (canCancel(booking)) return <SecondaryButton tipo="Texto" label="Cancelar reserva" disabled={!!busy} onPress={() => setAsking(true)} />;
-    if (booking.status === 'confirmed') return <SecondaryButton tipo="Texto" label="Ayuda con esta reserva" onPress={() => router.push('/perfil/ayuda')} />;
+    if (booking.status === 'confirmed') return <SecondaryButton tipo="Texto" label="Ayuda con esta reserva" onPress={helpWithBooking} />;
     return <PrimaryButton label="Ir a Inicio" onPress={() => router.navigate('/inicio')} />;
   })();
 

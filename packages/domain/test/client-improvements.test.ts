@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canRepeatVisit, DEFAULT_SERVICE_SETTINGS, lastRepeatableVisit, startingPriceCents, type Booking } from '../src';
+import { canRepeatVisit, DEFAULT_SERVICE_SETTINGS, lastRepeatableVisit, startingPriceCents, waitlistSummary, type Booking } from '../src';
 
 // Mejoras de la app de clientes (tanda 1, 2026-12-02).
 let n = 0;
@@ -34,5 +34,27 @@ describe('precio «desde» de la bienvenida', () => {
   it('es el precio al cliente del tamaño más barato: $40 del profesional → $45', () => {
     expect(startingPriceCents()).toBe(4500);
     expect(startingPriceCents({ ...DEFAULT_SERVICE_SETTINGS, providerTariffsCents: { S: 5000, M: 6000, L: 8000 } })).toBe(5500);
+  });
+});
+
+describe('avísame cuando lleguen', () => {
+  async function service() {
+    const { BookingService, createDevBookingRepositories, MemoryStorage } = await import('../src');
+    const repos = createDevBookingRepositories(new MemoryStorage());
+    let id = 0;
+    const gardens = { getQuote: async () => { throw new Error('no'); }, getGarden: async () => { throw new Error('no'); }, getCustomer: async () => undefined };
+    return { repos, svc: new BookingService({ repos, gardens, newId: () => `w${++id}`, now: () => new Date('2026-12-02T15:00:00.000Z') }) };
+  }
+
+  it('guarda la dirección una sola vez por cliente y la resume para el panel', async () => {
+    const { svc, repos } = await service();
+    const point = { lat: -0.25, lng: -78.3 };
+    const a = await svc.joinWaitlist('c1', 'Av. Simón Bolívar y Calle A', point);
+    const again = await svc.joinWaitlist('c1', '  av. simón bolívar  y calle a ', point);
+    expect(again.id).toBe(a.id);
+    await svc.joinWaitlist('c2', 'Av. Simón Bolívar y Calle A', point);
+    const summary = waitlistSummary(await repos.waitlist.list());
+    expect(summary).toMatchObject({ requests: 2, customers: 2 });
+    await expect(svc.joinWaitlist('c3', '   ', point)).rejects.toThrow('Escribe la dirección');
   });
 });
