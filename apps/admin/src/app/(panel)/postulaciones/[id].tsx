@@ -1,4 +1,5 @@
 import {
+  REAPPLY_DAYS,
   APPLICATION_DOCUMENTS,
   APPLICATION_STATUS,
   approvalBlockers,
@@ -349,7 +350,7 @@ export default function Postulacion() {
       <ConfirmDialog
         visible={asking}
         title="¿No seguir con esta postulación?"
-        message={`${app.firstName} podrá volver a postular en 90 días. Avísale por teléfono.`}
+        message={`${app.firstName} podrá volver a postular en ${REAPPLY_DAYS} días. Avísale por teléfono.`}
         confirmLabel="Volver"
         onConfirm={() => setAsking(false)}
         destructiveLabel="Sí, no seguir"

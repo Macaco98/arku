@@ -167,7 +167,7 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 - Los extras propuestos antes de este cambio conservan lo que se guardó.
 - A los profesionales no se les paga a fin de mes ni en un día fijo: se les transfiere apenas el procesador acredita el cobro en la cuenta de Arku.
 - Elegido por Claude: un extra cuesta entre $1 y $1.000; el 90 % se redondea al centavo y Arku se queda con el resto.
-- Lectura de Claude, pendiente de confirmar: el 90/10 se calcula sobre el precio que paga el cliente (no sobre el precio del profesional más 10 %).
+- Confirmado por Bernardo (2026-12-01): el 90/10 se calcula sobre el precio que escribe el profesional, que es lo que paga el cliente. Si pone $10, recibe $9 y Arku se queda con $1.
 
 ## Pagos a profesionales en Arku Admin (Bernardo eligió construirlo, 2026-12-01)
 
@@ -175,7 +175,7 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 - En Arku Admin › Pagos el equipo marca cada cobro como **acreditado** cuando ve el dinero en la cuenta de Arku. Con el procesador conectado, esto será automático.
 - Lo acreditado queda **por transferir** a cada profesional. El equipo transfiere desde la banca de Arku y **registra el pago** con el número del comprobante. Un pago incluye todo lo acreditado que tenía pendiente. El profesional recibe un aviso y ve sus pagos y lo que le falta recibir en Arku Pro › Ganancias.
 - Para pagar hace falta la **cuenta bancaria** del profesional (banco, tipo, número, titular y cédula del titular). Se guarda en su ficha, aparte del perfil que ven los clientes. El profesional ve solo el banco y los últimos 4 dígitos.
-- Elegido por Claude, pendiente de confirmar: la cuenta debe estar a nombre del profesional (la cédula del titular coincide con la suya); Operación y Administrador registran pagos, pero solo Administrador agrega o cambia la cuenta bancaria; un comprobante no se puede usar dos veces; si se acreditó algo más mientras se pagaba, el pago no se registra hasta revisar el nuevo monto.
+- Elegido por Claude, pendiente de confirmar: la cuenta debe estar a nombre del profesional (la cédula del titular coincide con la suya); Operación y Administrador registran pagos; ~~solo Administrador agrega o cambia la cuenta bancaria~~ (Bernardo, 2026-12-01: los dos la cambian; el flujo en el panel lo revisa él); un comprobante no se puede usar dos veces; si se acreditó algo más mientras se pagaba, el pago no se registra hasta revisar el nuevo monto.
 
 ## Registro de actividad en Arku Admin (2026-12-01)
 
@@ -202,7 +202,7 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 ## Mejoras con referentes (Bernardo, 2026-12-01)
 
 - **Garantía «Bien hecho o lo volvemos a hacer»:** el cliente reporta hasta 5 días después de la visita. Si el trabajo no quedó bien o faltó algo, elige si vuelve el mismo profesional o si Arku envía a otro, y el día que le sirve. Arku asigna al profesional desde el panel y el cliente recibe el aviso en la app. La visita de garantía no se cobra al cliente y no admite extras.
-- Elegido por Claude, pendiente de confirmar: el profesional tampoco recibe pago por la visita de garantía.
+- Bernardo (2026-12-01): Arku asume la visita de garantía. El cliente no paga y Arku le paga al profesional lo mismo que recibe por ese jardín (su tarifa, sin extras ni propina). En Arku Admin › Pagos aparece como «Visita de garantía (la paga Arku)», lista para transferir al terminar, porque no espera a ningún cobro.
 - **Bitácora del jardín:** cada visita terminada guarda fecha, profesional, fotos de después y una nota opcional del profesional (hasta 300 caracteres, sin teléfonos ni correos). Se ve en el detalle del jardín.
 - **Enlace para quien abre la puerta:** el cliente comparte un enlace con el guardia o quien esté en casa. Se abre en el navegador, sin la app, en una página pública del sitio de Arku Admin (`/visita/<código>`), sin inicio de sesión. Muestra solo nombre e inicial del apellido, si está verificado, los últimos 4 dígitos de la cédula, el vehículo, la franja, el estado y el código de llegada. Nunca teléfonos, dirección completa ni precio. Deja de funcionar cuando la visita termina o se cancela. El dominio está por definir.
 - **Verificación visible:** Arku verifica identidad, antecedentes, referencias, herramientas, vehículo y habilidades. Un profesional solo se marca «Verificado por Arku» con las seis comprobaciones, y el cliente las ve en el perfil.
@@ -217,7 +217,7 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 - El equipo la ve en Arku Admin › Postulaciones: llama, agenda la entrevista (día, hora y si es en la oficina o por videollamada), guarda una nota interna y decide.
 - Al aprobar, Arku crea la cuenta de Arku Pro sin activar, con los datos de la postulación y solo los últimos 4 dígitos de la cédula. Se activa en la ficha del profesional cuando el equipo marca las seis comprobaciones de la verificación presencial.
 - Si la persona intenta ingresar antes, Arku Pro le dice en qué va: por llamar, entrevista agendada (con día y hora) o aprobada y pendiente de activación.
-- Elegido por Claude, pendiente de confirmar: quien no siguió puede volver a postular 90 días después; la cédula completa solo la ve el equipo de Arku.
+- Bernardo (2026-12-01): quien no siguió puede volver a postular 30 días después. Se le dice en la entrevista y Arku Pro lo avisa en el formulario; si intenta antes, ve desde qué fecha puede. Elegido por Claude: la cédula completa solo la ve el equipo de Arku.
 - En el piloto, la confirmación de la entrevista y el aviso de cuenta activa llegan por SMS.
 
 ### Orden de botones en Arku Pro (2026-12-01)
@@ -248,7 +248,7 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 - Bernardo pidió agregar **Miravalle** y **Puembo** a Cumbayá y Tumbaco. Sus límites son rectángulos aproximados, como los de las otras dos zonas; los polígonos reales siguen pendientes (doc maestro §15, punto 9). Miravalle queda dentro del rectángulo de Cumbayá: cuando una dirección cae en dos zonas, gana la más pequeña.
 - Arku Admin › Precios y zonas (A16): el equipo cambia lo que recibe el profesional por S, M y L. El cliente paga eso más el 10 %, redondeado a 0 o 5; XL se reserva desde el precio de L. El cambio vale solo para cotizaciones nuevas: cada cotización guarda su precio y lo que recibe el profesional.
 - Las zonas se encienden o apagan. Una zona apagada no acepta direcciones ni postulaciones nuevas; los clientes que ya tienen una dirección ahí pueden seguir reservando. Arku necesita al menos una zona encendida. Una zona nueva necesita su límite en el mapa, así que se agrega en el código.
-- Elegido por Claude, pendiente de confirmar: solo Administrador cambia precios o zonas; Operación los ve. Cada precio va de $10 a $500 en dólares enteros, y M no puede pagar menos que S ni L menos que M. Cada cambio queda en Actividad.
+- Bernardo (2026-12-01): Administrador y Operación cambian precios y zonas. Cada precio va de $10 a $500 en dólares enteros, y M no puede pagar menos que S ni L menos que M. Cada cambio queda en Actividad.
 - La vista previa guarda los ajustes en el navegador. En el piloto, los guarda y los aplica el servidor (hoy la función `arku` usa las tarifas fijas).
 
 ## Reportes y calidad (Bernardo, 2026-12-01)
@@ -257,3 +257,12 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 - Cada reserva guarda qué hizo cada profesional con su oferta (ofrecida, aceptada, rechazada, vencida o cancelada después de aceptar). De ahí salen el tiempo para aceptar y las alertas.
 - Alertas por profesional, mirando los últimos 30 días. Propuestos por Claude y confirmados por Bernardo (2026-12-01): calificación menor a 4,0 con al menos 3 reseñas, o 2 reseñas de 1 o 2 estrellas; 2 cancelaciones después de aceptar; 3 ofertas sin responder; 2 problemas reportados; 2 visitas de garantía. Las alertas solo avisan: no suspenden a nadie.
 - Ambos roles ven los reportes. El Resumen y el menú muestran cuántos profesionales tienen alertas.
+
+## Decisiones rápidas (Bernardo, 2026-12-01)
+
+- Visita de garantía: la paga Arku (ver «Garantía»).
+- Volver a postular: 30 días.
+- Cuenta bancaria del profesional, precios y zonas: los cambian Administrador y Operación. Bernardo revisará el flujo de la cuenta bancaria en el panel.
+- Extras: el 90/10 va sobre el precio que escribe el profesional.
+- El enlace de la visita para quien recibe al profesional queda como `arku.ec/visita`; el dominio sigue pendiente.
+- Pendiente para más adelante: la landing page, hecha con pantallas reales.

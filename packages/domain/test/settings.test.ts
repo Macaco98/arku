@@ -69,7 +69,8 @@ describe('precios y zonas', () => {
     const before = await gardens.requestQuote(customer.id, garden.id);
     expect(before.price).toMatchObject({ baseCents: 6500, providerCents: 6000 });
 
-    await expect(operator.saveProviderTariffs({ S: 4000, M: 7000, L: 8000 })).rejects.toBeInstanceOf(PermissionError);
+    // Bernardo, 2026-12-01: Operación también cambia precios y zonas.
+    expect((await operator.saveProviderTariffs({ S: 4000, M: 6000, L: 8000 })).providerTariffsCents.S).toBe(4000);
     await admin.saveProviderTariffs({ S: 4000, M: 7000, L: 8000 });
     const after = await gardens.requestQuote(customer.id, garden.id);
     expect(after.price).toMatchObject({ baseCents: 7500, providerCents: 7000 });
@@ -89,7 +90,7 @@ describe('precios y zonas', () => {
     const puembo = await gardenAt(PUEMBO);
     expect(puembo).toBeDefined();
 
-    await expect(operator.setZoneActive('zone-puembo', false)).rejects.toBeInstanceOf(PermissionError);
+    expect((await operator.setZoneActive('zone-puembo', true)).inactiveZoneIds).not.toContain('zone-puembo');
     await admin.setZoneActive('zone-puembo', false);
     await expect(gardenAt(PUEMBO)).rejects.toBeInstanceOf(OutOfCoverageError);
     expect((await bookings.activeZones()).map((z) => z.id)).toEqual(['zone-cumbaya', 'zone-miravalle', 'zone-tumbaco']);

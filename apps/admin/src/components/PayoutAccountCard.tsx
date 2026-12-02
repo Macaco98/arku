@@ -125,11 +125,6 @@ export function PayoutAccountCard({ providerId, firstName, idLast4, onSaved }: {
       ) : account === null ? (
         <AppText tone="secondary">Sin cuenta todavía. Hace falta para transferirle sus pagos; debe estar a su nombre.</AppText>
       ) : null}
-      {!canEdit ? (
-        <AppText variant="Caption/12" tone="secondary">
-          Solo un administrador agrega o cambia la cuenta bancaria.
-        </AppText>
-      ) : null}
       {error ? <StatusBanner tipo="Error" title="No se pudo cargar" message={error} /> : null}
     </Card>
   );

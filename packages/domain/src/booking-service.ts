@@ -61,6 +61,7 @@ import {
   isFullyVerified,
   isVisitPassValid,
   MAX_PROVIDER_NOTE_LENGTH,
+  MONTH_NAMES,
   REDO_CATEGORIES,
   REMINDER_WEEKS,
   type GardenLogEntry,
@@ -515,8 +516,10 @@ export class BookingService {
       .map((a) => a.updatedAt)
       .sort()
       .at(-1);
-    if (lastDeclined && now.getTime() - new Date(lastDeclined).getTime() < REAPPLY_DAYS * 86_400_000)
-      throw new Error(`Puedes volver a postular ${REAPPLY_DAYS} días después de tu última postulación.`);
+    if (lastDeclined && now.getTime() - new Date(lastDeclined).getTime() < REAPPLY_DAYS * 86_400_000) {
+      const from = ecuadorClock(new Date(new Date(lastDeclined).getTime() + REAPPLY_DAYS * 86_400_000)).date;
+      throw new Error(`Puedes volver a postular ${REAPPLY_DAYS} días después de tu última postulación, desde el ${Number(from.slice(8))} de ${MONTH_NAMES[Number(from.slice(5, 7)) - 1]}.`);
+    }
     return this.deps.repos.applications.save({
       id: this.deps.newId(),
       firstName: input.firstName.trim(),
@@ -904,7 +907,7 @@ export class BookingService {
   }
 
   private async jobPayout(bookingId: string): Promise<ProviderJob['payout']> {
-    const charges = (await Promise.all((['service', 'tip'] as const).map((p) => this.deps.repos.charges.get(chargeId(bookingId, p))))).filter((c): c is ProviderCharge => !!c);
+    const charges = (await Promise.all((['service', 'tip', 'warranty'] as const).map((p) => this.deps.repos.charges.get(chargeId(bookingId, p))))).filter((c): c is ProviderCharge => !!c);
     const status = jobPayoutStatus(charges);
     if (!status) return undefined;
     const paid = status === 'paid' ? await this.deps.repos.payouts.get(charges[charges.length - 1]!.payoutId!) : undefined;
@@ -1564,7 +1567,8 @@ export class BookingService {
       coverageZoneId: original.coverageZoneId,
       snapshot: original.snapshot,
       priceCents: 0,
-      providerPriceCents: 0,
+      // Bernardo, 2026-12-01: Arku le paga al profesional la visita de garantía (lo mismo que recibió por el jardín).
+      providerPriceCents: original.providerPriceCents ?? providerPriceFromClient(original.priceCents),
       isDemoPrice: original.isDemoPrice,
       date: input.date,
       window: input.window,
@@ -1590,7 +1594,7 @@ export class BookingService {
       { kind: 'provider', id: input.providerId },
       'redo_assigned',
       'Visita de garantía',
-      `Arreglar lo que no quedó bien en ${redo.snapshot.gardenName}, ${whenText(redo)}. El cliente no paga esta visita.`,
+      `Arreglar lo que no quedó bien en ${redo.snapshot.gardenName}, ${whenText(redo)}. El cliente no paga esta visita; Arku te la paga.`,
       redo.id,
     );
     return redo;

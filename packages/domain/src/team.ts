@@ -10,21 +10,18 @@ import type { ISODate } from './types';
 export type TeamRole = 'admin' | 'operator';
 
 export const TEAM_ROLES: Record<TeamRole, { label: string; summary: string }> = {
-  admin: { label: 'Administrador', summary: 'Todo lo de Operación, y además da acceso al panel, registra personas, cambia roles, guarda las cuentas bancarias de los profesionales y cambia precios y zonas.' },
-  operator: { label: 'Operación', summary: 'Reservas, problemas, clientes y postulaciones. Aprueba, verifica y activa profesionales, y registra sus pagos.' },
+  admin: { label: 'Administrador', summary: 'Todo lo de Operación, y además da acceso al panel, registra personas y cambia roles.' },
+  operator: { label: 'Operación', summary: 'Reservas, problemas, clientes y postulaciones. Aprueba, verifica y activa profesionales, guarda sus cuentas bancarias, registra sus pagos y cambia precios y zonas.' },
 };
 
 /**
- * Acciones con permiso. Bernardo, 2026-12-01: los dos roles aprueban y verifican; solo Administrador maneja el equipo.
- * Elegido por Claude (pendiente de confirmar): los dos registran pagos, pero solo Administrador cambia la cuenta
- * bancaria de un profesional, para que nadie pueda cambiar la cuenta y pagar en el mismo paso sin otra persona.
+ * Acciones con permiso. Bernardo, 2026-12-01: los dos roles aprueban, verifican, registran pagos, cambian la
+ * cuenta bancaria de un profesional y editan precios y zonas; solo Administrador maneja el equipo.
  */
 export type TeamAction = 'decideApplication' | 'verifyProvider' | 'manageTeam' | 'payProviders' | 'editPayoutAccount' | 'editSettings';
 
 const ADMIN_ONLY: Partial<Record<TeamAction, string>> = {
   manageTeam: 'Solo un administrador puede dar acceso al panel o cambiar personas del equipo.',
-  editPayoutAccount: 'Solo un administrador puede cambiar la cuenta bancaria de un profesional.',
-  editSettings: 'Solo un administrador puede cambiar precios o zonas.',
 };
 
 export interface TeamMember {

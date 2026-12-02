@@ -11,7 +11,8 @@ import { setRebookProvider } from '../../../services/reserva';
 /** Cada cuánto se vuelve a leer la reserva mientras está abierta. */
 const POLL_MS = 3000;
 
-/** Página web del enlace para quien abre la puerta (Arku Admin, sin inicio de sesión). Dominio por definir. */
+/** Página web del enlace para quien abre la puerta (Arku Admin, sin inicio de sesión). */
+// Bernardo, 2026-12-01: queda arku.ec/visita; el dominio sigue pendiente.
 const VISIT_URL = process.env.EXPO_PUBLIC_VISIT_URL ?? 'https://arku.ec/visita';
 
 /** Índice en la línea de estados para cada etapa. */

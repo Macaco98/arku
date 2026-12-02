@@ -3,22 +3,9 @@ import { Redirect, Slot, usePathname, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { TEAM_ROLES } from '@arku/domain';
-import { AppText, ConfirmDialog, Icon, Logo, type IconName } from '@arku/app-ui';
+import { AppText, ConfirmDialog, Icon, Logo } from '@arku/app-ui';
+import { NAV, sectionCount, sectionOf } from '../../components/nav';
 import { useAdmin, useLive } from '../../services';
-
-const NAV: { href: '/resumen' | '/reservas' | '/profesionales' | '/postulaciones' | '/clientes' | '/problemas' | '/pagos' | '/precios' | '/reportes' | '/equipo' | '/actividad'; label: string; icon: IconName }[] = [
-  { href: '/resumen', label: 'Resumen', icon: 'home' },
-  { href: '/reservas', label: 'Reservas', icon: 'calendar' },
-  { href: '/profesionales', label: 'Profesionales', icon: 'user' },
-  { href: '/postulaciones', label: 'Postulaciones', icon: 'note' },
-  { href: '/clientes', label: 'Clientes', icon: 'leaf' },
-  { href: '/problemas', label: 'Problemas', icon: 'alert' },
-  { href: '/pagos', label: 'Pagos', icon: 'card' },
-  { href: '/precios', label: 'Precios y zonas', icon: 'pin' },
-  { href: '/reportes', label: 'Reportes', icon: 'star' },
-  { href: '/equipo', label: 'Equipo', icon: 'shield' },
-  { href: '/actividad', label: 'Actividad', icon: 'clock' },
-];
 
 /** Marco del panel: menú a la izquierda en computadora, arriba en pantallas angostas. */
 export default function PanelLayout() {
@@ -34,14 +21,14 @@ export default function PanelLayout() {
   if (!signedIn) return <Redirect href="/ingresar" />;
   if (mustChangePassword) return <Redirect href="/cambiar-contrasena" />;
 
-  const badge = (href: string) => (href === '/reservas' ? o?.unassigned.length : href === '/problemas' ? o?.openIssues : href === '/postulaciones' ? o?.newApplications : href === '/pagos' ? o?.payoutsDue : href === '/reportes' ? o?.qualityAlerts : undefined);
+  const current = sectionOf(path);
   const items = NAV.map((n) => {
-    const on = path === n.href || path.startsWith(`${n.href}/`);
-    const count = badge(n.href);
+    const on = n === current;
+    const count = sectionCount(n, o);
     return (
       <Pressable
-        key={n.href}
-        onPress={() => router.navigate(n.href)}
+        key={n.label}
+        onPress={() => router.navigate(n.tabs[0].href)}
         accessibilityRole="link"
         accessibilityState={{ selected: on }}
         accessibilityLabel={count ? `${n.label}, ${count} por atender` : n.label}
@@ -51,16 +38,12 @@ export default function PanelLayout() {
         <AppText variant="Label/14" style={[styles.itemLabel, { color: on ? color['text/on-brand'] : color['text/body'] }]}>
           {n.label}
         </AppText>
-        {count ? (
-          <View style={styles.badge}>
-            <AppText variant="Caption/12" style={{ color: color['text/on-brand'] }}>
-              {count}
-            </AppText>
-          </View>
-        ) : null}
+        {count ? <Badge count={count} /> : null}
       </Pressable>
     );
   });
+  // Pestañas de la sección: solo en sus pantallas principales, no en las fichas (/reservas/123).
+  const tabs = current && current.tabs.length > 1 && current.tabs.some((t) => t.href === path) ? current.tabs : null;
 
   return (
     <View style={[styles.shell, !wide && styles.shellTop]}>
@@ -119,6 +102,31 @@ export default function PanelLayout() {
         </View>
       )}
       <View style={styles.main}>
+        {tabs ? (
+          <View style={styles.tabsWrap}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs} accessibilityRole="tablist">
+              {tabs.map((t) => {
+                const on = t.href === path;
+                const count = o && t.count ? t.count(o) : 0;
+                return (
+                  <Pressable
+                    key={t.href}
+                    onPress={() => router.navigate(t.href)}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: on }}
+                    accessibilityLabel={count ? `${t.label}, ${count} por atender` : t.label}
+                    style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [styles.tab, on ? styles.tabOn : hovered ? styles.tabHover : null]}
+                  >
+                    <AppText variant="Label/14" tone={on ? 'brand' : 'secondary'}>
+                      {t.label}
+                    </AppText>
+                    {count ? <Badge count={count} /> : null}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        ) : null}
         <Slot />
       </View>
       <ConfirmDialog
@@ -134,6 +142,16 @@ export default function PanelLayout() {
           router.replace('/ingresar');
         }}
       />
+    </View>
+  );
+}
+
+function Badge({ count }: { count: number }) {
+  return (
+    <View style={styles.badge}>
+      <AppText variant="Caption/12" style={{ color: color['text/on-brand'] }}>
+        {count}
+      </AppText>
     </View>
   );
 }
@@ -158,4 +176,9 @@ const styles = StyleSheet.create({
   topExit: { minHeight: touchMin, justifyContent: 'center', paddingHorizontal: space.sm },
   topNav: { gap: space.xs, padding: space.sm, paddingHorizontal: space.lg },
   main: { flex: 1 },
+  tabsWrap: { width: '100%', maxWidth: 1120, alignSelf: 'center', paddingHorizontal: space.xl, paddingTop: space.lg },
+  tabs: { gap: space.lg, borderBottomWidth: 1, borderBottomColor: color['border/default'], flexGrow: 1 },
+  tab: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: touchMin, paddingHorizontal: space.xs, borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -1 },
+  tabOn: { borderBottomColor: color['action/primary'] },
+  tabHover: { borderBottomColor: color['border/strong'] },
 });

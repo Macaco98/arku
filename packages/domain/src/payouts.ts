@@ -12,10 +12,13 @@ import type { Cents, ISODate } from './types';
 
 // ── Cobros ──
 
-/** «service» = jardín y extras aprobados; «tip» = propina, que se cobra cuando el cliente califica. */
-export type ChargePart = 'service' | 'tip';
+/**
+ * «service» = jardín y extras aprobados; «tip» = propina, que se cobra cuando el cliente califica;
+ * «warranty» = visita de garantía, que no se le cobra al cliente: la paga Arku.
+ */
+export type ChargePart = 'service' | 'tip' | 'warranty';
 
-export const CHARGE_PART_LABEL: Record<ChargePart, string> = { service: 'Jardín y extras', tip: 'Propina' };
+export const CHARGE_PART_LABEL: Record<ChargePart, string> = { service: 'Jardín y extras', tip: 'Propina', warranty: 'Visita de garantía (la paga Arku)' };
 
 export interface ProviderCharge {
   /** `${bookingId}:${part}` */
@@ -44,8 +47,9 @@ export const chargeStatus = (c: Pick<ProviderCharge, 'settledAt' | 'payoutId'>):
 export const chargeId = (bookingId: string, part: ChargePart) => `${bookingId}:${part}`;
 
 /**
- * Cobros que corresponden a una reserva terminada. La visita de garantía no se cobra, así que no deja
- * cobro (salvo una propina). Las propinas son 100 % del profesional.
+ * Cobros que corresponden a una reserva terminada. La visita de garantía no se le cobra al cliente: Arku
+ * le paga al profesional con su propio dinero, así que queda lista para transferir al terminar.
+ * Las propinas son 100 % del profesional.
  */
 export function chargesForBooking(b: Booking, tipAt?: ISODate): ProviderCharge[] {
   if (b.status !== 'completed' || !b.providerId || !b.completedAt) return [];
@@ -54,6 +58,9 @@ export function chargesForBooking(b: Booking, tipAt?: ISODate): ProviderCharge[]
   const clientCents = b.finalPriceCents ?? finalPriceCents(b);
   if (clientCents > 0) {
     out.push({ id: chargeId(b.id, 'service'), bookingId: b.id, providerId: b.providerId, part: 'service', clientCents, providerCents: pay.workCents + pay.extrasCents, chargedAt: b.completedAt });
+  }
+  if (b.redoOf && pay.workCents > 0) {
+    out.push({ id: chargeId(b.id, 'warranty'), bookingId: b.id, providerId: b.providerId, part: 'warranty', clientCents: 0, providerCents: pay.workCents, chargedAt: b.completedAt, settledAt: b.completedAt, settledBy: 'Arku' });
   }
   if (pay.tipCents > 0) {
     out.push({ id: chargeId(b.id, 'tip'), bookingId: b.id, providerId: b.providerId, part: 'tip', clientCents: pay.tipCents, providerCents: pay.tipCents, chargedAt: tipAt ?? b.completedAt });

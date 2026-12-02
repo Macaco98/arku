@@ -132,14 +132,14 @@ describe('postulaciones a Arku Pro', () => {
     expect((await bookings.signInProvider(INPUT.phone)).id).toBe(pro.id);
   });
 
-  it('quien no siguió puede volver a postular después de 90 días', async () => {
+  it('quien no siguió puede volver a postular después de 30 días', async () => {
     const { admin, bookings, advance } = await setup();
     const a = await bookings.applyToWork(INPUT);
     await admin.saveApplicationNote(a.id, 'No tiene experiencia en poda.');
     await admin.declineApplication(a.id);
     expect((await signInError(bookings, INPUT.phone)).reason).toBe('unknown');
-    await expect(bookings.applyToWork(INPUT)).rejects.toThrow('90 días');
-    advance(91 * DAY);
+    await expect(bookings.applyToWork(INPUT)).rejects.toThrow('30 días');
+    advance(31 * DAY);
     expect((await bookings.applyToWork(INPUT)).status).toBe('received');
   });
 

@@ -136,8 +136,8 @@ export interface ProviderApplication {
 
 export const MAX_APPLICATION_ABOUT = 300;
 export const MAX_APPLICATION_NOTE = 300;
-/** Elegido por Claude, pendiente de confirmar: quien no siguió puede volver a postular después de 90 días. */
-export const REAPPLY_DAYS = 90;
+/** Bernardo, 2026-12-01: quien no siguió puede volver a postular 30 días después. Se le dice en la entrevista y en Arku Pro. */
+export const REAPPLY_DAYS = 30;
 
 export type ApplicationErrors = Partial<Record<'firstName' | 'lastName' | 'cedula' | 'phone' | 'coverageZoneIds' | 'yearsExperience' | 'skills' | 'consent' | 'documents' | 'references', string>>;
 

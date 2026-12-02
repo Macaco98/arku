@@ -1,4 +1,5 @@
 import {
+  REAPPLY_DAYS,
   APPLICATION_SKILLS,
   applicationErrors,
   FIXTURE_COVERAGE_ZONES,
@@ -214,6 +215,10 @@ export default function Postular() {
             </AppText>
           ) : null}
         </View>
+
+        <AppText variant="Caption/12" tone="secondary">
+          Si esta vez no sigues con Arku, podrás volver a postular {REAPPLY_DAYS} días después.
+        </AppText>
 
         {error ? <StatusBanner tipo="Error" title="No se pudo enviar" message={error} /> : null}
       </FooterLayout>
