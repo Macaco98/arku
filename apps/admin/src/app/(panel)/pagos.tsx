@@ -221,7 +221,7 @@ function ChargeRow({ row, last, withProvider, action }: { row: AdminChargeRow; l
   return (
     <ListRow
       title={withProvider ? `${row.gardenName} · ${row.providerName}` : row.gardenName}
-      detail={`${row.customerName} · ${CHARGE_PART_LABEL[c.part]} · cobrado el ${shortDate(c.chargedAt)}${c.settledBy ? ` · acreditado (marcó ${c.settledBy})` : ''}`}
+      detail={c.part === 'warranty' ? `${row.customerName} · ${CHARGE_PART_LABEL[c.part]} · terminada el ${shortDate(c.chargedAt)}` : `${row.customerName} · ${CHARGE_PART_LABEL[c.part]} · cobrado el ${shortDate(c.chargedAt)}${c.settledBy ? ` · acreditado (marcó ${c.settledBy})` : ''}`}
       last={last}
       right={
         <View style={styles.rowRight}>

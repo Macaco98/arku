@@ -95,9 +95,11 @@ describe('pagos en Arku Admin', () => {
     expect((await bookings.getJob(PRO, done.id)).payout).toEqual({ status: 'charged' });
   });
 
-  it('la visita de garantía no se cobra', () => {
-    const redo = { id: 'r', status: 'completed', providerId: PRO, completedAt: START, priceCents: 0, providerPriceCents: 0, extras: [], redoOf: 'b' } as unknown as Booking;
-    expect(chargesForBooking(redo)).toEqual([]);
+  it('la visita de garantía no se le cobra al cliente: Arku le paga al profesional', () => {
+    const redo = { id: 'r', status: 'completed', providerId: PRO, completedAt: START, priceCents: 0, providerPriceCents: 6000, extras: [], redoOf: 'b' } as unknown as Booking;
+    expect(chargesForBooking(redo)).toEqual([
+      { id: 'r:warranty', bookingId: 'r', providerId: PRO, part: 'warranty', clientCents: 0, providerCents: 6000, chargedAt: START, settledAt: START, settledBy: 'Arku' },
+    ]);
   });
 
   it('acreditar, registrar la transferencia con comprobante y avisar al profesional', async () => {
@@ -118,7 +120,8 @@ describe('pagos en Arku Admin', () => {
 
     // Sin cuenta bancaria no se puede pagar; solo un administrador la guarda.
     await expect(operator.registerPayout(PRO, 'TRX-1')).rejects.toThrow('Falta la cuenta bancaria');
-    await expect(operator.savePayoutAccount(PRO, ACCOUNT)).rejects.toBeInstanceOf(PermissionError);
+    // Bernardo, 2026-12-01: Operación también guarda la cuenta bancaria.
+    expect(await operator.savePayoutAccount(PRO, ACCOUNT)).toMatchObject({ bank: ACCOUNT.bank });
     await expect(admin.savePayoutAccount(PRO, { ...ACCOUNT, holderId: '1710039999' })).rejects.toThrow('a nombre del profesional');
     const account = await admin.savePayoutAccount(PRO, ACCOUNT);
     expect(account).toMatchObject({ number: '2200123456', holderName: 'CARLOS MENDOZA', updatedBy: 'Daniela R.' });

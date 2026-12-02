@@ -161,7 +161,8 @@ describe('garantía «Bien hecho o lo volvemos a hacer»', () => {
       status: 'confirmed',
       stage: 'scheduled',
       priceCents: 0,
-      providerPriceCents: 0,
+      // Bernardo, 2026-12-01: Arku le paga al profesional la visita de garantía.
+      providerPriceCents: done.providerPriceCents,
       redoOf: done.id,
       providerId: 'demo-pro-rosa',
     });
@@ -194,7 +195,7 @@ describe('garantía «Bien hecho o lo volvemos a hacer»', () => {
     ).rejects.toThrow('garantía');
     const fixed = await bookings.finish('demo-pro-rosa', redo.id, PHOTOS);
     expect(fixed.finalPriceCents).toBe(0);
-    expect(providerPayCents(fixed)).toBe(0);
+    expect(providerPayCents(fixed)).toBe(done.providerPriceCents); // la paga Arku, no el cliente
   });
 
   it('una visita de garantía de un jardín XL no pide acordar precio', () => {

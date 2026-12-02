@@ -142,11 +142,6 @@ export default function Precios() {
         {error && !form ? <StatusBanner tipo="Error" title="No se pudo guardar" message={error} /> : null}
       </Card>
 
-      {!canEdit ? (
-        <AppText variant="Caption/12" tone="secondary">
-          Solo un administrador cambia precios o zonas.
-        </AppText>
-      ) : null}
       {toast ? <Toast icon="check" message={toast} bottom={32} /> : null}
     </Page>
   );

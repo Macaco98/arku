@@ -103,7 +103,7 @@ export default function Reserva() {
       <View style={styles.statusRow}>
         <Chip label={s.label} tone={s.tone} />
         {b.mode === 'arku' ? <Chip label="Arku eligió al profesional" /> : <Chip label="El cliente eligió al profesional" />}
-        {b.redoOf ? <Chip label="Visita de garantía · sin costo" tone="marca" /> : null}
+        {b.redoOf ? <Chip label="Visita de garantía · la paga Arku" tone="marca" /> : null}
         {b.snapshot.sizeBand === 'XL' ? <Chip label={b.priceAgreement?.status === 'accepted' ? 'Precio XL acordado' : 'Precio XL por acordar'} tone="acento" /> : null}
       </View>
 

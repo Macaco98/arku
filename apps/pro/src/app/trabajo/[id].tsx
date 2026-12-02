@@ -238,7 +238,7 @@ export default function Trabajo() {
         <StatusBanner
           tipo="Advertencia"
           title="Visita de garantía"
-          message={`${customer} reportó que algo no quedó bien. Arréglalo sin costo: esta visita no se cobra al cliente ni se paga, y no se proponen extras.`}
+          message={`${customer} reportó que algo no quedó bien. Arréglalo sin costo para el cliente: Arku te paga esta visita y no se proponen extras.`}
         />
       ) : null}
 
@@ -280,7 +280,7 @@ export default function Trabajo() {
         </View>
       ) : null}
 
-      {!cancelled && !booking.redoOf ? <PayBox job={job} /> : null}
+      {!cancelled ? <PayBox job={job} /> : null}
       {xlPending ? (
         <AppText variant="Caption/12" tone="secondary">
           Tu pago se calcula con el precio que acuerden.

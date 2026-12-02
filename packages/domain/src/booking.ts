@@ -30,6 +30,8 @@ export const CANCELLATION_FEE_CENTS: Cents = 0;
 const ECUADOR_OFFSET_MS = -5 * 3_600_000;
 
 /** Fecha y hora locales de Ecuador, sin depender de la zona del teléfono. */
+export const MONTH_NAMES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'] as const;
+
 export function ecuadorClock(now: Date): { date: string; hour: number; weekday: number } {
   const local = new Date(now.getTime() + ECUADOR_OFFSET_MS);
   return { date: local.toISOString().slice(0, 10), hour: local.getUTCHours() + local.getUTCMinutes() / 60, weekday: local.getUTCDay() };
