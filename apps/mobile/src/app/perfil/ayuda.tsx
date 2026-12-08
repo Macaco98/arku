@@ -1,8 +1,9 @@
-import { zoneNames } from '@arku/domain';
+import { formatUSDShort, GUARANTEE_DAYS, REFERRAL_DISCOUNT_CENTS, REFERRAL_VISITS, zoneNames } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { AppText, InfoList, SupportCard } from '@arku/app-ui';
 import { INCLUYE, NO_INCLUYE } from '../../services/alcance';
+import { PROTECCION } from '../../services/promesas';
 import { openSupportChat, supportPhoneLabel } from '../../services/support';
 
 /** Respuestas tomadas de las reglas confirmadas (doc maestro y DECISIONS). No incluye precios. */
@@ -22,6 +23,14 @@ const PREGUNTAS = [
   {
     q: 'Si edito mi jardín, ¿cambia mi cotización?',
     a: 'No. Las cotizaciones que ya tienes no cambian. Los cambios se usan en las próximas cotizaciones.',
+  },
+  {
+    q: '¿Qué pasa si el profesional daña algo?',
+    a: `${PROTECCION.text} Repórtalo desde la reserva, en «Reportar un problema», hasta ${GUARANTEE_DAYS} días después de la visita.`,
+  },
+  {
+    q: '¿Cómo funciona «Invita a un vecino»?',
+    a: `Comparte tu código desde Perfil. Tu vecino lo escribe al crear su cuenta y tiene ${formatUSDShort(REFERRAL_DISCOUNT_CENTS)} de descuento en sus ${REFERRAL_VISITS} primeras visitas. Tú recibes lo mismo cuando termine la primera. El descuento se aplica solo al reservar y lo paga Arku: el profesional recibe lo mismo.`,
   },
   {
     q: '¿Puedo tener varios jardines?',

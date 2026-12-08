@@ -1,4 +1,4 @@
-import { canCancel, canRepeatVisit, cardLabel, extraWishLabel, etaMinutesLeft, formatUSD, guaranteeEndsAt, ISSUE_CATEGORIES, isUnderGuarantee, needsPriceAgreement, REDO_PREFERENCES, REMINDER_WEEKS, pendingExtra, rescheduleProposalsLeft, routeProgress, totalPaidCents, type Booking, type CustomerCharge, type ProviderProfile, type Review } from '@arku/domain';
+import { canCancel, canRepeatVisit, cardLabel, DAMAGE_COVERAGE_PERCENT, extraWishLabel, etaMinutesLeft, formatUSD, guaranteeEndsAt, ISSUE_CATEGORIES, isUnderGuarantee, needsPriceAgreement, REDO_PREFERENCES, REMINDER_WEEKS, pendingExtra, rescheduleProposalsLeft, routeProgress, totalPaidCents, type Booking, type CustomerCharge, type ProviderProfile, type Review } from '@arku/domain';
 import { color, elevation, radius, space } from '@arku/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -123,6 +123,7 @@ export default function Reserva() {
   const hidePro = booking.status === 'awaiting_acceptance' && booking.mode === 'arku';
   const underGuarantee = isUnderGuarantee(booking, new Date(now));
   const guaranteeEnd = guaranteeEndsAt(booking);
+  const discount = booking.referralDiscount?.cents ?? 0;
   const redo = booking.issueReport?.redo;
   const share = async () => {
     setBusy('share');
@@ -263,7 +264,7 @@ export default function Reserva() {
         <StatusBanner
           tipo="Info"
           title="Bien hecho o lo volvemos a hacer"
-          message={`Si algo no quedó bien, repórtalo hasta el ${dayMonth(guaranteeEnd.toISOString().slice(0, 10))} y lo arreglamos sin costo.`}
+          message={`Si algo no quedó bien, repórtalo hasta el ${dayMonth(guaranteeEnd.toISOString().slice(0, 10))} y lo arreglamos sin costo. Si algo se dañó, Arku paga el ${DAMAGE_COVERAGE_PERCENT} % de la reparación.`}
         />
       ) : null}
       {booking.issueReport?.status === 'open' ? (
@@ -449,8 +450,14 @@ export default function Reserva() {
         ) : (
         <Detail
           icon="shield"
-          title={approved.length || booking.tipCents ? `${formatUSD(totalPaidCents(booking))} · total` : xlPending ? `${formatUSD(booking.priceCents)} · precio de referencia` : `${formatUSD(booking.priceCents)} · precio ${booking.priceAgreement?.status === 'accepted' ? 'acordado' : 'garantizado'}`}
-          detail={`${approved.length || booking.tipCents ? `Precio garantizado ${formatUSD(booking.priceCents)}${approved.length ? ' más extras aprobados' : ''}${booking.tipCents ? ' más propina' : ''}. ` : ''}${
+          title={
+            xlPending
+              ? `${formatUSD(booking.priceCents)} · precio de referencia`
+              : approved.length || booking.tipCents || discount
+                ? `${formatUSD(totalPaidCents(booking))} · total`
+                : `${formatUSD(booking.priceCents)} · precio ${booking.priceAgreement?.status === 'accepted' ? 'acordado' : 'garantizado'}`
+          }
+          detail={`${approved.length || booking.tipCents || discount ? `Precio ${booking.priceAgreement?.status === 'accepted' ? 'acordado' : xlPending ? 'de referencia' : 'garantizado'} ${formatUSD(booking.priceCents)}${approved.length ? ' más extras aprobados' : ''}${discount ? `, menos ${formatUSD(discount)} de descuento por invitación` : ''}${booking.tipCents ? ', más propina' : ''}. ` : ''}${
             charges.length ? 'En esta versión de prueba los cobros son simulados.' : booking.isDemoPrice ? 'Precios de demostración. No se hizo ningún cobro.' : 'No se hizo ningún cobro todavía.'
           }`}
           last

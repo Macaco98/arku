@@ -13,7 +13,8 @@ export type NotificationTarget =
   | 'rate' // calificar y dejar propina
   | 'choose_provider' // elegir otro profesional, mismo horario y precio
   | 'offer' // oferta nueva en Arku Pro
-  | 'earnings'; // ganancias del profesional
+  | 'earnings' // ganancias del profesional
+  | 'referrals'; // «Invita a un vecino» del cliente
 
 export interface NotificationAction {
   tone: NotificationTone;
@@ -49,6 +50,7 @@ const TONE: Record<NotificationKind, NotificationTone> = {
   maintenance_reminder: 'info',
   payout_sent: 'success',
   payout_account_changed: 'info',
+  referral_reward: 'success',
 };
 
 /** Tono del aviso. Los que dependen de la respuesta (extra, precio) lo guardan al crearse. */
@@ -69,6 +71,7 @@ const CUSTOMER: Partial<Record<NotificationKind, Omit<NotificationAction, 'tone'
   en_route: { target: 'booking', label: 'Ver seguimiento' },
   arrived: { target: 'booking', label: 'Ver código de llegada' },
   maintenance_reminder: { target: 'booking', label: 'Repetir la visita' },
+  referral_reward: { target: 'referrals', label: 'Ver mis descuentos' },
 };
 
 const PROVIDER: Partial<Record<NotificationKind, Omit<NotificationAction, 'tone'>>> = {
@@ -78,11 +81,11 @@ const PROVIDER: Partial<Record<NotificationKind, Omit<NotificationAction, 'tone'
   payout_account_changed: { target: 'earnings', label: 'Ver ganancias' },
 };
 
-/** Qué hace un aviso al tocarlo: su tono, a qué pantalla lleva y con qué texto. Sin reserva, solo los avisos de pagos al profesional llevan a algún lado. */
+/** Qué hace un aviso al tocarlo: su tono, a qué pantalla lleva y con qué texto. Sin reserva, solo los avisos de pagos al profesional y los descuentos por invitación llevan a algún lado. */
 export function notificationAction(n: Pick<AppNotification, 'kind' | 'tone' | 'recipientKind' | 'bookingId'>): NotificationAction | undefined {
   const tone = notificationTone(n);
   const byKind = (n.recipientKind === 'customer' ? CUSTOMER : PROVIDER)[n.kind];
-  if (byKind?.target === 'earnings') return { tone, ...byKind };
+  if (byKind?.target === 'earnings' || byKind?.target === 'referrals') return { tone, ...byKind };
   if (!n.bookingId) return undefined;
   return { tone, ...(byKind ?? { target: 'booking', label: n.recipientKind === 'customer' ? 'Ver reserva' : 'Ver trabajo' }) };
 }

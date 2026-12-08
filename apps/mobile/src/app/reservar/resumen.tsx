@@ -1,4 +1,4 @@
-import { ecuadorClock, formatUSD, isCardExpired, WINDOW_INFO, type PaymentCard, type ProviderProfile, type Quote } from '@arku/domain';
+import { discountFor, ecuadorClock, formatUSD, isCardExpired, WINDOW_INFO, type PaymentCard, type ProviderProfile, type Quote, type ReferralCredit } from '@arku/domain';
 import { color, elevation, radius, space } from '@arku/ui';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -7,6 +7,7 @@ import { AppText, Chip, ExtraWishPicker, Icon, type IconName, InfoList, LoadingS
 import { sizeLabel } from '../../components/GardenCard';
 import { useCustomer, useServices } from '../../services';
 import { INCLUYE } from '../../services/alcance';
+import { PROTECCION } from '../../services/promesas';
 import { RESERVA_STEPS, useReserva } from '../../services/reserva';
 
 /** C13 · Revisa tu reserva. Confirmar envía la oferta al profesional; no cobra nada. */
@@ -21,12 +22,14 @@ export default function Resumen() {
   const [error, setError] = useState<string>();
   const today = ecuadorClock(new Date()).date;
   const [cards, setCards] = useState<PaymentCard[]>();
+  const [credit, setCredit] = useState<ReferralCredit>();
 
   // Al volver de agregar o elegir tarjeta, se vuelve a leer.
   useFocusEffect(
     useCallback(() => {
       payments.listCards(customer.id).then(setCards, () => setCards([]));
-    }, [payments, customer.id]),
+      bookings.nextReferralCredit(customer.id).then(setCredit, () => setCredit(undefined));
+    }, [payments, bookings, customer.id]),
   );
   const card = cards?.find((c) => c.id === draft.cardId) ?? cards?.find((c) => c.isDefault) ?? cards?.[0];
   const cardExpired = card ? isCardExpired(card, new Date()) : false;
@@ -63,6 +66,8 @@ export default function Resumen() {
 
   const window = draft.window ? WINDOW_INFO[draft.window] : undefined;
   const s = quote?.snapshot;
+  const xl = s?.sizeBand === 'XL';
+  const discount = credit && quote?.price ? discountFor(credit, quote.price.baseCents) : 0;
 
   return (
     <StepLayout
@@ -138,17 +143,24 @@ export default function Resumen() {
             <View style={styles.price}>
               <View style={styles.flex}>
                 <AppText variant="Label/14" tone="on-brand">
-                  {quote.snapshot.sizeBand === 'XL' ? 'Precio de referencia' : 'Precio garantizado'}
+                  {xl ? 'Precio de referencia' : discount ? 'Pagas' : 'Precio garantizado'}
                 </AppText>
                 <AppText variant="Caption/12" tone="on-brand" style={styles.soft}>
-                  {quote.snapshot.sizeBand === 'XL'
+                  {xl
                     ? 'El profesional te propone el precio final al ver tu jardín. Empieza solo si lo aceptas.'
-                    : 'Por visita. Es el mismo con cualquier profesional.'}
+                    : discount
+                      ? `Precio garantizado ${formatUSD(quote.price.baseCents)} menos ${formatUSD(discount)} de descuento por invitación. Lo paga Arku.`
+                      : 'Por visita. Es el mismo con cualquier profesional.'}
                 </AppText>
+                {xl && discount ? (
+                  <AppText variant="Caption/12" tone="on-brand" style={styles.soft}>
+                    {`Al precio final se le restan ${formatUSD(discount)} de descuento por invitación.`}
+                  </AppText>
+                ) : null}
               </View>
               <View style={styles.amount}>
                 <AppText variant="Heading/24" tone="on-brand">
-                  {quote.snapshot.sizeBand === 'XL' ? `Desde ${formatUSD(quote.price.baseCents)}` : formatUSD(quote.price.baseCents)}
+                  {xl ? `Desde ${formatUSD(quote.price.baseCents)}` : formatUSD(quote.price.baseCents - discount)}
                 </AppText>
                 {quote.price.isDemo ? <Chip label="DEMO" tone="demo" /> : null}
               </View>
@@ -162,7 +174,8 @@ export default function Resumen() {
           <View style={styles.policies}>
             <Policy icon="check" text="Cancelar es gratis." />
             <Policy icon="clock" text="El profesional tiene 1 hora para aceptar. Si no responde o no puede, te avisamos para que elijas a otro, al mismo precio." />
-            <Policy icon="shield" text="Hablarás con el profesional solo dentro de Arku. Nadie ve tu número." />
+            <Policy icon="shield" text={PROTECCION.text} />
+            <Policy icon="chat" text="Hablarás con el profesional solo dentro de Arku. Nadie ve tu número." />
           </View>
 
           {error ? <StatusBanner tipo="Error" title="No se pudo reservar" message={error} /> : null}

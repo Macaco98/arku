@@ -50,6 +50,8 @@ export { SecondaryButton } from './SecondaryButton';
 export { SlotPicker } from './SlotPicker';
 export { SIZE_NAMES, quoteHint, SizeOption } from './SizeOption';
 export { RATING_LABELS, StarInput } from './StarInput';
+export { PromiseCard } from './PromiseCard';
+export { ReferralCard } from './ReferralCard';
 export { StatusBanner } from './StatusBanner';
 export { StatusHero } from './StatusHero';
 export { SupportCard } from './SupportCard';

@@ -1,10 +1,11 @@
-import { formatUSDShort, GUARANTEE_DAYS, zoneNames } from '@arku/domain';
+import { formatUSDShort, zoneNames } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
-import { AppText, Chip, FooterLayout, InfoList, PrimaryButton } from '@arku/app-ui';
+import { AppText, Chip, FooterLayout, InfoList, PrimaryButton, PromiseCard } from '@arku/app-ui';
 import { INCLUYE, NO_INCLUYE } from '../services/alcance';
 import { useStartingPrice } from '../services/pricing';
+import { GARANTIA, PROTECCION } from '../services/promesas';
 
 /** A00b · Qué incluye, antes de crear cuenta: precio «desde», cómo funciona y alcance. */
 export default function Servicio() {
@@ -55,14 +56,7 @@ export default function Servicio() {
         note="Propuesta de alcance por validar con jardineros."
       />
 
-      <View style={styles.card}>
-        <AppText variant="Body/16 Strong" tone="primary">
-          Bien hecho o lo volvemos a hacer
-        </AppText>
-        <AppText variant="Body/14" tone="secondary">
-          Si algo no quedó bien, avísanos hasta {GUARANTEE_DAYS} días después de la visita y lo arreglamos sin costo.
-        </AppText>
-      </View>
+      <PromiseCard items={[GARANTIA, PROTECCION]} />
 
       <View style={styles.card}>
         <AppText variant="Body/16 Strong" tone="primary">
