@@ -49,6 +49,7 @@ const TONE: Record<NotificationKind, NotificationTone> = {
   redo_assigned: 'info',
   maintenance_reminder: 'info',
   payout_sent: 'success',
+  payout_account_changed: 'info',
   referral_reward: 'success',
 };
 
@@ -77,9 +78,10 @@ const PROVIDER: Partial<Record<NotificationKind, Omit<NotificationAction, 'tone'
   offer_new: { target: 'offer', label: 'Ver oferta' },
   reschedule_proposed: { target: 'booking', label: 'Responder al cliente' },
   payout_sent: { target: 'earnings', label: 'Ver ganancias' },
+  payout_account_changed: { target: 'earnings', label: 'Ver ganancias' },
 };
 
-/** Qué hace un aviso al tocarlo: su tono, a qué pantalla lleva y con qué texto. Sin reserva, solo el pago al profesional y los descuentos por invitación llevan a algún lado. */
+/** Qué hace un aviso al tocarlo: su tono, a qué pantalla lleva y con qué texto. Sin reserva, solo los avisos de pagos al profesional y los descuentos por invitación llevan a algún lado. */
 export function notificationAction(n: Pick<AppNotification, 'kind' | 'tone' | 'recipientKind' | 'bookingId'>): NotificationAction | undefined {
   const tone = notificationTone(n);
   const byKind = (n.recipientKind === 'customer' ? CUSTOMER : PROVIDER)[n.kind];

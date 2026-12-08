@@ -205,7 +205,7 @@ export default function Profesional() {
         <PrimaryButton label={isNew ? 'Agregar profesional' : 'Guardar cambios'} loading={saving} disabled={saving} onPress={save} />
       </View>
 
-      {/* Se guarda aparte: solo un administrador la cambia. */}
+      {/* Se guarda aparte; al cambiarla se confirma y el profesional recibe un aviso. */}
       {!isNew ? (
         <PayoutAccountCard
           providerId={id}

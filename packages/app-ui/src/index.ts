@@ -11,6 +11,7 @@ export { Chip, type ChipTone } from './Chip';
 export { ChoiceChip } from './ChoiceChip';
 export { CodeInput } from './CodeInput';
 export { ConfirmDialog } from './ConfirmDialog';
+export { Dropdown } from './Dropdown';
 export { DayChip } from './DayChip';
 export { DEMO_EVIDENCE_KEYS, DemoGardenPhoto, isDemoEvidence } from './DemoGardenPhoto';
 export { DetailRow } from './DetailRow';

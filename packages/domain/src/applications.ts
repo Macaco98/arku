@@ -1,5 +1,4 @@
 import { cedulaChecksumOk } from './cedula';
-import { BANK_ACCOUNT_TYPES, bankNumberError, ECUADOR_BANKS, HOLDER_ID_TYPES, type BankAccountType, type HolderIdType } from './payouts';
 import type { ISODate } from './types';
 
 /**
@@ -45,16 +44,9 @@ export const APPLICATION_STATUS: Record<ApplicationStatus, string> = {
 
 /**
  * Bernardo, 2026-12-02: la postulación no pide cédula, fotos ni certificado de antecedentes (se revisan
- * en persona en la entrevista) ni referencias (Arku se guía por las calificaciones de los clientes).
- * Sí pide la cuenta a la que Arku le pagará: banco, si está a su cédula o a su RUC, tipo y número.
- * El número de cédula o RUC del titular lo completa el equipo al aprobarlo, con la cédula que vio.
+ * en persona en la entrevista), ni referencias (Arku se guía por las calificaciones de los clientes),
+ * ni la cuenta bancaria: el equipo la agrega en la ficha del profesional en Arku Admin.
  */
-export interface ApplicationBankAccount {
-  bank: string;
-  holderIdType: HolderIdType;
-  type: BankAccountType;
-  number: string;
-}
 
 /** Lo que lleva a la entrevista quien postula. */
 export const INTERVIEW_DOCUMENTS = ['Tu cédula original', 'Tu certificado de antecedentes penales (lo descargas gratis en la página del Ministerio del Interior)'] as const;
@@ -69,9 +61,7 @@ export interface ApplicationInput {
   tools: ToolsAnswer;
   transport: TransportAnswer;
   about?: string;
-  /** Cuenta a la que Arku le pagará si lo aprueban. Debe estar a su nombre. */
-  bankAccount: ApplicationBankAccount;
-  /** Acepta que Arku lo verifique en la entrevista y le pague en esa cuenta. */
+  /** Acepta que Arku revise su cédula y sus antecedentes en la entrevista. */
   consent: boolean;
 }
 
@@ -93,8 +83,6 @@ export interface ProviderApplication {
   tools: ToolsAnswer;
   transport: TransportAnswer;
   about: string;
-  /** Las postulaciones de antes del 2 de diciembre de 2026 no la tienen: se agrega al aprobar. */
-  bankAccount?: ApplicationBankAccount;
   status: ApplicationStatus;
   interview?: Interview;
   /** Nota interna del equipo. No la ve quien postula. */
@@ -112,7 +100,7 @@ export const MAX_APPLICATION_NOTE = 300;
 /** Bernardo, 2026-12-01: quien no siguió puede volver a postular 30 días después. Se le dice en la entrevista y en Arku Pro. */
 export const REAPPLY_DAYS = 30;
 
-export type ApplicationErrors = Partial<Record<'firstName' | 'lastName' | 'phone' | 'coverageZoneIds' | 'yearsExperience' | 'skills' | 'bank' | 'holderIdType' | 'accountType' | 'accountNumber' | 'consent', string>>;
+export type ApplicationErrors = Partial<Record<'firstName' | 'lastName' | 'phone' | 'coverageZoneIds' | 'yearsExperience' | 'skills' | 'consent', string>>;
 
 /** Errores por campo, para mostrarlos junto a cada pregunta del formulario. */
 export function applicationErrors(input: ApplicationInput, zoneIds: string[]): ApplicationErrors {
@@ -123,13 +111,7 @@ export function applicationErrors(input: ApplicationInput, zoneIds: string[]): A
   if (!input.coverageZoneIds.length || input.coverageZoneIds.some((z) => !zoneIds.includes(z))) errors.coverageZoneIds = 'Elige al menos un sector.';
   if (!Number.isInteger(input.yearsExperience) || input.yearsExperience < 0 || input.yearsExperience > 60) errors.yearsExperience = 'Escribe tus años de experiencia, de 0 a 60.';
   if (!input.skills.length) errors.skills = 'Elige al menos una cosa que sabes hacer.';
-  const bank = input.bankAccount;
-  if (!(ECUADOR_BANKS as readonly string[]).includes(bank.bank)) errors.bank = 'Elige tu banco.';
-  if (!HOLDER_ID_TYPES[bank.holderIdType]) errors.holderIdType = 'Elige si la cuenta está a tu cédula o a tu RUC.';
-  if (!BANK_ACCOUNT_TYPES[bank.type]) errors.accountType = 'Elige si es de ahorros o corriente.';
-  const number = bankNumberError(bank.number);
-  if (number) errors.accountNumber = number;
-  if (!input.consent) errors.consent = 'Para seguir, acepta cómo Arku usa estos datos.';
+  if (!input.consent) errors.consent = 'Para seguir, acepta que Arku revise tu cédula y tus antecedentes en la entrevista.';
   return errors;
 }
 

@@ -749,6 +749,7 @@ export type NotificationKind =
   | 'redo_assigned'
   | 'maintenance_reminder'
   | 'payout_sent'
+  | 'payout_account_changed'
   | 'referral_reward';
 
 export interface Recipient {

@@ -29,8 +29,8 @@ import { searchAdmin, type SearchGroup } from './search';
 import {
   accountLabel,
   chargeStatus,
-  holderIdFor,
   payoutAccountErrors,
+  payoutAccountMoved,
   payoutReferenceError,
   type PayoutAccount,
   type PayoutAccountInput,
@@ -546,9 +546,8 @@ export class AdminService {
 
   /**
    * Después de la entrevista: el equipo escribe la cédula que vio y confirma que revisó el certificado
-   * de antecedentes. Se crea su cuenta de Arku Pro con identidad y antecedentes ya marcados, y la cuenta
-   * bancaria de la postulación con esa cédula (o su RUC). Queda sin activar hasta que el equipo complete
-   * las demás comprobaciones en su ficha y lo active.
+   * de antecedentes. Se crea su cuenta de Arku Pro con identidad y antecedentes ya marcados. Queda sin
+   * activar hasta que el equipo complete las demás comprobaciones y agregue su cuenta bancaria en su ficha.
    */
   async approveApplication(id: string, input: ApprovalInput): Promise<Provider> {
     assertCan(this.deps.actor, 'decideApplication');
@@ -573,22 +572,8 @@ export class AdminService {
       idLast4: cedula.slice(-4),
     });
     const saved = await this.deps.bookingRepos.providers.save({ ...provider, skills: application.skills });
-    const bank = application.bankAccount;
-    if (bank) {
-      await this.deps.bookingRepos.payoutAccounts.save({
-        id: saved.id,
-        bank: bank.bank,
-        type: bank.type,
-        number: bank.number.replace(/[\s-]/g, ''),
-        holderName: `${application.firstName} ${application.lastName}`.trim().replace(/\s+/g, ' ').toUpperCase(),
-        holderIdType: bank.holderIdType,
-        holderId: holderIdFor(cedula, bank.holderIdType),
-        updatedAt: this.deps.now().toISOString(),
-        updatedBy: this.actorName,
-      });
-    }
     await this.deps.bookingRepos.applications.save({ ...application, status: 'approved', providerId: saved.id, decidedBy: this.actorName, updatedAt: this.deps.now().toISOString() });
-    await this.log('applications', `Aprobó la postulación de ${application.firstName} ${application.lastName}`, { kind: 'application', id }, `Revisó su cédula y sus antecedentes en la entrevista. Se creó su cuenta de Arku Pro, sin activar${bank ? `, con su cuenta en ${bank.bank} •••• ${bank.number.replace(/[\s-]/g, '').slice(-4)}` : ''}.`);
+    await this.log('applications', `Aprobó la postulación de ${application.firstName} ${application.lastName}`, { kind: 'application', id }, `Revisó su cédula y sus antecedentes en la entrevista. Se creó su cuenta de Arku Pro, sin activar.`);
     return saved;
   }
 
@@ -687,17 +672,20 @@ export class AdminService {
     return this.deps.bookingRepos.payoutAccounts.get(providerId);
   }
 
-  /** Cuenta a la que se le transfiere al profesional. Debe estar a su nombre. */
+  /**
+   * Cuenta a la que se le transfiere al profesional. Debe estar a su nombre. Bernardo, 2026-12-08:
+   * el registro guarda la cuenta anterior y la nueva, y el profesional recibe un aviso en Arku Pro
+   * cada vez que cambia a dónde le pagamos, por si él no lo pidió.
+   */
   async savePayoutAccount(providerId: string, input: PayoutAccountInput): Promise<PayoutAccount> {
     assertCan(this.deps.actor, 'editPayoutAccount');
     const provider = await this.deps.bookingRepos.providers.get(providerId);
     if (!provider) throw new NotFoundError('Profesional');
     const problem = Object.values(payoutAccountErrors(input, provider.idLast4))[0];
     if (problem) throw new Error(problem);
-    const hadAccount = !!(await this.deps.bookingRepos.payoutAccounts.get(providerId));
-    const number = input.number.replace(/[\s-]/g, '');
-    await this.log('payouts', `${hadAccount ? 'Cambió' : 'Agregó'} la cuenta bancaria de ${provider.firstName} ${provider.lastName}`, { kind: 'provider', id: providerId }, `${input.bank.trim()} •••• ${number.slice(-4)}`);
-    return this.deps.bookingRepos.payoutAccounts.save({
+    const before = await this.deps.bookingRepos.payoutAccounts.get(providerId);
+    const now = this.deps.now().toISOString();
+    const saved = await this.deps.bookingRepos.payoutAccounts.save({
       id: providerId,
       bank: input.bank.trim(),
       type: input.type,
@@ -705,9 +693,26 @@ export class AdminService {
       holderName: input.holderName.trim().replace(/\s+/g, ' ').toUpperCase(),
       holderIdType: input.holderIdType,
       holderId: input.holderId.replace(/\D/g, ''),
-      updatedAt: this.deps.now().toISOString(),
+      updatedAt: now,
       updatedBy: this.actorName,
     });
+    const who = `${provider.firstName} ${provider.lastName}`;
+    const moved = !before || payoutAccountMoved(before, saved);
+    if (!before) await this.log('payouts', `Agregó la cuenta bancaria de ${who}`, { kind: 'provider', id: providerId }, accountLabel(saved));
+    else if (moved) await this.log('payouts', `Cambió la cuenta bancaria de ${who}`, { kind: 'provider', id: providerId }, `Antes: ${accountLabel(before)} · Ahora: ${accountLabel(saved)}`);
+    else await this.log('payouts', `Corrigió los datos del titular de la cuenta de ${who}`, { kind: 'provider', id: providerId }, accountLabel(saved));
+    if (moved) {
+      await this.deps.bookingRepos.notifications.save({
+        id: this.deps.newId(),
+        recipientKind: 'provider',
+        recipientId: providerId,
+        kind: 'payout_account_changed',
+        title: before ? 'Cambió tu cuenta para pagos' : 'Arku agregó tu cuenta para pagos',
+        body: `Desde ahora te transferimos a ${accountLabel(saved)}. Si no lo pediste, escríbele a Arku.`,
+        createdAt: now,
+      });
+    }
+    return saved;
   }
 
   /**
