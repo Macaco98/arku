@@ -1,7 +1,7 @@
 import type { IconName } from '@arku/app-ui';
 import type { AdminOverview } from '@arku/domain';
 
-export type PanelRoute = '/resumen' | '/reportes' | '/reservas' | '/calendario' | '/problemas' | '/profesionales' | '/postulaciones' | '/pagos' | '/clientes' | '/precios' | '/equipo' | '/actividad';
+export type PanelRoute = '/resumen' | '/reportes' | '/reservas' | '/calendario' | '/problemas' | '/profesionales' | '/postulaciones' | '/pagos' | '/clientes' | '/facturas' | '/precios' | '/equipo' | '/actividad';
 
 export type NavTab = { href: PanelRoute; label: string; count?: (o: AdminOverview) => number };
 export type NavSection = { label: string; icon: IconName; tabs: [NavTab, ...NavTab[]] };
@@ -27,7 +27,14 @@ export const NAV: NavSection[] = [
       { href: '/pagos', label: 'Pagos', count: (o) => o.payoutsDue },
     ],
   },
-  { label: 'Clientes', icon: 'leaf', tabs: [{ href: '/clientes', label: 'Clientes' }] },
+  {
+    label: 'Clientes',
+    icon: 'leaf',
+    tabs: [
+      { href: '/clientes', label: 'Clientes' },
+      { href: '/facturas', label: 'Facturas' },
+    ],
+  },
   {
     label: 'Ajustes',
     icon: 'shield',

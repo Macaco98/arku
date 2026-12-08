@@ -41,6 +41,7 @@ import { NotFoundError } from './garden-service';
 import type { Repositories } from './repositories';
 import type { Address, Cents, CoverageZone, Customer, Garden } from './types';
 import { waitlistSummary } from './waitlist';
+import type { Invoice } from './invoices';
 
 /**
  * Panel de Arku (Arku Admin): lo que ve y hace el equipo de Arku. Lee todas las reservas, da de alta profesionales y resuelve problemas. En el piloto real
@@ -74,6 +75,14 @@ export interface AdminBookingRow {
   providerName?: string;
   providerPhone?: string;
   zoneName: string;
+  /** Factura electrónica de la visita, si ya se cobró. */
+  invoice?: Invoice;
+}
+
+/** Fila de «Facturas» en Arku Admin. */
+export interface AdminInvoiceRow {
+  invoice: Invoice;
+  customerName: string;
 }
 
 export interface AdminOverview {
@@ -398,8 +407,8 @@ export class AdminService {
 
   async getBooking(bookingId: string): Promise<AdminBookingRow> {
     const booking = await this.deps.bookings.getAnyBooking(bookingId);
-    const [customers, providers] = await Promise.all([this.deps.gardens.customers.list(), this.deps.bookingRepos.providers.list()]);
-    return this.row(booking, customers, providers);
+    const [customers, providers, invoice] = await Promise.all([this.deps.gardens.customers.list(), this.deps.bookingRepos.providers.list(), this.deps.bookingRepos.invoices.get(bookingId)]);
+    return { ...this.row(booking, customers, providers), invoice };
   }
 
   private row(booking: Booking, customers: Customer[], providers: Provider[]): AdminBookingRow {
@@ -804,6 +813,25 @@ export class AdminService {
     const p = await this.deps.bookingRepos.providers.get(input.providerId);
     await this.log('bookings', `Asignó la visita de garantía de ${label} a ${p ? `${p.firstName} ${p.lastName}` : 'un profesional'}`, { kind: 'booking', id: bookingId }, `${input.date}, ${input.window === 'manana' ? 'mañana' : 'tarde'}.`);
     return saved;
+  }
+
+  // ── Facturas (Bernardo, 2026-12-08) ──
+
+  /** Facturas emitidas, de la más nueva a la más antigua, con el total facturado e IVA del mes. */
+  async invoicesBoard(): Promise<{ rows: AdminInvoiceRow[]; month: { count: number; totalCents: Cents; ivaCents: Cents }; notEmailed: number }> {
+    const [invoices, customers] = await Promise.all([this.deps.bookingRepos.invoices.list(), this.deps.gardens.customers.list()]);
+    const name = (id: string) => {
+      const c = customers.find((x) => x.id === id);
+      return c ? `${c.firstName} ${c.lastName}` : 'Cliente';
+    };
+    const rows = invoices.sort((a, b) => b.issuedAt.localeCompare(a.issuedAt)).map((invoice) => ({ invoice, customerName: name(invoice.customerId) }));
+    const thisMonth = this.deps.now().toISOString().slice(0, 7);
+    const month = invoices.filter((i) => i.issuedAt.startsWith(thisMonth));
+    return {
+      rows,
+      month: { count: month.length, totalCents: month.reduce((s, i) => s + i.totalCents, 0), ivaCents: month.reduce((s, i) => s + i.ivaCents, 0) },
+      notEmailed: invoices.filter((i) => !i.emailedTo).length,
+    };
   }
 
   // ── Clientes ──

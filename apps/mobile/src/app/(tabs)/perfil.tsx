@@ -52,19 +52,21 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export default function Perfil() {
   const router = useRouter();
   const customer = useCustomer();
-  const { gardens: service, bookingRepos, signOut, backend, payments } = useServices();
+  const { gardens: service, bookingRepos, signOut, backend, payments, bookings } = useServices();
   const { gardens, addresses, retry } = useGardenList();
   const [seeding, setSeeding] = useState(false);
   const [toast, setToast] = useState<string>();
   const [card, setCard] = useState<PaymentCard | null>();
   const [leaving, setLeaving] = useState(false);
+  const [billingEmail, setBillingEmail] = useState<string>();
 
   useFocusEffect(
     useCallback(() => {
       const flash = takeFlash();
       if (flash) setToast(flash);
       payments.defaultCard(customer.id).then((c) => setCard(c ?? null), () => setCard(null));
-    }, [payments, customer.id]),
+      bookings.billingProfile(customer.id).then((p) => setBillingEmail(p.saved ? p.email : ''), () => setBillingEmail(''));
+    }, [payments, bookings, customer.id]),
   );
 
   useEffect(() => {
@@ -105,7 +107,9 @@ export default function Perfil() {
 
         <Section title="Tu cuenta">
           <Row icon="user" title="Datos personales" subtitle="Nombre, apellido, cédula y celular" onPress={() => router.push('/perfil/datos')} />
-          <Row icon="card" title="Métodos de pago" subtitle={card ? cardLabel(card) : card === null ? 'Agrega una tarjeta de crédito o débito' : ' '} onPress={() => router.push('/perfil/pagos')} last />
+          <Row icon="card" title="Métodos de pago" subtitle={card ? cardLabel(card) : card === null ? 'Agrega una tarjeta de crédito o débito' : ' '} onPress={() => router.push('/perfil/pagos')} />
+          <Row icon="mail" title="Datos de facturación" subtitle={billingEmail ? billingEmail : billingEmail === '' ? 'Agrega el correo para tus facturas' : ' '} onPress={() => router.push('/perfil/facturacion')} />
+          <Row icon="receipt" title="Mis facturas" subtitle="Una por cada visita, con el IVA incluido" onPress={() => router.push('/perfil/facturas')} last />
         </Section>
 
         <Section title="Tus jardines">

@@ -55,6 +55,9 @@ export default function RootLayout() {
           <Stack.Screen name="perfil/tarjeta" options={{ title: 'Agregar tarjeta' }} />
           <Stack.Screen name="perfil/invitar" options={{ title: 'Invita a un vecino' }} />
           <Stack.Screen name="invita/[codigo]" options={{ title: 'Invitación' }} />
+          <Stack.Screen name="perfil/facturacion" options={{ title: 'Datos de facturación' }} />
+          <Stack.Screen name="perfil/facturas" options={{ title: 'Mis facturas' }} />
+          <Stack.Screen name="factura/[id]" options={{ title: 'Factura' }} />
           <Stack.Screen name="reservar" options={{ headerShown: false }} />
           <Stack.Screen name="reserva/[id]/index" options={{ title: 'Tu reserva' }} />
           <Stack.Screen name="reserva/[id]/cambiar" options={{ title: 'Otro profesional' }} />

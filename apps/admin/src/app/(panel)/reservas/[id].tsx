@@ -1,9 +1,9 @@
-import { cardLabel, DAMAGE_COVERAGE_PERCENT, extraPayBreakdown, ISSUE_CATEGORIES, serviceChargeCents, providerPayBreakdown, REDO_PREFERENCES, type ExtraRequest, type Provider, type RedoPreference, type ServiceWindow } from '@arku/domain';
+import { BUYER_ID_KINDS, cardLabel, DAMAGE_COVERAGE_PERCENT, extraPayBreakdown, ISSUE_CATEGORIES, serviceChargeCents, providerPayBreakdown, REDO_PREFERENCES, type ExtraRequest, type Provider, type RedoPreference, type ServiceWindow } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
-import { AppText, Chip, EmptyState, Icon, LoadingSkeleton, PrimaryButton, SecondaryButton, StatusBanner, TextField, Toast } from '@arku/app-ui';
+import { AppText, Chip, EmptyState, Icon, InvoiceSummary, LoadingSkeleton, PrimaryButton, SecondaryButton, StatusBanner, TextField, Toast } from '@arku/app-ui';
 import { ActivityCard } from '../../../components/ActivityList';
 import { adminStatus, Card, Field, ListRow, money, Page, when } from '../../../components/ui';
 import { useAdmin, useLive } from '../../../services';
@@ -240,6 +240,14 @@ export default function Reserva() {
           {b.status === 'completed' ? <Field label="Pago al profesional" value="Se le transfiere cuando el procesador acredite el cobro en la cuenta de Arku." /> : null}
           <Field label="Tarjeta" value={b.payment ? cardLabel(b.payment) : 'Sin tarjeta (reserva anterior a los pagos)'} />
         </Card>
+        {row.invoice ? (
+          <Card title={`Factura ${row.invoice.number}`} half>
+            <Field label="A nombre de" value={`${row.invoice.buyer.name} · ${BUYER_ID_KINDS[row.invoice.buyer.idKind]} ${row.invoice.buyer.idNumber}`} />
+            <Field label="Enviada a" value={row.invoice.emailedTo ?? 'Sin correo: el cliente no ha puesto uno'} />
+            <InvoiceSummary invoice={row.invoice} />
+            {row.invoice.isDemo ? <AppText variant="Caption/12" tone="secondary">Factura de prueba: no se envía al SRI.</AppText> : null}
+          </Card>
+        ) : null}
       </View>
 
       <ActivityCard kind="booking" id={b.id} />

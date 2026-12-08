@@ -78,6 +78,7 @@ import { activeZones, loadSettings, type ServiceSettings } from './settings';
 import type { TeamMember } from './team';
 import { providerPriceForQuote } from './pricing-demo';
 import { cardLabel, type PaymentCard, type PaymentService } from './payments';
+import { accessKey, billingErrors, invoiceAmounts, invoiceNumber, numericCodeFor, ARKU_ISSUER, IVA_PERCENT, type BillingInput, type BillingProfile, type Invoice } from './invoices';
 import type { ActivityEntry } from './activity';
 import type { NotificationTone } from './notifications';
 import { accountLabel, chargeId, chargesForBooking, chargeStatus, jobPayoutStatus, type ChargeStatus, type PayoutAccount, type ProviderCharge, type ProviderPayout, type ProviderPayoutSummary } from './payouts';
@@ -134,6 +135,10 @@ export interface BookingRepositories {
   waitlist: Repository<WaitlistEntry>;
   /** «Invita a un vecino»: código y descuentos de cada cliente (id = id del cliente). */
   referrals: Repository<ReferralAccount>;
+  /** Facturas electrónicas de cada visita cobrada (id = id de la reserva). */
+  invoices: Repository<Invoice>;
+  /** Datos de facturación de cada cliente (id = id del cliente). */
+  billing: Repository<BillingProfile>;
 }
 
 /** El cliente marcó a un profesional como favorito. `id` = `${customerId}:${providerId}`. */
@@ -165,6 +170,8 @@ export function createDevBookingRepositories(storage: KeyValueStorage): BookingR
     settings: new StorageRepository<ServiceSettings>(storage, `${PREFIX}.settings`),
     waitlist: new StorageRepository<WaitlistEntry>(storage, `${PREFIX}.waitlist`),
     referrals: new StorageRepository<ReferralAccount>(storage, `${PREFIX}.referrals`),
+    invoices: new StorageRepository<Invoice>(storage, `${PREFIX}.invoices`),
+    billing: new StorageRepository<BillingProfile>(storage, `${PREFIX}.billing`),
   };
 }
 
@@ -1105,7 +1112,112 @@ export class BookingService {
     const charged = saved.payment && !saved.redoOf && saved.finalPriceCents ? `Cobramos ${formatUSD(due)}${discount} a tu ${cardLabel(saved.payment)}. ` : '';
     await this.notify({ kind: 'customer', id: saved.customerId }, 'finished', `${name} terminó tu jardín`, `${charged}Mira las fotos de antes y después, y cuéntanos cómo te fue.`, saved.id);
     if (!saved.redoOf) await this.rewardInviter(saved.customerId);
+    await this.issueInvoice(saved);
     return saved;
+  }
+
+  // ── Factura electrónica (Bernardo, 2026-12-08) ──
+
+  /** Datos de facturación del cliente. Sin guardar: su nombre y cédula, y falta el correo. */
+  async billingProfile(customerId: string): Promise<BillingProfile & { saved: boolean }> {
+    const saved = await this.deps.repos.billing.get(customerId);
+    if (saved) return { ...saved, saved: true };
+    const customer = await this.deps.gardens.getCustomer(customerId);
+    return {
+      id: customerId,
+      email: '',
+      idKind: 'cedula',
+      idNumber: customer?.idNumber ?? '',
+      name: customer ? `${customer.firstName} ${customer.lastName}` : '',
+      updatedAt: '',
+      saved: false,
+    };
+  }
+
+  /** Falta el correo para enviarle las facturas: se pide al reservar por primera vez. */
+  async needsBillingEmail(customerId: string): Promise<boolean> {
+    return !(await this.deps.repos.billing.get(customerId))?.email;
+  }
+
+  async saveBillingProfile(customerId: string, input: BillingInput): Promise<BillingProfile> {
+    const clean: BillingInput = {
+      email: input.email.trim().toLowerCase(),
+      idKind: input.idKind,
+      idNumber: input.idNumber.replace(/\s/g, ''),
+      name: input.name.trim().replace(/\s+/g, ' '),
+      address: input.address?.trim() || undefined,
+    };
+    const errors = Object.values(billingErrors(clean));
+    if (errors.length) throw new Error(errors[0]);
+    return this.deps.repos.billing.save({ id: customerId, ...clean, updatedAt: this.deps.now().toISOString() });
+  }
+
+  /** «Mis facturas», de la más nueva a la más antigua. */
+  async invoices(customerId: string): Promise<Invoice[]> {
+    return (await this.deps.repos.invoices.list({ customerId })).sort((a, b) => b.issuedAt.localeCompare(a.issuedAt));
+  }
+
+  async invoice(customerId: string, invoiceId: string): Promise<Invoice> {
+    const inv = await this.deps.repos.invoices.get(invoiceId);
+    if (!inv || inv.customerId !== customerId) throw new Error('No encontramos esa factura.');
+    return inv;
+  }
+
+  /** «Ver factura» en una visita terminada, si se facturó. */
+  async invoiceForBooking(customerId: string, bookingId: string): Promise<Invoice | undefined> {
+    const inv = await this.deps.repos.invoices.get(bookingId);
+    return inv && inv.customerId === customerId ? inv : undefined;
+  }
+
+  /** «Reenviar a mi correo»: al correo de sus datos de facturación de hoy. En esta versión no sale un correo. */
+  async resendInvoice(customerId: string, invoiceId: string): Promise<Invoice> {
+    const inv = await this.invoice(customerId, invoiceId);
+    const email = (await this.deps.repos.billing.get(customerId))?.email;
+    if (!email) throw new Error('Agrega tu correo en Datos de facturación para recibir la factura.');
+    return this.deps.repos.invoices.save({ ...inv, emailedTo: email, emailedAt: this.deps.now().toISOString() });
+  }
+
+  /**
+   * Al cobrar la visita, Arku emite la factura a nombre del cliente (o de su empresa) y la envía a su
+   * correo. Sin cobro (visita de garantía o pagada toda con descuento) no hay factura. La propina no se factura.
+   */
+  private async issueInvoice(b: Booking): Promise<Invoice | undefined> {
+    const total = serviceChargeCents(b);
+    if (b.redoOf || total <= 0 || (await this.deps.repos.invoices.get(b.id))) return undefined;
+    const profile = await this.billingProfile(b.customerId);
+    const approved = (b.extras ?? []).filter((e) => e.status === 'approved');
+    const amounts = invoiceAmounts(
+      [{ description: `Mantenimiento de jardín (tamaño ${b.snapshot.sizeBand}) · ${b.snapshot.gardenName}`, cents: b.finalPriceCents! - approved.reduce((s, e) => s + e.priceCents, 0) }, ...approved.map((e) => ({ description: `Extra: ${e.description}`, cents: e.priceCents }))],
+      b.referralDiscount?.cents ?? 0,
+    );
+    const sequence = (await this.deps.repos.invoices.list()).length + 1;
+    const now = this.deps.now().toISOString();
+    const email = profile.saved ? profile.email : undefined;
+    const inv = await this.deps.repos.invoices.save({
+      id: b.id,
+      bookingId: b.id,
+      customerId: b.customerId,
+      number: invoiceNumber(sequence),
+      accessKey: accessKey(now, sequence, numericCodeFor(b.id)),
+      issuedAt: now,
+      buyer: { idKind: profile.idKind, idNumber: profile.idNumber, name: profile.name, address: profile.address || b.snapshot.addressLine, email },
+      ...amounts,
+      ivaPercent: IVA_PERCENT,
+      paymentLabel: b.payment ? cardLabel(b.payment) : 'Tarjeta',
+      gardenName: b.snapshot.gardenName,
+      visitDate: b.date,
+      emailedTo: email,
+      emailedAt: email ? now : undefined,
+      isDemo: ARKU_ISSUER.isDemo,
+    });
+    await this.notify(
+      { kind: 'customer', id: b.customerId },
+      'invoice_issued',
+      `Tu factura ${inv.number}`,
+      email ? `Te la enviamos a ${email}. También está en Perfil › Mis facturas.` : 'Está en Perfil › Mis facturas. Agrega tu correo para recibir las próximas.',
+      b.id,
+    );
+    return inv;
   }
 
   // ── «Invita a un vecino» (Bernardo, 2026-12-08) ──
