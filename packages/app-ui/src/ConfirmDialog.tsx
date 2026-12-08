@@ -47,7 +47,8 @@ export function ConfirmDialog({ visible, title, message, confirmLabel, onConfirm
 const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'center', padding: space.xl },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: color['bg/brand'], opacity: 0.45 },
-  card: { gap: space.sm, padding: space.xl, borderRadius: radius.xl, backgroundColor: color['bg/surface'], boxShadow: elevation[3] },
+  // En el panel web no ocupa todo el ancho; en el teléfono queda igual.
+  card: { width: '100%', maxWidth: 480, alignSelf: 'center', gap: space.sm, padding: space.xl, borderRadius: radius.xl, backgroundColor: color['bg/surface'], boxShadow: elevation[3] },
   actions: { gap: space.xs, marginTop: space.md },
   destructive: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
 });

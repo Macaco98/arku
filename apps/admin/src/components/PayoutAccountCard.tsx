@@ -1,16 +1,17 @@
-import { BANK_ACCOUNT_TYPES, ECUADOR_BANKS, HOLDER_ID_TYPES, payoutAccountErrors, type BankAccountType, type HolderIdType, type PayoutAccount, type PayoutAccountField, type PayoutAccountInput } from '@arku/domain';
+import { accountLabel, BANK_ACCOUNT_TYPES, ECUADOR_BANKS, HOLDER_ID_TYPES, payoutAccountErrors, payoutAccountMoved, type BankAccountType, type HolderIdType, type PayoutAccount, type PayoutAccountField, type PayoutAccountInput } from '@arku/domain';
 import { space } from '@arku/ui';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { AppText, ChoiceChip, Dropdown, PrimaryButton, SecondaryButton, shortDate, StatusBanner, TextField } from '@arku/app-ui';
+import { AppText, ChoiceChip, ConfirmDialog, Dropdown, PrimaryButton, SecondaryButton, shortDate, StatusBanner, TextField } from '@arku/app-ui';
 import { useAdmin } from '../services';
 import { Card, Field } from './ui';
 
 const EMPTY: PayoutAccountInput = { bank: '', type: 'ahorros', number: '', holderName: '', holderIdType: 'cedula', holderId: '' };
 
 /**
- * Cuenta bancaria del profesional en su ficha (A06). Solo un administrador la cambia; el resto del
- * equipo la ve para hacer la transferencia. Debe estar a nombre del profesional.
+ * Cuenta bancaria del profesional en su ficha (A06). Administrador y Operación la agregan y la cambian
+ * (Bernardo, 2026-12-01). Debe estar a nombre del profesional. Bernardo, 2026-12-08: antes de cambiarla
+ * a otra cuenta se confirma mostrando la anterior y la nueva, y el profesional recibe un aviso.
  */
 export function PayoutAccountCard({ providerId, firstName, idLast4, onSaved }: { providerId: string; firstName: string; idLast4?: string; onSaved: (message: string) => void }) {
   const { admin, allowed } = useAdmin();
@@ -20,6 +21,7 @@ export function PayoutAccountCard({ providerId, firstName, idLast4, onSaved }: {
   const [errors, setErrors] = useState<Partial<Record<PayoutAccountField, string>>>({});
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
     admin.getPayoutAccount(providerId).then((a) => setAccount(a ?? null), () => setError('No pudimos cargar la cuenta bancaria.'));
@@ -43,12 +45,20 @@ export function PayoutAccountCard({ providerId, firstName, idLast4, onSaved }: {
     const found = payoutAccountErrors(form, idLast4);
     setErrors(found);
     if (Object.keys(found).length) return;
+    // Cambiar a dónde va el dinero se confirma viendo las dos cuentas.
+    if (account && payoutAccountMoved(account, form) && !confirming) {
+      setConfirming(true);
+      return;
+    }
+    setConfirming(false);
     setBusy(true);
     setError(undefined);
     try {
-      setAccount(await admin.savePayoutAccount(providerId, form));
+      const saved = await admin.savePayoutAccount(providerId, form);
+      const moved = !account || payoutAccountMoved(account, saved);
+      setAccount(saved);
       setForm(undefined);
-      onSaved('Cuenta bancaria guardada.');
+      onSaved(moved ? `${account ? 'Cuenta cambiada' : 'Cuenta guardada'}. ${firstName} recibió un aviso en Arku Pro.` : 'Datos del titular corregidos.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No pudimos guardar la cuenta.');
     } finally {
@@ -71,7 +81,7 @@ export function PayoutAccountCard({ providerId, firstName, idLast4, onSaved }: {
           ))}
         </View>
         <AppText variant="Label/14" tone="body">
-          A su
+          La cuenta está a su
         </AppText>
         <View style={styles.chips}>
           {(Object.keys(HOLDER_ID_TYPES) as HolderIdType[]).map((t) => (
@@ -103,6 +113,17 @@ export function PayoutAccountCard({ providerId, firstName, idLast4, onSaved }: {
           </View>
           <SecondaryButton tipo="Texto" label="Cancelar" disabled={busy} onPress={() => setForm(undefined)} />
         </View>
+        {account ? (
+          <ConfirmDialog
+            visible={confirming}
+            title={`¿Cambiar la cuenta de ${firstName}?`}
+            message={`Antes: ${accountLabel(account)}\nAhora: ${accountLabel(form)}\n\nDesde ahora sus pagos irán a la cuenta nueva y ${firstName} recibirá un aviso en Arku Pro.`}
+            confirmLabel="Volver a revisar"
+            onConfirm={() => setConfirming(false)}
+            destructiveLabel="Sí, cambiar la cuenta"
+            onDestructive={save}
+          />
+        ) : null}
       </Card>
     );
   }

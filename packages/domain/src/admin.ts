@@ -30,6 +30,7 @@ import {
   accountLabel,
   chargeStatus,
   payoutAccountErrors,
+  payoutAccountMoved,
   payoutReferenceError,
   type PayoutAccount,
   type PayoutAccountInput,
@@ -671,17 +672,20 @@ export class AdminService {
     return this.deps.bookingRepos.payoutAccounts.get(providerId);
   }
 
-  /** Cuenta a la que se le transfiere al profesional. Debe estar a su nombre. */
+  /**
+   * Cuenta a la que se le transfiere al profesional. Debe estar a su nombre. Bernardo, 2026-12-08:
+   * el registro guarda la cuenta anterior y la nueva, y el profesional recibe un aviso en Arku Pro
+   * cada vez que cambia a dónde le pagamos, por si él no lo pidió.
+   */
   async savePayoutAccount(providerId: string, input: PayoutAccountInput): Promise<PayoutAccount> {
     assertCan(this.deps.actor, 'editPayoutAccount');
     const provider = await this.deps.bookingRepos.providers.get(providerId);
     if (!provider) throw new NotFoundError('Profesional');
     const problem = Object.values(payoutAccountErrors(input, provider.idLast4))[0];
     if (problem) throw new Error(problem);
-    const hadAccount = !!(await this.deps.bookingRepos.payoutAccounts.get(providerId));
-    const number = input.number.replace(/[\s-]/g, '');
-    await this.log('payouts', `${hadAccount ? 'Cambió' : 'Agregó'} la cuenta bancaria de ${provider.firstName} ${provider.lastName}`, { kind: 'provider', id: providerId }, `${input.bank.trim()} •••• ${number.slice(-4)}`);
-    return this.deps.bookingRepos.payoutAccounts.save({
+    const before = await this.deps.bookingRepos.payoutAccounts.get(providerId);
+    const now = this.deps.now().toISOString();
+    const saved = await this.deps.bookingRepos.payoutAccounts.save({
       id: providerId,
       bank: input.bank.trim(),
       type: input.type,
@@ -689,9 +693,26 @@ export class AdminService {
       holderName: input.holderName.trim().replace(/\s+/g, ' ').toUpperCase(),
       holderIdType: input.holderIdType,
       holderId: input.holderId.replace(/\D/g, ''),
-      updatedAt: this.deps.now().toISOString(),
+      updatedAt: now,
       updatedBy: this.actorName,
     });
+    const who = `${provider.firstName} ${provider.lastName}`;
+    const moved = !before || payoutAccountMoved(before, saved);
+    if (!before) await this.log('payouts', `Agregó la cuenta bancaria de ${who}`, { kind: 'provider', id: providerId }, accountLabel(saved));
+    else if (moved) await this.log('payouts', `Cambió la cuenta bancaria de ${who}`, { kind: 'provider', id: providerId }, `Antes: ${accountLabel(before)} · Ahora: ${accountLabel(saved)}`);
+    else await this.log('payouts', `Corrigió los datos del titular de la cuenta de ${who}`, { kind: 'provider', id: providerId }, accountLabel(saved));
+    if (moved) {
+      await this.deps.bookingRepos.notifications.save({
+        id: this.deps.newId(),
+        recipientKind: 'provider',
+        recipientId: providerId,
+        kind: 'payout_account_changed',
+        title: before ? 'Cambió tu cuenta para pagos' : 'Arku agregó tu cuenta para pagos',
+        body: `Desde ahora te transferimos a ${accountLabel(saved)}. Si no lo pediste, escríbele a Arku.`,
+        createdAt: now,
+      });
+    }
+    return saved;
   }
 
   /**

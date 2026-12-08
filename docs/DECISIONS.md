@@ -263,7 +263,7 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 
 - Visita de garantía: la paga Arku (ver «Garantía»).
 - Volver a postular: 30 días.
-- Cuenta bancaria del profesional, precios y zonas: los cambian Administrador y Operación. Bernardo revisará el flujo de la cuenta bancaria en el panel.
+- Cuenta bancaria del profesional, precios y zonas: los cambian Administrador y Operación. Bernardo revisó el flujo de la cuenta bancaria el 2026-12-08 y pidió: al cambiarla a otra cuenta (banco, tipo o número), confirmar mostrando la anterior y la nueva; avisar al profesional en Arku Pro cada vez que le agregan o cambian la cuenta («Si no lo pediste, escríbele a Arku»); y que el registro de actividad muestre las dos cuentas (sin el número completo). Corregir solo el titular no avisa.
 - Extras: el 90/10 va sobre el precio que escribe el profesional.
 - El enlace de la visita para quien recibe al profesional queda como `arku.ec/visita`; el dominio sigue pendiente.
 - Pendiente para más adelante: la landing page, hecha con pantallas reales.

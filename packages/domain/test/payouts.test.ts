@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  notificationAction,
+  payoutAccountMoved,
   accountLabel,
   AdminService,
   BookingService,
@@ -132,6 +134,24 @@ describe('pagos en Arku Admin', () => {
     await expect(admin.savePayoutAccount(PRO, { ...ACCOUNT, holderId: '1710039999' })).rejects.toThrow('a nombre del profesional');
     const account = await admin.savePayoutAccount(PRO, ACCOUNT);
     expect(account).toMatchObject({ number: '2200123456', holderName: 'CARLOS MENDOZA', updatedBy: 'Daniela R.' });
+
+    // Bernardo, 2026-12-08: el profesional recibe un aviso cuando le agregan o cambian la cuenta;
+    // guardar la misma cuenta otra vez no lo avisa. El registro guarda la anterior y la nueva.
+    const accountNotes = async () => (await bookings.listNotifications({ kind: 'provider', id: PRO })).filter((n) => n.kind === 'payout_account_changed');
+    expect((await accountNotes()).map((n) => n.title)).toEqual(['Arku agregó tu cuenta para pagos']);
+    const moved = await admin.savePayoutAccount(PRO, { ...ACCOUNT, bank: 'Produbanco', type: 'corriente', number: '3300127745' });
+    const notes = await accountNotes();
+    expect(notes).toHaveLength(2);
+    const changedNote = notes.find((n) => n.title === 'Cambió tu cuenta para pagos')!;
+    expect(changedNote.body).toBe('Desde ahora te transferimos a Produbanco · Corriente •••• 7745. Si no lo pediste, escríbele a Arku.');
+    expect(notificationAction(changedNote)).toMatchObject({ tone: 'info', target: 'earnings' });
+    const [changeLog, sameLog] = await admin.listActivity({ area: 'payouts' });
+    expect(changeLog).toMatchObject({ summary: 'Cambió la cuenta bancaria de Carlos Mendoza', detail: 'Antes: Banco Pichincha · Ahorros •••• 3456 · Ahora: Produbanco · Corriente •••• 7745' });
+    expect(sameLog?.summary).toBe('Corrigió los datos del titular de la cuenta de Carlos Mendoza');
+    expect(JSON.stringify(changeLog)).not.toContain('3300127745');
+    expect(payoutAccountMoved(account, moved)).toBe(true);
+    expect(payoutAccountMoved(account, { ...account, number: '2200-123-456' })).toBe(false);
+    await admin.savePayoutAccount(PRO, ACCOUNT);
 
     // Si se acreditó algo más desde que lo vio, el monto cambió y no se registra.
     await operator.markChargesSettled([`${two.id}:service`]);

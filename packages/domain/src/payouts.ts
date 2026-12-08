@@ -156,6 +156,12 @@ export function bankNumberError(value: string): string | undefined {
   return undefined;
 }
 
+/** El dinero va a otra cuenta: cambió el banco, el tipo o el número (no solo los datos del titular). */
+export function payoutAccountMoved(a: Pick<PayoutAccount, 'bank' | 'type' | 'number'>, b: Pick<PayoutAccount, 'bank' | 'type' | 'number'>) {
+  const n = (x: string) => x.replace(/[\s-]/g, '');
+  return a.bank.trim() !== b.bank.trim() || a.type !== b.type || n(a.number) !== n(b.number);
+}
+
 /** «Banco Pichincha · Ahorros •••• 4821» */
 export function accountLabel(a: Pick<PayoutAccount, 'bank' | 'type' | 'number'>) {
   return `${a.bank} · ${BANK_ACCOUNT_TYPES[a.type]} •••• ${a.number.slice(-4)}`;
