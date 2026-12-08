@@ -2,19 +2,13 @@ import {
   REAPPLY_DAYS,
   APPLICATION_SKILLS,
   applicationErrors,
-  BANK_ACCOUNT_TYPES,
-  ECUADOR_BANKS,
   FIXTURE_COVERAGE_ZONES,
-  HOLDER_ID_TYPES,
   INTERVIEW_DOCUMENTS,
   MAX_APPLICATION_ABOUT,
   TOOLS_ANSWERS,
   TRANSPORT_ANSWERS,
-  type ApplicationBankAccount,
   type ApplicationInput,
-  type BankAccountType,
   type CoverageZone,
-  type HolderIdType,
   type ToolsAnswer,
   type TransportAnswer,
 } from '@arku/domain';
@@ -35,8 +29,8 @@ function formatPhone(value: string) {
 /**
  * P00 · «Quiero trabajar con Arku» (Bernardo, 2026-12-01). Sin cuenta: deja sus datos y el equipo
  * de Arku lo llama para una entrevista. Solo entra a Arku Pro después de la verificación en persona.
- * Desde el 2026-12-02 no pide cédula, fotos ni referencias (la cédula y los antecedentes se revisan en
- * la entrevista); sí pide la cuenta a la que Arku le pagará.
+ * Desde el 2026-12-02 no pide cédula, fotos, referencias ni cuenta bancaria: la cédula y los antecedentes
+ * se revisan en la entrevista, y la cuenta la agrega el equipo en Arku Admin.
  */
 export default function Postular() {
   const router = useRouter();
@@ -51,7 +45,6 @@ export default function Postular() {
     tools: 'all',
     transport: 'car',
     about: '',
-    bankAccount: { bank: '', holderIdType: 'cedula', type: 'ahorros', number: '' },
     consent: false,
   });
   const [years, setYears] = useState('');
@@ -71,7 +64,6 @@ export default function Postular() {
     setForm((f) => ({ ...f, [key]: value }));
     setError(undefined);
   };
-  const setBank = (patch: Partial<ApplicationBankAccount>) => set('bankAccount', { ...form.bankAccount, ...patch });
   const toggle = (key: 'coverageZoneIds' | 'skills', value: string) => set(key, form[key].includes(value) ? form[key].filter((v) => v !== value) : [...form[key], value]);
 
   const send = async () => {
@@ -149,41 +141,13 @@ export default function Postular() {
           />
         </Section>
 
-        <Section title="Dónde te pagamos" intro="Si te aprobamos, Arku te transfiere a esta cuenta cada trabajo que termines. Debe estar a tu nombre.">
-          <Question label="Banco" error={errors.bank}>
-            {ECUADOR_BANKS.map((b) => (
-              <ChoiceChip key={b} label={b} selected={form.bankAccount.bank === b} onPress={() => setBank({ bank: b })} />
-            ))}
-          </Question>
-          <Question label="¿La cuenta está a tu cédula o a tu RUC?" error={errors.holderIdType}>
-            {(Object.keys(HOLDER_ID_TYPES) as HolderIdType[]).map((k) => (
-              <ChoiceChip key={k} label={HOLDER_ID_TYPES[k]} selected={form.bankAccount.holderIdType === k} onPress={() => setBank({ holderIdType: k })} />
-            ))}
-          </Question>
-          <Question label="Tipo de cuenta" error={errors.accountType}>
-            {(Object.keys(BANK_ACCOUNT_TYPES) as BankAccountType[]).map((k) => (
-              <ChoiceChip key={k} label={BANK_ACCOUNT_TYPES[k]} selected={form.bankAccount.type === k} onPress={() => setBank({ type: k })} />
-            ))}
-          </Question>
-          <TextField
-            label="Número de cuenta"
-            value={form.bankAccount.number}
-            onChangeText={(v) => setBank({ number: v.replace(/\D/g, '').slice(0, 20) })}
-            keyboardType="number-pad"
-            maxLength={20}
-            autoComplete="off"
-            error={errors.accountNumber}
-            helper="Solo números, sin guiones. Solo lo ve el equipo de Arku."
-          />
-        </Section>
-
         <InfoList sections={[{ title: 'Para la entrevista, lleva', kind: 'check', items: [...INTERVIEW_DOCUMENTS] }]} note="Los revisamos contigo en persona. No necesitas subir fotos." />
 
         <View style={styles.consentWrap}>
           <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: form.consent }} onPress={() => set('consent', !form.consent)} style={styles.consent}>
             <View style={[styles.box, form.consent && styles.boxOn, !!errors.consent && styles.boxError]}>{form.consent ? <Icon name="check" size={16} color={color['text/on-brand']} /> : null}</View>
             <AppText variant="Body/14" tone="primary" style={styles.flex}>
-              Acepto que Arku revise mi cédula y mis antecedentes en la entrevista y, si me aprueban, me pague en esta cuenta.
+              Acepto que Arku revise mi cédula y mis antecedentes en la entrevista antes de activar mi cuenta.
             </AppText>
           </Pressable>
           {errors.consent ? (

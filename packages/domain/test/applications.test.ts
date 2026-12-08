@@ -33,7 +33,6 @@ const INPUT: ApplicationInput = {
   tools: 'all',
   transport: 'motorcycle',
   about: 'Trabajé 4 años en jardines de Cumbayá.',
-  bankAccount: { bank: 'Banco Pichincha', holderIdType: 'ruc', type: 'ahorros', number: '2200 456 789' },
   consent: true,
 };
 /** Lo que el equipo confirma al aprobar, después de ver los documentos en la entrevista. */
@@ -62,21 +61,10 @@ async function signInError(bookings: BookingService, phone: string) {
 }
 
 describe('postulaciones a Arku Pro', () => {
-  it('valida cada campo del formulario, sin cédula, documentos ni referencias', () => {
+  it('valida cada campo del formulario, sin cédula, documentos, referencias ni cuenta bancaria', () => {
     const errors = applicationErrors({ ...INPUT, firstName: '', phone: '12', coverageZoneIds: [], skills: [], consent: false }, ['zone-cumbaya']);
     expect(Object.keys(errors).sort()).toEqual(['consent', 'coverageZoneIds', 'firstName', 'phone', 'skills']);
     expect(applicationErrors(INPUT, ['zone-cumbaya'])).toEqual({});
-  });
-
-  it('pide banco de la lista, cédula o RUC, tipo de cuenta y número', () => {
-    const bad = applicationErrors({ ...INPUT, bankAccount: { bank: 'Mi banco', holderIdType: 'pasaporte' as never, type: 'nomina' as never, number: '12AB' } }, ['zone-cumbaya']);
-    expect(bad).toEqual({
-      bank: 'Elige tu banco.',
-      holderIdType: 'Elige si la cuenta está a tu cédula o a tu RUC.',
-      accountType: 'Elige si es de ahorros o corriente.',
-      accountNumber: 'El número de cuenta tiene solo dígitos, entre 6 y 20.',
-    });
-    expect(applicationErrors({ ...INPUT, bankAccount: { ...INPUT.bankAccount, number: '' } }, ['zone-cumbaya']).accountNumber).toBe('Escribe el número de cuenta.');
   });
 
   it('la cuenta a RUC lleva la cédula seguida de 001', () => {
@@ -91,8 +79,9 @@ describe('postulaciones a Arku Pro', () => {
     const { bookings } = await setup();
     expect((await signInError(bookings, '0998887766')).reason).toBe('unknown');
     const a = await bookings.applyToWork(INPUT);
-    expect(a).toMatchObject({ status: 'received', phone: '0998887766', bankAccount: { bank: 'Banco Pichincha', holderIdType: 'ruc', type: 'ahorros', number: '2200456789' } });
+    expect(a).toMatchObject({ status: 'received', phone: '0998887766' });
     expect(a).not.toHaveProperty('cedula');
+    expect(a).not.toHaveProperty('bankAccount');
     await expect(bookings.applyToWork(INPUT)).rejects.toThrow('Ya recibimos');
     await expect(bookings.applyToWork({ ...INPUT, phone: '0990000001' })).rejects.toThrow('ya está registrado');
     const error = await signInError(bookings, '0998887766');
@@ -117,8 +106,10 @@ describe('postulaciones a Arku Pro', () => {
     const pro = await admin.approveApplication(a.id, APPROVAL);
     expect(pro).toMatchObject({ firstName: 'Mateo', active: false, verifiedAt: undefined, idLast4: '5675', verification: ['identity', 'background'], skills: ['Corte de césped', 'Poda'] });
     expect(await admin.getApplication(a.id)).toMatchObject({ status: 'approved', providerId: pro.id, decidedBy: 'Daniela R.' });
-    // La cuenta de la postulación queda lista para pagarle, a su RUC (cédula + 001).
-    expect(await admin.getPayoutAccount(pro.id)).toMatchObject({ bank: 'Banco Pichincha', type: 'ahorros', number: '2200456789', holderName: 'MATEO GUERRERO', holderIdType: 'ruc', holderId: '1712345675001', updatedBy: 'Daniela R.' });
+    // La cuenta bancaria la agrega el equipo en su ficha, a su cédula o a su RUC (cédula + 001).
+    expect(await admin.getPayoutAccount(pro.id)).toBeUndefined();
+    await expect(admin.savePayoutAccount(pro.id, { bank: 'Mi cooperativa', type: 'ahorros', number: '2200456789', holderName: 'Mateo Guerrero', holderIdType: 'ruc', holderId: '1712345675001' })).rejects.toThrow('Elige el banco');
+    expect(await admin.savePayoutAccount(pro.id, { bank: 'Produbanco', type: 'ahorros', number: '2200456789', holderName: 'Mateo Guerrero', holderIdType: 'ruc', holderId: '1712345675001' })).toMatchObject({ holderIdType: 'ruc', holderId: '1712345675001', holderName: 'MATEO GUERRERO' });
     expect((await signInError(bookings, INPUT.phone)).reason).toBe('pending');
     await expect(admin.declineApplication(a.id)).rejects.toThrow('se cerró');
 

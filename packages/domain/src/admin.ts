@@ -29,7 +29,6 @@ import { searchAdmin, type SearchGroup } from './search';
 import {
   accountLabel,
   chargeStatus,
-  holderIdFor,
   payoutAccountErrors,
   payoutReferenceError,
   type PayoutAccount,
@@ -546,9 +545,8 @@ export class AdminService {
 
   /**
    * Después de la entrevista: el equipo escribe la cédula que vio y confirma que revisó el certificado
-   * de antecedentes. Se crea su cuenta de Arku Pro con identidad y antecedentes ya marcados, y la cuenta
-   * bancaria de la postulación con esa cédula (o su RUC). Queda sin activar hasta que el equipo complete
-   * las demás comprobaciones en su ficha y lo active.
+   * de antecedentes. Se crea su cuenta de Arku Pro con identidad y antecedentes ya marcados. Queda sin
+   * activar hasta que el equipo complete las demás comprobaciones y agregue su cuenta bancaria en su ficha.
    */
   async approveApplication(id: string, input: ApprovalInput): Promise<Provider> {
     assertCan(this.deps.actor, 'decideApplication');
@@ -573,22 +571,8 @@ export class AdminService {
       idLast4: cedula.slice(-4),
     });
     const saved = await this.deps.bookingRepos.providers.save({ ...provider, skills: application.skills });
-    const bank = application.bankAccount;
-    if (bank) {
-      await this.deps.bookingRepos.payoutAccounts.save({
-        id: saved.id,
-        bank: bank.bank,
-        type: bank.type,
-        number: bank.number.replace(/[\s-]/g, ''),
-        holderName: `${application.firstName} ${application.lastName}`.trim().replace(/\s+/g, ' ').toUpperCase(),
-        holderIdType: bank.holderIdType,
-        holderId: holderIdFor(cedula, bank.holderIdType),
-        updatedAt: this.deps.now().toISOString(),
-        updatedBy: this.actorName,
-      });
-    }
     await this.deps.bookingRepos.applications.save({ ...application, status: 'approved', providerId: saved.id, decidedBy: this.actorName, updatedAt: this.deps.now().toISOString() });
-    await this.log('applications', `Aprobó la postulación de ${application.firstName} ${application.lastName}`, { kind: 'application', id }, `Revisó su cédula y sus antecedentes en la entrevista. Se creó su cuenta de Arku Pro, sin activar${bank ? `, con su cuenta en ${bank.bank} •••• ${bank.number.replace(/[\s-]/g, '').slice(-4)}` : ''}.`);
+    await this.log('applications', `Aprobó la postulación de ${application.firstName} ${application.lastName}`, { kind: 'application', id }, `Revisó su cédula y sus antecedentes en la entrevista. Se creó su cuenta de Arku Pro, sin activar.`);
     return saved;
   }
 
