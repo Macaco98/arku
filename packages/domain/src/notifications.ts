@@ -14,7 +14,8 @@ export type NotificationTarget =
   | 'choose_provider' // elegir otro profesional, mismo horario y precio
   | 'offer' // oferta nueva en Arku Pro
   | 'earnings' // ganancias del profesional
-  | 'referrals'; // «Invita a un vecino» del cliente
+  | 'referrals' // «Invita a un vecino» del cliente
+  | 'invoice'; // factura de la visita (el id del aviso es el de la reserva)
 
 export interface NotificationAction {
   tone: NotificationTone;
@@ -51,6 +52,7 @@ const TONE: Record<NotificationKind, NotificationTone> = {
   payout_sent: 'success',
   payout_account_changed: 'info',
   referral_reward: 'success',
+  invoice_issued: 'info',
 };
 
 /** Tono del aviso. Los que dependen de la respuesta (extra, precio) lo guardan al crearse. */
@@ -72,6 +74,7 @@ const CUSTOMER: Partial<Record<NotificationKind, Omit<NotificationAction, 'tone'
   arrived: { target: 'booking', label: 'Ver código de llegada' },
   maintenance_reminder: { target: 'booking', label: 'Repetir la visita' },
   referral_reward: { target: 'referrals', label: 'Ver mis descuentos' },
+  invoice_issued: { target: 'invoice', label: 'Ver factura' },
 };
 
 const PROVIDER: Partial<Record<NotificationKind, Omit<NotificationAction, 'tone'>>> = {

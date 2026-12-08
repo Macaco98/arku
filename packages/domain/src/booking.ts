@@ -750,7 +750,8 @@ export type NotificationKind =
   | 'maintenance_reminder'
   | 'payout_sent'
   | 'payout_account_changed'
-  | 'referral_reward';
+  | 'referral_reward'
+  | 'invoice_issued';
 
 export interface Recipient {
   kind: 'customer' | 'provider';

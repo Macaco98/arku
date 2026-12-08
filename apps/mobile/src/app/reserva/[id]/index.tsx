@@ -1,4 +1,4 @@
-import { canCancel, canRepeatVisit, cardLabel, DAMAGE_COVERAGE_PERCENT, extraWishLabel, etaMinutesLeft, formatUSD, guaranteeEndsAt, ISSUE_CATEGORIES, isUnderGuarantee, needsPriceAgreement, REDO_PREFERENCES, REMINDER_WEEKS, pendingExtra, rescheduleProposalsLeft, routeProgress, totalPaidCents, type Booking, type CustomerCharge, type ProviderProfile, type Review } from '@arku/domain';
+import { canCancel, canRepeatVisit, cardLabel, DAMAGE_COVERAGE_PERCENT, extraWishLabel, etaMinutesLeft, formatUSD, guaranteeEndsAt, ISSUE_CATEGORIES, isUnderGuarantee, needsPriceAgreement, REDO_PREFERENCES, REMINDER_WEEKS, pendingExtra, rescheduleProposalsLeft, routeProgress, totalPaidCents, type Booking, type CustomerCharge, type Invoice, type ProviderProfile, type Review } from '@arku/domain';
 import { color, elevation, radius, space } from '@arku/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -41,6 +41,7 @@ export default function Reserva() {
   const [review, setReview] = useState<Review>();
   const [charges, setCharges] = useState<CustomerCharge[]>([]);
   const [sharedLink, setSharedLink] = useState<string>();
+  const [invoice, setInvoice] = useState<Invoice>();
 
   const show = useCallback(
     async (b: Booking) => {
@@ -48,6 +49,7 @@ export default function Reserva() {
       setPro(b.providerId ? await bookings.getProvider(customer.id, b.providerId, b.addressId) : undefined);
       setReview(b.reviewId ? await bookings.getReview(customer.id, b.id).catch(() => undefined) : undefined);
       setCharges(b.status === 'completed' ? await bookings.bookingCharges(customer.id, b.id).catch(() => []) : []);
+      setInvoice(b.status === 'completed' ? await bookings.invoiceForBooking(customer.id, b.id).catch(() => undefined) : undefined);
       const declined = b.status === 'reassignment_pending' ? (b.lastProviderId ?? (b.mode === 'chosen' ? b.declinedProviderIds.at(-1) : undefined)) : undefined;
       setLastDeclined(declined ? (await bookings.getProvider(customer.id, declined).catch(() => undefined))?.provider.firstName : undefined);
       setStatus('ready');
@@ -464,6 +466,10 @@ export default function Reserva() {
         />
         )}
       </View>
+
+      {invoice ? (
+        <SecondaryButton label={`Ver factura N.º ${invoice.number}`} onPress={() => router.push({ pathname: '/factura/[id]', params: { id: invoice.id } })} />
+      ) : null}
 
       {error ? <StatusBanner tipo="Error" title="No se pudo completar" message={error} /> : null}
 

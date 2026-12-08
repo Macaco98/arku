@@ -1,9 +1,9 @@
-import { discountFor, ecuadorClock, formatUSD, isCardExpired, WINDOW_INFO, type PaymentCard, type ProviderProfile, type Quote, type ReferralCredit } from '@arku/domain';
+import { BUYER_ID_KINDS, discountFor, ecuadorClock, formatUSD, isCardExpired, isValidEmail, WINDOW_INFO, type BillingProfile, type PaymentCard, type ProviderProfile, type Quote, type ReferralCredit } from '@arku/domain';
 import { color, elevation, radius, space } from '@arku/ui';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { AppText, Chip, ExtraWishPicker, Icon, type IconName, InfoList, LoadingSkeleton, PaymentMethodCard, PrimaryButton, ProviderAvatar, providerName, RatingStars, serviceDay, StatusBanner, StepLayout } from '@arku/app-ui';
+import { AppText, Chip, ExtraWishPicker, Icon, type IconName, InfoList, LoadingSkeleton, PaymentMethodCard, PrimaryButton, ProviderAvatar, providerName, RatingStars, serviceDay, StatusBanner, StepLayout, TextField } from '@arku/app-ui';
 import { sizeLabel } from '../../components/GardenCard';
 import { useCustomer, useServices } from '../../services';
 import { INCLUYE } from '../../services/alcance';
@@ -23,12 +23,17 @@ export default function Resumen() {
   const today = ecuadorClock(new Date()).date;
   const [cards, setCards] = useState<PaymentCard[]>();
   const [credit, setCredit] = useState<ReferralCredit>();
+  /** Datos de facturación; la primera vez se pide el correo aquí (Bernardo, 2026-12-08). */
+  const [billing, setBilling] = useState<BillingProfile & { saved: boolean }>();
+  const [email, setEmail] = useState('');
+  const [emailError, setEmailError] = useState<string>();
 
   // Al volver de agregar o elegir tarjeta, se vuelve a leer.
   useFocusEffect(
     useCallback(() => {
       payments.listCards(customer.id).then(setCards, () => setCards([]));
       bookings.nextReferralCredit(customer.id).then(setCredit, () => setCredit(undefined));
+      bookings.billingProfile(customer.id).then(setBilling, () => setBilling(undefined));
     }, [payments, bookings, customer.id]),
   );
   const card = cards?.find((c) => c.id === draft.cardId) ?? cards?.find((c) => c.isDefault) ?? cards?.[0];
@@ -45,9 +50,15 @@ export default function Resumen() {
 
   const confirm = async () => {
     if (!draft.date || !draft.window) return;
+    const askEmail = billing && !billing.saved;
+    if (askEmail && !isValidEmail(email)) {
+      setEmailError('Escribe tu correo para enviarte la factura, por ejemplo maria@gmail.com.');
+      return;
+    }
     setBusy(true);
     setError(undefined);
     try {
+      if (askEmail) setBilling({ ...(await bookings.saveBillingProfile(customer.id, { ...billing, email })), saved: true });
       const booking = await bookings.createBooking(customer.id, {
         quoteId: draft.quoteId,
         date: draft.date,
@@ -139,6 +150,37 @@ export default function Resumen() {
             {cardExpired ? <StatusBanner tipo="Error" title="Tu tarjeta venció" message="Elige otra tarjeta o agrega una nueva para confirmar." /> : null}
           </View>
 
+          {billing ? (
+            <View style={styles.pay}>
+              <View style={styles.between}>
+                <AppText variant="Label/14" tone="secondary" accessibilityRole="header">
+                  Factura
+                </AppText>
+                <Edit onPress={() => router.push('/perfil/facturacion')} />
+              </View>
+              {billing.saved ? (
+                <View style={styles.card}>
+                  <Row icon="receipt" title={billing.name} detail={`${BUYER_ID_KINDS[billing.idKind]} ${billing.idNumber} · Llega a ${billing.email}`} last />
+                </View>
+              ) : (
+                <TextField
+                  label="Correo para tu factura"
+                  placeholder="maria@gmail.com"
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoComplete="email"
+                  value={email}
+                  onChangeText={(v) => {
+                    setEmail(v);
+                    setEmailError(undefined);
+                  }}
+                  error={emailError}
+                  helper={`Sale a nombre de ${billing.name}, cédula ${billing.idNumber}. Para factura con RUC, toca «Cambiar».`}
+                />
+              )}
+            </View>
+          ) : null}
+
           {quote.price ? (
             <View style={styles.price}>
               <View style={styles.flex}>
@@ -150,7 +192,7 @@ export default function Resumen() {
                     ? 'El profesional te propone el precio final al ver tu jardín. Empieza solo si lo aceptas.'
                     : discount
                       ? `Precio garantizado ${formatUSD(quote.price.baseCents)} menos ${formatUSD(discount)} de descuento por invitación. Lo paga Arku.`
-                      : 'Por visita. Es el mismo con cualquier profesional.'}
+                      : 'Por visita, con IVA incluido. Es el mismo con cualquier profesional.'}
                 </AppText>
                 {xl && discount ? (
                   <AppText variant="Caption/12" tone="on-brand" style={styles.soft}>
@@ -237,5 +279,6 @@ const styles = StyleSheet.create({
   amount: { alignItems: 'flex-end', gap: space.xs },
   policy: { flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' },
   pay: { gap: space.sm },
+  between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   noCard: { gap: space.xs, padding: space.md, borderRadius: radius.lg, borderWidth: 1, borderStyle: 'dashed', borderColor: color['border/strong'], backgroundColor: color['bg/surface'] },
 });

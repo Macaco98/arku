@@ -33,6 +33,10 @@ const PREGUNTAS = [
     a: `Comparte tu código desde Perfil. Tu vecino lo escribe al crear su cuenta y tiene ${formatUSDShort(REFERRAL_DISCOUNT_CENTS)} de descuento en sus ${REFERRAL_VISITS} primeras visitas. Tú recibes lo mismo cuando termine la primera. El descuento se aplica solo al reservar y lo paga Arku: el profesional recibe lo mismo.`,
   },
   {
+    q: '¿Dónde veo mis facturas?',
+    a: 'Arku te envía la factura electrónica a tu correo cuando se cobra la visita. También están en Perfil › Mis facturas y en cada visita terminada, en «Ver factura». Los precios ya incluyen el IVA. Si necesitas factura con RUC, cámbialo en Perfil › Datos de facturación antes de la visita.',
+  },
+  {
     q: '¿Puedo tener varios jardines?',
     a: 'Sí, incluso en la misma dirección, por ejemplo el jardín frontal y el posterior. Los registras una vez y los reutilizas.',
   },
