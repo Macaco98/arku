@@ -2,7 +2,7 @@
  * Reportes y calidad de Arku Admin (A17): números por semana y alertas de profesionales.
  * Los umbrales de las alertas los propuso Claude y Bernardo los confirmó (2026-12-01).
  */
-import { addDays, ecuadorClock, type Booking, type Provider, type Review } from './booking';
+import { addDays, ecuadorClock, serviceChargeCents, type Booking, type Provider, type Review } from './booking';
 import type { Cents } from './types';
 
 /** Lunes de la semana (hora de Ecuador) en que cae un instante: «2026-11-30». */
@@ -62,7 +62,7 @@ export function weeklyReport(bookings: Booking[], reviews: Review[], now: Date, 
       const w = at(b.completedAt);
       if (w) {
         w.completed++;
-        w.clientCents += b.finalPriceCents ?? b.priceCents;
+        w.clientCents += serviceChargeCents(b);
       }
     }
     if (b.status === 'cancelled') {

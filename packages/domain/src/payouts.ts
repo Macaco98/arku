@@ -6,7 +6,7 @@
  * en Arku Admin cuándo el procesador acreditó ese dinero y, al transferirle al profesional, registra el
  * pago con el número del comprobante. Mientras no haya procesador, el cobro es simulado.
  */
-import { finalPriceCents, providerPayBreakdown, type Booking } from './booking';
+import { finalPriceCents, providerPayBreakdown, serviceChargeCents, type Booking } from './booking';
 import { cedulaChecksumOk } from './cedula';
 import type { Cents, ISODate } from './types';
 
@@ -49,15 +49,16 @@ export const chargeId = (bookingId: string, part: ChargePart) => `${bookingId}:$
 /**
  * Cobros que corresponden a una reserva terminada. La visita de garantía no se le cobra al cliente: Arku
  * le paga al profesional con su propio dinero, así que queda lista para transferir al terminar.
- * Las propinas son 100 % del profesional.
+ * Las propinas son 100 % del profesional. Si un descuento cubre toda la visita, el cobro queda en $0 y
+ * el profesional igual recibe su parte.
  */
 export function chargesForBooking(b: Booking, tipAt?: ISODate): ProviderCharge[] {
   if (b.status !== 'completed' || !b.providerId || !b.completedAt) return [];
   const pay = providerPayBreakdown(b);
   const out: ProviderCharge[] = [];
-  const clientCents = b.finalPriceCents ?? finalPriceCents(b);
-  if (clientCents > 0) {
-    out.push({ id: chargeId(b.id, 'service'), bookingId: b.id, providerId: b.providerId, part: 'service', clientCents, providerCents: pay.workCents + pay.extrasCents, chargedAt: b.completedAt });
+  // El descuento por invitación lo paga Arku: el profesional recibe su parte completa.
+  if ((b.finalPriceCents ?? finalPriceCents(b)) > 0) {
+    out.push({ id: chargeId(b.id, 'service'), bookingId: b.id, providerId: b.providerId, part: 'service', clientCents: serviceChargeCents(b), providerCents: pay.workCents + pay.extrasCents, chargedAt: b.completedAt });
   }
   if (b.redoOf && pay.workCents > 0) {
     out.push({ id: chargeId(b.id, 'warranty'), bookingId: b.id, providerId: b.providerId, part: 'warranty', clientCents: 0, providerCents: pay.workCents, chargedAt: b.completedAt, settledAt: b.completedAt, settledBy: 'Arku' });

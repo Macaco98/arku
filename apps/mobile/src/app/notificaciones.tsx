@@ -34,6 +34,7 @@ export default function Notificaciones() {
    */
   const open = (n: AppNotification) => {
     const action = notificationAction(n);
+    if (action?.target === 'referrals') return () => router.push('/perfil/invitar');
     const id = n.bookingId;
     if (!action || !id) return undefined;
     return async () => {

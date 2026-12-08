@@ -1,4 +1,4 @@
-import { cardLabel, extraPayBreakdown, finalPriceCents, ISSUE_CATEGORIES, providerPayBreakdown, REDO_PREFERENCES, type ExtraRequest, type Provider, type RedoPreference, type ServiceWindow } from '@arku/domain';
+import { cardLabel, DAMAGE_COVERAGE_PERCENT, extraPayBreakdown, ISSUE_CATEGORIES, serviceChargeCents, providerPayBreakdown, REDO_PREFERENCES, type ExtraRequest, type Provider, type RedoPreference, type ServiceWindow } from '@arku/domain';
 import { color, radius, space } from '@arku/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -89,7 +89,7 @@ export default function Reserva() {
   const b = row.booking;
   const s = adminStatus(b);
   const pay = providerPayBreakdown(b);
-  const clientCents = b.finalPriceCents ?? finalPriceCents(b);
+  const clientCents = serviceChargeCents(b);
   const canReassign = b.status === 'reassignment_pending' || b.status === 'awaiting_acceptance';
   const canCancel = (b.status === 'reassignment_pending' || b.status === 'awaiting_acceptance' || b.status === 'confirmed') && b.stage !== 'in_progress';
   const issue = b.issueReport;
@@ -153,6 +153,9 @@ export default function Reserva() {
       {issue ? (
         <Card title={issue.status === 'open' ? 'Problema reportado · abierto' : 'Problema reportado · resuelto'} action={issue.status === 'open' ? <SecondaryButton tipo="Texto" label="Resolver" onPress={() => setDialog('resolve')} /> : undefined}>
           <Field label={ISSUE_CATEGORIES[issue.category]} value={issue.detail} />
+          {issue.category === 'damage' ? (
+            <StatusBanner tipo="Info" title={`Protección por daños: Arku cubre el ${DAMAGE_COVERAGE_PERCENT} %`} message="Si el daño o la pérdida fue durante la visita, Arku paga la reparación o reposición. Escribe en la resolución qué se pagó y cuándo." />
+          ) : null}
           {issue.redo ? <Field label="Garantía: volver a hacer sin costo" value={`${REDO_PREFERENCES[issue.redo.preference]} · ${when(issue.redo)}`} /> : null}
           {issue.resolution ? <Field label="Lo que hizo Arku" value={issue.resolution} /> : null}
           {issue.redo?.bookingId ? <SecondaryButton tipo="Texto" label="Ver visita de garantía" onPress={() => router.push(`/reservas/${issue.redo!.bookingId}`)} /> : null}
@@ -228,6 +231,7 @@ export default function Reserva() {
         </Card>
         <Card title="Montos" half>
           <Field label="Paga el cliente" value={`${money(clientCents)}${b.tipCents ? ` + ${money(b.tipCents)} de propina` : ''}`} />
+          {b.referralDiscount ? <Field label="Descuento por invitación (lo paga Arku)" value={`−${money(b.referralDiscount.cents)}`} /> : null}
           <Field label="Recibe el profesional" value={`${money(pay.workCents + pay.extrasCents)}${pay.tipCents ? ` + ${money(pay.tipCents)} de propina` : ''}`} />
           <Field label="Queda para Arku" value={money(clientCents - pay.workCents - pay.extrasCents)} />
           {(b.extras ?? []).map((e) => (

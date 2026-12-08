@@ -294,3 +294,14 @@ Del benchmark de la app de clientes (doc «Arku clientes: benchmark y mejoras pr
 - **¿Algo más para esta visita?** (setos, deshierbe, hojas, macetas y una nota): no cambia el precio; el profesional lo ve en la oferta y en el trabajo, y si es un extra lo propone con su precio como siempre.
 - **Consejos de temporada** en Inicio (verano de junio a septiembre, lluvias de octubre a mayo).
 - Pendiente: estudio de mercado de cuánto cobra un jardinero en Ecuador por tamaño de jardín.
+
+## Mejoras de la app de clientes, tanda 2 (Bernardo, 2026-12-08)
+
+Orden acordado, un PR por bloque: 1) protección por daños e «Invita a un vecino»; 2) factura electrónica; 3) pagar con Deuna! o transferencia; 4) plan cada 2, 3 o 4 semanas.
+
+- **Protección por daños:** si el profesional daña o pierde algo durante la visita, Arku paga el 100 % de la reparación o reposición, sin tope ni seguro aparte. Se reporta como «Se dañó o se perdió algo», en los mismos 5 días de la garantía. Se muestra en «Qué incluye», en el resumen de la reserva, en la reserva terminada, en Ayuda y al reportar el problema.
+- **Invita a un vecino:** cada cliente tiene un código (letras de su nombre y 4 números) y un enlace `arku.ec/invita/CÓDIGO` (dominio pendiente). Quien llega con el código tiene $10 de descuento en cada una de sus 2 primeras visitas; quien lo invitó recibe lo mismo. Lo paga Arku: el profesional recibe lo mismo de siempre y el cobro al cliente baja.
+- Elegido por Claude (por confirmar): quien invita recibe sus descuentos cuando su vecino termina su primera visita. El código se escribe al crear la cuenta, o después en «Invita a un vecino», siempre antes de la primera reserva. El descuento se aparta al reservar, uno por visita, y vuelve si la reserva se cancela. Las visitas de garantía no lo usan.
+- **Deuna! y transferencia:** aprobado. Se paga al terminar la visita y Operación revisa el comprobante de la transferencia en Arku Admin (simulado).
+- **Plan recurrente:** aprobado para el MVP aunque el documento maestro lo dejaba fuera. Mismo profesional, «Saltar esta visita» y pausar; cada visita se cobra aparte, sin cuota mensual.
+- **Factura electrónica:** pendiente de su visto bueno a la propuesta (precios con IVA incluido, datos de factura del cliente y correo, envío por correo y «Mis facturas» en la app).

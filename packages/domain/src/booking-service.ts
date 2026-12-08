@@ -11,6 +11,7 @@ import {
   CANCELLATION_FEE_CENTS,
   DEFAULT_ETA_MINUTES,
   finalPriceCents,
+  serviceChargeCents,
   isChatOpen,
   isValidArrivalCode,
   MAX_AGREED_PRICE_CENTS,
@@ -84,6 +85,18 @@ import { assertCents, formatUSD } from './money';
 import { StorageRepository, type KeyValueStorage, type Repository } from './repositories';
 import type { Address, Cents, Coordinates, CoverageZone, Customer, Garden, Quote } from './types';
 import { MAX_WAITLIST_LINE, sameWaitlistRequest, type WaitlistEntry } from './waitlist';
+import {
+  availableCredits,
+  discountFor,
+  isReferralCodeFormat,
+  makeReferralCode,
+  normalizeReferralCode,
+  REFERRAL_DISCOUNT_CENTS,
+  REFERRAL_VISITS,
+  type ReferralAccount,
+  type ReferralCredit,
+  type ReferralFriend,
+} from './referrals';
 
 
 /** Un cobro a la tarjeta del cliente: el del trabajo terminado o el de la propina, cada uno aparte. */
@@ -119,6 +132,8 @@ export interface BookingRepositories {
   settings: Repository<ServiceSettings>;
   /** «Avísame cuando lleguen»: direcciones fuera de cobertura. */
   waitlist: Repository<WaitlistEntry>;
+  /** «Invita a un vecino»: código y descuentos de cada cliente (id = id del cliente). */
+  referrals: Repository<ReferralAccount>;
 }
 
 /** El cliente marcó a un profesional como favorito. `id` = `${customerId}:${providerId}`. */
@@ -149,6 +164,7 @@ export function createDevBookingRepositories(storage: KeyValueStorage): BookingR
     activity: new StorageRepository<ActivityEntry>(storage, `${PREFIX}.activity`),
     settings: new StorageRepository<ServiceSettings>(storage, `${PREFIX}.settings`),
     waitlist: new StorageRepository<WaitlistEntry>(storage, `${PREFIX}.waitlist`),
+    referrals: new StorageRepository<ReferralAccount>(storage, `${PREFIX}.referrals`),
   };
 }
 
@@ -170,6 +186,8 @@ export interface BookingDeps {
   payments?: PaymentService;
   /** Código del enlace para quien abre la puerta; aleatorio y difícil de adivinar si no se indica. */
   newShareToken?: () => string;
+  /** 4 dígitos del código de invitación; aleatorios si no se indica. */
+  newReferralDigits?: () => string;
 }
 
 /** Tarjeta de profesional para listas y perfil. */
@@ -397,7 +415,13 @@ export class BookingService {
       ...(extraWish ? { extraWish } : {}),
     };
     const providerId = await this.pickProvider(customerId, address, booking, input.mode === 'chosen' ? input.providerId : undefined);
-    return this.offerTo({ ...booking, providerId, offerExpiresAt: offerExpiry(now) });
+    // «Invita a un vecino»: se aparta el descuento más antiguo; vuelve a estar libre si la reserva se cancela.
+    const account = await this.deps.repos.referrals.get(customerId);
+    const credit = availableCredits(account)[0];
+    const referralDiscount = credit ? { creditId: credit.id, cents: discountFor(credit, booking.priceCents) } : undefined;
+    const saved = await this.offerTo({ ...booking, providerId, offerExpiresAt: offerExpiry(now), ...(referralDiscount ? { referralDiscount } : {}) });
+    if (account && credit) await this.markCredit(account, credit.id, saved.id);
+    return saved;
   }
 
   /** ¿Tiene reservas por atender? Para no quitar su única tarjeta. */
@@ -499,6 +523,7 @@ export class BookingService {
       cancelledBy: 'customer',
       cancellationFeeCents: CANCELLATION_FEE_CENTS,
     });
+    await this.releaseCredit(saved);
     if (booking.providerId && (booking.status === 'awaiting_acceptance' || booking.status === 'confirmed')) {
       await this.notify({ kind: 'provider', id: booking.providerId }, 'cancelled_by_customer', 'El cliente canceló', `Se canceló el trabajo de ${whenText(booking)}. Ese horario quedó libre.`, booking.id);
     }
@@ -1076,9 +1101,112 @@ export class BookingService {
     });
     await this.recordCharges(saved);
     const name = await this.providerFirstName(saved.providerId);
-    const charged = saved.payment && !saved.redoOf && saved.finalPriceCents ? `Cobramos ${formatUSD(saved.finalPriceCents)} a tu ${cardLabel(saved.payment)}. ` : '';
+    const due = serviceChargeCents(saved);
+    const discount = saved.referralDiscount ? ` (con ${formatUSD(saved.referralDiscount.cents)} de descuento por invitación)` : '';
+    const charged = saved.payment && !saved.redoOf && saved.finalPriceCents ? `Cobramos ${formatUSD(due)}${discount} a tu ${cardLabel(saved.payment)}. ` : '';
     await this.notify({ kind: 'customer', id: saved.customerId }, 'finished', `${name} terminó tu jardín`, `${charged}Mira las fotos de antes y después, y cuéntanos cómo te fue.`, saved.id);
+    if (!saved.redoOf) await this.rewardInviter(saved.customerId);
     return saved;
+  }
+
+  // ── «Invita a un vecino» (Bernardo, 2026-12-08) ──
+
+  /** El código del cliente, sus descuentos y a quiénes invitó. Crea el código la primera vez. */
+  async referrals(customerId: string): Promise<{ account: ReferralAccount; friends: ReferralFriend[] }> {
+    const account = await this.referralAccount(customerId);
+    const invited = (await this.deps.repos.referrals.list()).filter((a) => a.invitedBy === customerId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const friends = invited.map((f) => ({ name: f.displayName, status: f.inviterRewardedAt ? ('rewarded' as const) : ('joined' as const), joinedAt: f.createdAt }));
+    return { account, friends };
+  }
+
+  /** Antes de crear la cuenta: de quién es el código. */
+  async referralInvite(code: string): Promise<{ code: string; name: string }> {
+    const owner = await this.findReferralCode(code);
+    if (!owner) throw new Error('No encontramos ese código. Revisa que esté bien escrito.');
+    return { code: owner.code, name: owner.displayName.split(' ')[0]! };
+  }
+
+  /**
+   * El cliente nuevo escribe el código de quien lo invitó y recibe $10 de descuento en cada una de sus
+   * 2 primeras visitas. Solo una vez y antes de su primera reserva.
+   */
+  async redeemReferral(customerId: string, code: string): Promise<ReferralAccount> {
+    if (!isReferralCodeFormat(code)) throw new Error('El código tiene letras y 4 números, por ejemplo ANA4821.');
+    const owner = await this.findReferralCode(code);
+    if (!owner) throw new Error('No encontramos ese código. Revisa que esté bien escrito.');
+    if (owner.id === customerId) throw new Error('Ese es tu propio código. Compártelo con tus vecinos.');
+    const account = await this.referralAccount(customerId);
+    if (account.invitedBy) throw new Error('Ya usaste un código de invitación.');
+    if ((await this.customerBookings(customerId)).length) throw new Error('El código de invitación se usa antes de tu primera reserva.');
+    const now = this.deps.now().toISOString();
+    return this.deps.repos.referrals.save({
+      ...account,
+      invitedBy: owner.id,
+      credits: [...account.credits, ...this.newCredits('welcome', owner.displayName, now)],
+    });
+  }
+
+  /** El descuento que se aplicará en la próxima reserva, si tiene uno. */
+  async nextReferralCredit(customerId: string): Promise<ReferralCredit | undefined> {
+    return availableCredits(await this.deps.repos.referrals.get(customerId))[0];
+  }
+
+  private newCredits(reason: ReferralCredit['reason'], fromName: string, at: string): ReferralCredit[] {
+    return Array.from({ length: REFERRAL_VISITS }, () => ({ id: this.deps.newId(), cents: REFERRAL_DISCOUNT_CENTS, reason, fromName, createdAt: at }));
+  }
+
+  private async referralAccount(customerId: string): Promise<ReferralAccount> {
+    const existing = await this.deps.repos.referrals.get(customerId);
+    if (existing) return existing;
+    const customer = await this.deps.gardens.getCustomer(customerId);
+    if (!customer) throw new NotFoundError('Cliente');
+    const taken = new Set((await this.deps.repos.referrals.list()).map((a) => a.code));
+    const digits = this.deps.newReferralDigits ?? (() => String(Math.floor(Math.random() * 10_000)));
+    let code = makeReferralCode(customer.firstName, digits());
+    for (let i = 0; taken.has(code) && i < 20; i++) code = makeReferralCode(customer.firstName, digits());
+    if (taken.has(code)) code = makeReferralCode(customer.firstName, String(taken.size + 1));
+    return this.deps.repos.referrals.save({
+      id: customerId,
+      code,
+      displayName: reviewerName(customer.firstName, customer.lastName),
+      credits: [],
+      createdAt: this.deps.now().toISOString(),
+    });
+  }
+
+  private async findReferralCode(code: string): Promise<ReferralAccount | undefined> {
+    const wanted = normalizeReferralCode(code);
+    return (await this.deps.repos.referrals.list({ code: wanted }))[0];
+  }
+
+  private async markCredit(account: ReferralAccount, creditId: string, bookingId: string | undefined) {
+    const fresh = (await this.deps.repos.referrals.get(account.id)) ?? account;
+    await this.deps.repos.referrals.save({ ...fresh, credits: fresh.credits.map((c) => (c.id === creditId ? { ...c, bookingId } : c)) });
+  }
+
+  /** Una reserva cancelada devuelve su descuento para la próxima. */
+  private async releaseCredit(booking: Booking) {
+    if (!booking.referralDiscount) return;
+    const account = await this.deps.repos.referrals.get(booking.customerId);
+    if (account?.credits.some((c) => c.id === booking.referralDiscount!.creditId && c.bookingId === booking.id)) await this.markCredit(account, booking.referralDiscount.creditId, undefined);
+  }
+
+  /** Cuando el invitado termina su primera visita, quien lo invitó recibe sus 2 descuentos. */
+  private async rewardInviter(customerId: string) {
+    const account = await this.deps.repos.referrals.get(customerId);
+    if (!account?.invitedBy || account.inviterRewardedAt) return;
+    const inviter = await this.deps.repos.referrals.get(account.invitedBy);
+    if (!inviter) return;
+    const now = this.deps.now().toISOString();
+    await this.deps.repos.referrals.save({ ...account, inviterRewardedAt: now });
+    await this.deps.repos.referrals.save({ ...inviter, credits: [...inviter.credits, ...this.newCredits('inviter', account.displayName, now)] });
+    const first = account.displayName.split(' ')[0];
+    await this.notify(
+      { kind: 'customer', id: inviter.id },
+      'referral_reward',
+      `${first} terminó su primera visita`,
+      `Gracias por invitar a ${first}. Tienes ${formatUSD(REFERRAL_DISCOUNT_CENTS)} de descuento en cada una de tus ${REFERRAL_VISITS} próximas visitas.`,
+    );
   }
 
   // ── C23 · Calificación, propina y problemas. Solo quien recibió el servicio. ──
@@ -1530,6 +1658,7 @@ export class BookingService {
       cancelReason: text,
       cancellationFeeCents: 0,
     });
+    await this.releaseCredit(saved);
     await this.notify({ kind: 'customer', id: saved.customerId }, 'cancelled_by_arku', 'Arku canceló tu reserva', `${text} No se te cobra nada.`, saved.id);
     if (booking.providerId && (booking.status === 'awaiting_acceptance' || booking.status === 'confirmed')) {
       await this.notify({ kind: 'provider', id: booking.providerId }, 'cancelled_by_arku', 'Arku canceló un trabajo', `Se canceló el trabajo de ${whenText(booking)}. Ese horario quedó libre.`, booking.id);

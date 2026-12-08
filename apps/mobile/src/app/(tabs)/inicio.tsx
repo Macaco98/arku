@@ -1,8 +1,9 @@
-import { ecuadorClock, isOpenBooking, lastRepeatableVisit, needsRating, seasonTip } from '@arku/domain';
+import { availableCredits, ecuadorClock, formatUSDShort, isOpenBooking, lastRepeatableVisit, needsRating, REFERRAL_DISCOUNT_CENTS, REFERRAL_VISITS, seasonTip, type ReferralCredit } from '@arku/domain';
 import { color, elevation, radius, space } from '@arku/ui';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { AppText, BookingCard, Chip, EmptyState, Icon, LoadingSkeleton, PrimaryButton, ProviderAvatar, RatingPrompt, RatingStars, RepeatVisitCard, SeasonTipCard, StatusBanner } from '@arku/app-ui';
+import { AppText, BookingCard, Chip, EmptyState, Icon, LoadingSkeleton, PrimaryButton, ProviderAvatar, RatingPrompt, RatingStars, ReferralCard, RepeatVisitCard, SeasonTipCard, StatusBanner } from '@arku/app-ui';
 import { GardenCard } from '../../components/GardenCard';
 import { useCustomer, useServices } from '../../services';
 import { useBookingList } from '../../services/useBookingList';
@@ -29,6 +30,13 @@ export default function Inicio() {
   const last = next || toRate ? undefined : lastRepeatableVisit(bookings);
   const lastPro = last ? providerOf(last) : undefined;
   const { repeat, busyId, error: repeatError } = useRepeatVisit();
+  const [credits, setCredits] = useState<ReferralCredit[]>([]);
+  useFocusEffect(
+    useCallback(() => {
+      bookingService.referrals(customer.id).then(({ account }) => setCredits(availableCredits(account)), () => setCredits([]));
+    }, [bookingService, customer.id]),
+  );
+  const amount = formatUSDShort(REFERRAL_DISCOUNT_CENTS);
 
   const latest = gardens[0];
   const currentAddress = latest ? addresses.find((a) => a.id === latest.addressId) : addresses[0];
@@ -110,6 +118,15 @@ export default function Inicio() {
         </View>
       </View>
 
+      {credits.length ? (
+        <ReferralCard
+          variant="promo"
+          title={credits.length === 1 ? `Tienes ${amount} de descuento` : `Tienes ${credits.length} descuentos de ${amount}`}
+          message={credits.length === 1 ? 'Se aplica solo en tu próxima reserva.' : 'Se aplican solos, uno en cada reserva.'}
+          onPress={() => router.push('/perfil/invitar')}
+        />
+      ) : null}
+
       <View style={styles.sectionHeader}>
         <AppText variant="Title/20" tone="primary" accessibilityRole="header">
           Tus jardines
@@ -160,6 +177,10 @@ export default function Inicio() {
       ) : null}
 
       {hasGardens ? <SeasonTipCard tip={seasonTip(ecuadorClock(new Date()).date)} /> : null}
+
+      {credits.length ? null : (
+        <ReferralCard variant="promo" title="Invita a un vecino" message={`Los dos reciben ${amount} de descuento en ${REFERRAL_VISITS} visitas.`} onPress={() => router.push('/perfil/invitar')} />
+      )}
 
       {myProviders.length ? (
         <>

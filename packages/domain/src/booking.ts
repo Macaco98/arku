@@ -211,6 +211,8 @@ export interface Booking {
   reminder?: MaintenanceReminder;
   /** Tarjeta con que paga el cliente (solo marca y últimos 4 dígitos). En esta versión no se cobra. */
   payment?: BookingPayment;
+  /** «Invita a un vecino»: descuento que paga Arku en esta visita. El profesional recibe lo mismo. */
+  referralDiscount?: { creditId: string; cents: Cents };
   /** A quién se le ofreció y qué hizo: para los reportes de calidad de Arku Admin. */
   offerLog?: OfferEvent[];
 }
@@ -341,6 +343,13 @@ export interface RedoRequest {
   /** Visita de garantía que creó Arku al asignar un profesional. */
   bookingId?: string;
 }
+
+/**
+ * Protección por daños (Bernardo, 2026-12-08): si el profesional daña o pierde algo durante la visita,
+ * Arku paga el 100 % de la reparación o reposición. Se reporta como «Se dañó o se perdió algo», en los
+ * mismos 5 días de la garantía.
+ */
+export const DAMAGE_COVERAGE_PERCENT = 100;
 
 /** Último momento para reportar un problema: 5 días después de terminar. */
 export function guaranteeEndsAt(b: Pick<Booking, 'completedAt'>): Date | undefined {
@@ -622,9 +631,14 @@ export function extraWishLabel(w: ExtraWish): string {
   return [...w.items, ...(w.note ? [`“${w.note}”`] : [])].join(' · ');
 }
 
-/** Total pagado por el cliente: precio final del servicio más la propina. */
-export function totalPaidCents(b: Pick<Booking, 'priceCents' | 'extras' | 'finalPriceCents' | 'tipCents'>): Cents {
-  return (b.finalPriceCents ?? finalPriceCents(b)) + (b.tipCents ?? 0);
+/** Lo que se le cobra al cliente por la visita: precio final menos el descuento por invitación. */
+export function serviceChargeCents(b: Pick<Booking, 'priceCents' | 'extras' | 'finalPriceCents' | 'referralDiscount'>): Cents {
+  return Math.max(0, (b.finalPriceCents ?? finalPriceCents(b)) - (b.referralDiscount?.cents ?? 0));
+}
+
+/** Total pagado por el cliente: la visita (con su descuento, si tiene) más la propina. */
+export function totalPaidCents(b: Pick<Booking, 'priceCents' | 'extras' | 'finalPriceCents' | 'tipCents' | 'referralDiscount'>): Cents {
+  return serviceChargeCents(b) + (b.tipCents ?? 0);
 }
 
 /** Se le pide calificar mientras la visita terminó, no calificó y no dijo «Ahora no». */
@@ -734,7 +748,8 @@ export type NotificationKind =
   | 'issue_resolved'
   | 'redo_assigned'
   | 'maintenance_reminder'
-  | 'payout_sent';
+  | 'payout_sent'
+  | 'referral_reward';
 
 export interface Recipient {
   kind: 'customer' | 'provider';

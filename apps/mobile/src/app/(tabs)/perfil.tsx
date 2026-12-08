@@ -2,7 +2,7 @@ import { color, radius, space, touchMin } from '@arku/ui';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { cardLabel, type PaymentCard } from '@arku/domain';
+import { cardLabel, formatUSDShort, REFERRAL_DISCOUNT_CENTS, type PaymentCard } from '@arku/domain';
 import { AppText, ConfirmDialog, Icon, type IconName, StatusBanner, Toast } from '@arku/app-ui';
 import { initialsOf, useCustomer, useServices } from '../../services';
 import { seedDemoGardens } from '../../services/demo';
@@ -12,6 +12,7 @@ import { useGardenList } from '../../services/useGardenList';
 const formatPhone = (p: string) => `${p.slice(0, 3)} ${p.slice(3, 6)} ${p.slice(6)}`;
 const maskId = (id: string) => `••••••${id.slice(-4)}`;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const amount = formatUSDShort(REFERRAL_DISCOUNT_CENTS);
 
 function Row({ icon, title, subtitle, onPress, last }: { icon: IconName; title: string; subtitle?: string; onPress: () => void; last?: boolean }) {
   return (
@@ -111,6 +112,10 @@ export default function Perfil() {
           <Row icon="leaf" title="Mis jardines" subtitle={plural(gardens.length, 'jardín', 'jardines')} onPress={() => router.navigate('/jardines')} />
           <Row icon="pin" title="Mis direcciones" subtitle={plural(addresses.length, 'dirección guardada', 'direcciones guardadas')} onPress={() => router.push('/perfil/direcciones')} />
           <Row icon="calendar" title="Mis reservas" subtitle="Próximas visitas e historial" onPress={() => router.navigate('/reservas')} last />
+        </Section>
+
+        <Section title="Invita a un vecino">
+          <Row icon="gift" title={`Regala ${amount} y recibe ${amount}`} subtitle="Comparte tu código y ve tus descuentos" onPress={() => router.push('/perfil/invitar')} last />
         </Section>
 
         <Section title="Ayuda">

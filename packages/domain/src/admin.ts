@@ -1,7 +1,7 @@
 import {
   ecuadorClock,
   ecuadorMonth,
-  finalPriceCents,
+  serviceChargeCents,
   isActiveBooking,
   isOpenBooking,
   providerPayBreakdown,
@@ -375,7 +375,7 @@ export class AdminService {
     let tipsCents = 0;
     for (const b of done) {
       const pay = providerPayBreakdown(b);
-      clientCents += b.finalPriceCents ?? finalPriceCents(b);
+      clientCents += serviceChargeCents(b);
       providerCents += pay.workCents + pay.extrasCents;
       tipsCents += pay.tipCents;
     }

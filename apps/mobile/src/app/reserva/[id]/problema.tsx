@@ -1,4 +1,5 @@
 import {
+  DAMAGE_COVERAGE_PERCENT,
   guaranteeEndsAt,
   ISSUE_CATEGORIES,
   MAX_COMMENT_LENGTH,
@@ -70,6 +71,14 @@ export default function Problema() {
       </View>
       <Options items={(Object.keys(ISSUE_CATEGORIES) as IssueCategory[]).map((k) => ({ key: k, label: ISSUE_CATEGORIES[k] }))} value={category} onChange={setCategory} />
 
+      {category === 'damage' ? (
+        <StatusBanner
+          tipo="Info"
+          title={`Arku cubre el ${DAMAGE_COVERAGE_PERCENT} %`}
+          message="Si el profesional dañó o perdió algo durante la visita, Arku paga la reparación o reposición. Cuéntanos qué fue y te escribimos para coordinarlo."
+        />
+      ) : null}
+
       {redo ? (
         <>
           <StatusBanner tipo="Éxito" title="Bien hecho o lo volvemos a hacer" message="Lo arreglamos sin costo. Elige quién vuelve y qué día te sirve; Arku te avisa por la app cuando lo asigne." />
@@ -100,7 +109,7 @@ export default function Problema() {
         label="Cuéntanos qué pasó"
         value={detail}
         onChangeText={setDetail}
-        placeholder="Por ejemplo: quedaron hojas en el patio de atrás."
+        placeholder={category === 'damage' ? 'Por ejemplo: se rompió la manguera del patio.' : 'Por ejemplo: quedaron hojas en el patio de atrás.'}
         multiline
         maxLength={MAX_COMMENT_LENGTH}
         helper="Al menos 10 caracteres."
