@@ -560,7 +560,6 @@ export class BookingService {
       tools: input.tools,
       transport: input.transport,
       about: (input.about ?? '').trim().slice(0, MAX_APPLICATION_ABOUT),
-      bankAccount: { bank: input.bankAccount.bank, holderIdType: input.bankAccount.holderIdType, type: input.bankAccount.type, number: input.bankAccount.number.replace(/[\s-]/g, '') },
       status: 'received',
       createdAt: now.toISOString(),
       updatedAt: now.toISOString(),

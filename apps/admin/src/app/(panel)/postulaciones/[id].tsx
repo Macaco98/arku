@@ -3,10 +3,7 @@ import {
   APPLICATION_STATUS,
   approvalBlockers,
   approvalErrors,
-  BANK_ACCOUNT_TYPES,
   ecuadorClock,
-  HOLDER_ID_TYPES,
-  holderIdFor,
   INTERVIEW_PLACES,
   isOpenApplication,
   TOOLS_ANSWERS,
@@ -34,7 +31,7 @@ function nextDays(today: string, count: number) {
 }
 
 /**
- * A10 · Una postulación: datos, cuenta para pagarle, entrevista, nota interna y decisión. La cédula y el
+ * A10 · Una postulación: datos, entrevista, nota interna y decisión. La cédula y el
  * certificado de antecedentes se revisan en persona en la entrevista y se confirman al aprobar.
  */
 export default function Postulacion() {
@@ -78,7 +75,6 @@ export default function Postulacion() {
   const open = isOpenApplication(app);
   const blockers = approvalBlockers(app);
   const decide = allowed('decideApplication');
-  const bank = app.bankAccount;
   const approval = { cedula, documentsChecked: checked };
   const approvalProblems = triedApprove ? approvalErrors(approval) : {};
   const run = async (kind: NonNullable<typeof busy>, action: () => Promise<ProviderApplication | void>, done: string) => {
@@ -142,36 +138,6 @@ export default function Postulacion() {
         {app.about ? <Field label="Sobre él o ella" value={app.about} /> : null}
       </Card>
 
-      <Card title="Cuenta para pagarle">
-        {bank ? (
-          <>
-            <View style={styles.grid}>
-              <View style={styles.cell}>
-                <Field label="Banco" value={bank.bank} />
-              </View>
-              <View style={styles.cell}>
-                <Field label="Tipo de cuenta" value={BANK_ACCOUNT_TYPES[bank.type]} />
-              </View>
-              <View style={styles.cell}>
-                <Field label="Número de cuenta" value={bank.number} />
-              </View>
-              <View style={styles.cell}>
-                <Field label="A su" value={HOLDER_ID_TYPES[bank.holderIdType]} />
-              </View>
-            </View>
-            <AppText variant="Caption/12" tone="secondary">
-              {open
-                ? `Al aprobarlo se guarda a nombre de ${app.firstName} ${app.lastName}, con ${bank.holderIdType === 'ruc' ? 'su RUC (la cédula que veas en la entrevista seguida de 001)' : 'la cédula que veas en la entrevista'}.`
-                : 'Quedó guardada en su ficha, en Pagos.'}
-            </AppText>
-          </>
-        ) : (
-          <AppText variant="Body/14" tone="secondary">
-            Postuló antes de que pidiéramos la cuenta. Pídesela en la entrevista y agrégala en su ficha después de aprobarlo.
-          </AppText>
-        )}
-      </Card>
-
       {open ? (
         <Card title={app.status === 'interview' ? 'Entrevista agendada' : 'Agendar entrevista'}>
           {app.interview ? (
@@ -228,7 +194,7 @@ export default function Postulacion() {
       {open ? (
         <Card title="Decisión">
           <AppText variant="Body/14" tone="secondary">
-            En la entrevista, revisa su cédula original y su certificado de antecedentes penales. Al aprobar, creamos su cuenta de Arku Pro sin activar, con identidad y antecedentes ya verificados{bank ? ' y su cuenta para pagarle' : ''}. En su ficha completas herramientas, vehículo y habilidades, y lo activas.
+            En la entrevista, revisa su cédula original y su certificado de antecedentes penales. Al aprobar, creamos su cuenta de Arku Pro sin activar, con identidad y antecedentes ya verificados. En su ficha completas herramientas, vehículo y habilidades, agregas su cuenta bancaria y lo activas.
           </AppText>
           {blockers.length ? (
             <View style={styles.blockers}>
@@ -254,7 +220,7 @@ export default function Postulacion() {
                 keyboardType="number-pad"
                 maxLength={10}
                 error={approvalProblems.cedula}
-                helper={bank?.holderIdType === 'ruc' && cedula.length === 10 ? `Su RUC queda como ${holderIdFor(cedula, 'ruc')}.` : 'Se guardan solo los 4 últimos dígitos en su ficha, para quien abre la puerta.'}
+                helper="Se guardan solo los 4 últimos dígitos en su ficha, para quien abre la puerta."
               />
               <View style={styles.chipRow}>
                 <ChoiceChip multiple label="Vi su cédula original y su certificado de antecedentes, sin registros" selected={checked} onPress={() => setChecked((c) => !c)} />

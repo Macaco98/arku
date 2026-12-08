@@ -263,7 +263,7 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 
 - Visita de garantía: la paga Arku (ver «Garantía»).
 - Volver a postular: 30 días.
-- Cuenta bancaria del profesional, precios y zonas: los cambian Administrador y Operación. Bernardo revisará el flujo de la cuenta bancaria en el panel.
+- Cuenta bancaria del profesional, precios y zonas: los cambian Administrador y Operación. Bernardo revisó el flujo de la cuenta bancaria el 2026-12-08 y pidió: al cambiarla a otra cuenta (banco, tipo o número), confirmar mostrando la anterior y la nueva; avisar al profesional en Arku Pro cada vez que le agregan o cambian la cuenta («Si no lo pediste, escríbele a Arku»); y que el registro de actividad muestre las dos cuentas (sin el número completo). Corregir solo el titular no avisa.
 - Extras: el 90/10 va sobre el precio que escribe el profesional.
 - El enlace de la visita para quien recibe al profesional queda como `arku.ec/visita`; el dominio sigue pendiente.
 - Pendiente para más adelante: la landing page, hecha con pantallas reales.
@@ -272,9 +272,9 @@ Elegido por Claude (pendiente de confirmar con Bernardo):
 
 - La postulación a Arku Pro ya no pide cédula, fotos de la cédula, foto de la cara ni certificado de antecedentes penales. Todo eso se revisa en persona en la entrevista; Arku Pro le dice a quien postula qué llevar (cédula original y certificado de antecedentes).
 - No hay referencias, ni en la postulación ni en la verificación. Arku se guía por las calificaciones que dejan los clientes.
-- Sí pide la cuenta a la que Arku le pagará: el banco (de la lista de los más grandes del país), si la cuenta está a su cédula o a su RUC, si es corriente o de ahorros, y el número de cuenta. Debe estar a su nombre.
-- Elegido por Claude: la postulación no pide el número de cédula o RUC del titular. Al aprobar, el equipo escribe la cédula que vio en la entrevista y confirma que vio el certificado de antecedentes sin registros. Con eso se crea la cuenta de Arku Pro (identidad y antecedentes ya marcados, solo los últimos 4 dígitos de la cédula) y la cuenta bancaria a su nombre, con su cédula o con su RUC (la cédula seguida de 001). Las otras comprobaciones (herramientas, vehículo, habilidades) se marcan en su ficha.
-- Elegido por Claude: la lista de bancos es Banco Pichincha, Banco Guayaquil, Produbanco, Banco del Pacífico, Banco Bolivariano, Banco Internacional, Banco del Austro, BanEcuador, Cooperativa JEP y Cooperativa Jardín Azuayo. En Arku Admin el equipo también puede escribir otro banco.
+- Tampoco pide la cuenta bancaria (Bernardo, 2026-12-02, más tarde): el equipo la agrega en la ficha del profesional en Arku Admin. Se elige el banco en una lista desplegable, si la cuenta está a su cédula o a su RUC, si es corriente o de ahorros, y el número de cuenta. Debe estar a su nombre.
+- Elegido por Claude: al aprobar, el equipo escribe la cédula que vio en la entrevista y confirma que vio el certificado de antecedentes sin registros. Se crea la cuenta de Arku Pro con identidad y antecedentes ya marcados y solo los últimos 4 dígitos de la cédula. Las otras comprobaciones (herramientas, vehículo, habilidades) y la cuenta bancaria se completan en su ficha. Una cuenta a RUC lleva la cédula seguida de 001.
+- Bancos (Bernardo, 2026-12-02): Banco Pichincha, Banco Guayaquil, Produbanco, Banco del Pacífico, Banco Bolivariano, Banco Internacional y Banco del Austro. Solo esos; no hay opción «Otro».
 
 ## Cobros al cliente (Bernardo, 2026-12-02)
 

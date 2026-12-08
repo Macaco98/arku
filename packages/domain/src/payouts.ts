@@ -87,7 +87,7 @@ export const HOLDER_ID_TYPES: Record<HolderIdType, string> = { cedula: 'Cédula'
 /** El RUC de una persona natural es su cédula seguida de 001. */
 export const holderIdFor = (cedula: string, type: HolderIdType) => (type === 'ruc' ? `${cedula.replace(/\D/g, '')}001` : cedula.replace(/\D/g, ''));
 
-/** Bancos y cooperativas más grandes de Ecuador. En la postulación se elige de esta lista. */
+/** Bancos más grandes de Ecuador (Bernardo, 2026-12-02). La cuenta del profesional debe ser de uno de ellos. */
 export const ECUADOR_BANKS = [
   'Banco Pichincha',
   'Banco Guayaquil',
@@ -96,9 +96,6 @@ export const ECUADOR_BANKS = [
   'Banco Bolivariano',
   'Banco Internacional',
   'Banco del Austro',
-  'BanEcuador',
-  'Cooperativa JEP',
-  'Cooperativa Jardín Azuayo',
 ] as const;
 
 /**
@@ -136,7 +133,7 @@ export type PayoutAccountField = keyof PayoutAccountInput;
  */
 export function payoutAccountErrors(input: PayoutAccountInput, idLast4?: string): Partial<Record<PayoutAccountField, string>> {
   const errors: Partial<Record<PayoutAccountField, string>> = {};
-  if (input.bank.trim().length < 3) errors.bank = 'Elige o escribe el banco.';
+  if (!(ECUADOR_BANKS as readonly string[]).includes(input.bank)) errors.bank = 'Elige el banco.';
   if (!BANK_ACCOUNT_TYPES[input.type]) errors.type = 'Elige si es de ahorros o corriente.';
   const number = bankNumberError(input.number);
   if (number) errors.number = number;
@@ -157,6 +154,12 @@ export function bankNumberError(value: string): string | undefined {
   if (!number) return 'Escribe el número de cuenta.';
   if (!/^\d{6,20}$/.test(number)) return 'El número de cuenta tiene solo dígitos, entre 6 y 20.';
   return undefined;
+}
+
+/** El dinero va a otra cuenta: cambió el banco, el tipo o el número (no solo los datos del titular). */
+export function payoutAccountMoved(a: Pick<PayoutAccount, 'bank' | 'type' | 'number'>, b: Pick<PayoutAccount, 'bank' | 'type' | 'number'>) {
+  const n = (x: string) => x.replace(/[\s-]/g, '');
+  return a.bank.trim() !== b.bank.trim() || a.type !== b.type || n(a.number) !== n(b.number);
 }
 
 /** «Banco Pichincha · Ahorros •••• 4821» */

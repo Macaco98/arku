@@ -734,7 +734,8 @@ export type NotificationKind =
   | 'issue_resolved'
   | 'redo_assigned'
   | 'maintenance_reminder'
-  | 'payout_sent';
+  | 'payout_sent'
+  | 'payout_account_changed';
 
 export interface Recipient {
   kind: 'customer' | 'provider';

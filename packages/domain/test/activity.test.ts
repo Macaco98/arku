@@ -110,7 +110,7 @@ describe('registro de actividad', () => {
     expect(mine[1]).toMatchObject({ area: 'bookings', detail: 'Motivo: El cliente pidió cancelar por teléfono.', target: { kind: 'booking', id: b.id } });
     expect((await admin.listActivity({ target: { kind: 'booking', id: b.id } })).length).toBe(2);
     const [account] = await admin.listActivity({ area: 'payouts' });
-    expect(account).toMatchObject({ summary: 'Agregó la cuenta bancaria de Carlos Mendoza', detail: 'Banco Pichincha •••• 3456' });
+    expect(account).toMatchObject({ summary: 'Agregó la cuenta bancaria de Carlos Mendoza', detail: 'Banco Pichincha · Ahorros •••• 3456' });
     expect(JSON.stringify(account)).not.toContain('2200123456');
   });
 
